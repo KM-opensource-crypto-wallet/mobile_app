@@ -132,7 +132,7 @@ const TransactionDetails = ({route, navigation}) => {
         confirmations: recentTx.confirmations,
         contractAddress:
           recentTx.contractAddress ?? initialTransaction.contractAddress,
-        input: recentTx.input,
+        input: recentTx.input ?? initialTransaction.input,
         ...(recentTx.transactionType != null &&
           initialTransaction.transactionType != null && {
             transactionType: recentTx.transactionType,
