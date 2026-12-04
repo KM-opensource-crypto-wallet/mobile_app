@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - iOS asks for permission only to save QR codes to Photos, and no longer asks for microphone access ([#149](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/149)).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
 
+### Security
+- WalletConnect approval screen: a permit whose amount is sent as a plain number is graded by its real value, so an unlimited one needs "I understand", and Aptos sign-in messages name the site only when WalletConnect Verify confirmed it ([#152](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/152)).
+
 ## 2026-11
 
 ### Added
