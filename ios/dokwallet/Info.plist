@@ -62,8 +62,8 @@
 	<string>$(PRODUCT_NAME) requires FaceID access to allows you quick and secure access.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>This app does not actively use location. This key is required by an included SDK.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>DokWallet needs to access your photos to save QR code</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DokWallet needs to access your photos for QR code</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>
