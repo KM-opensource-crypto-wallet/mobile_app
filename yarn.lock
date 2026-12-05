@@ -13315,10 +13315,10 @@ react-native-nitro-modules@^0.36.5:
   resolved "https://registry.yarnpkg.com/react-native-nitro-modules/-/react-native-nitro-modules-0.36.5.tgz#438c77e4f1e77bd1d3e901eb5b4953762e68a078"
   integrity sha512-SJby84+hovD70JmQ1fq+56tw3oapJeChehUqXA4Gqjm+ktJhMAcj8LGwoAjStSOUwRaK7czbzBPB0Widj+EDoQ==
 
-react-native-onesignal@5.4.1:
-  version "5.4.1"
-  resolved "https://registry.yarnpkg.com/react-native-onesignal/-/react-native-onesignal-5.4.1.tgz#6fa4a66a20baecee6e5dd85434466989372045e1"
-  integrity sha512-ZsLyYa3aTBZkwQeZDlRjfwbqkwFC1Ug289bNAJYntGOL9MdCdAZdB85COco53VkFJTJ3T3VgbhqXpYOlsVye5w==
+react-native-onesignal@5.6.1:
+  version "5.6.1"
+  resolved "https://registry.yarnpkg.com/react-native-onesignal/-/react-native-onesignal-5.6.1.tgz#dd2e3830b3b23fa6ab9379abc92aa13c788dde41"
+  integrity sha512-3z8UbAnXfA0zEoEburPn6A8m+2Le2PfXiBMQZNcaCkZTAiw3IBzkhccW0aJE2Q9KKspMqikCafq/9y6AF34jRA==
   dependencies:
     invariant "^2.2.4"
 
