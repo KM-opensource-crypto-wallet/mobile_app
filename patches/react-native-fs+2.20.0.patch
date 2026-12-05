@@ -1,0 +1,158 @@
+diff --git a/node_modules/react-native-fs/RNFSManager.m b/node_modules/react-native-fs/RNFSManager.m
+index 5ddd941..7c081ee 100755
+--- a/node_modules/react-native-fs/RNFSManager.m
++++ b/node_modules/react-native-fs/RNFSManager.m
+@@ -22,7 +22,6 @@
+ #endif
+ 
+ #import <CommonCrypto/CommonDigest.h>
+-#import <Photos/Photos.h>
+ 
+ 
+ @interface RNFSManager()
+@@ -775,72 +774,12 @@ + (BOOL)requiresMainQueueSetup
+                   rejecter: (RCTPromiseRejectBlock) reject)
+ 
+ {
+-    CGSize size = CGSizeMake(width, height);
+-
+-    NSURL* url = [NSURL URLWithString:imageUri];
+-    PHFetchResult *results = nil;
+-    if ([url.scheme isEqualToString:@"ph"]) {
+-        results = [PHAsset fetchAssetsWithLocalIdentifiers:@[[imageUri substringFromIndex: 5]] options:nil];
+-    } else {
+-        results = [PHAsset fetchAssetsWithALAssetURLs:@[url] options:nil];
+-    }
+-
+-    if (results.count == 0) {
+-        NSString *errorText = [NSString stringWithFormat:@"Failed to fetch PHAsset with local identifier %@ with no error message.", imageUri];
+-
+-        NSMutableDictionary* details = [NSMutableDictionary dictionary];
+-        [details setValue:errorText forKey:NSLocalizedDescriptionKey];
+-        NSError *error = [NSError errorWithDomain:@"RNFS" code:500 userInfo:details];
+-        [self reject: reject withError:error];
+-        return;
+-    }
+-
+-    PHAsset *asset = [results firstObject];
+-    PHImageRequestOptions *imageOptions = [PHImageRequestOptions new];
+-
+-    // Allow us to fetch images from iCloud
+-    imageOptions.networkAccessAllowed = YES;
+-
+-
+-    // Note: PhotoKit defaults to a deliveryMode of PHImageRequestOptionsDeliveryModeOpportunistic
+-    // which means it may call back multiple times - we probably don't want that
+-    imageOptions.deliveryMode = PHImageRequestOptionsDeliveryModeHighQualityFormat;
+-
+-    BOOL useMaximumSize = CGSizeEqualToSize(size, CGSizeZero);
+-    CGSize targetSize;
+-    if (useMaximumSize) {
+-        targetSize = PHImageManagerMaximumSize;
+-        imageOptions.resizeMode = PHImageRequestOptionsResizeModeNone;
+-    } else {
+-        targetSize = CGSizeApplyAffineTransform(size, CGAffineTransformMakeScale(scale, scale));
+-        imageOptions.resizeMode = PHImageRequestOptionsResizeModeExact;
+-    }
+-
+-    PHImageContentMode contentMode = PHImageContentModeAspectFill;
+-    if (resizeMode == RCTResizeModeContain) {
+-        contentMode = PHImageContentModeAspectFit;
+-    }
+-
+-    // PHImageRequestID requestID =
+-    [[PHImageManager defaultManager] requestImageForAsset:asset
+-                                               targetSize:targetSize
+-                                              contentMode:contentMode
+-                                                  options:imageOptions
+-                                            resultHandler:^(UIImage *result, NSDictionary<NSString *, id> *info) {
+-        if (result) {
+-
+-            NSData *imageData = UIImageJPEGRepresentation(result, compression );
+-            [imageData writeToFile:destination atomically:YES];
+-            resolve(destination);
+-
+-        } else {
+-            NSMutableDictionary* details = [NSMutableDictionary dictionary];
+-            [details setValue:info[PHImageErrorKey] forKey:NSLocalizedDescriptionKey];
+-            NSError *error = [NSError errorWithDomain:@"RNFS" code:501 userInfo:details];
+-            [self reject: reject withError:error];
+-
+-        }
+-    }];
++  // DOK/KIML patch: reading the photo library (PHAsset/PHImageManager) needs
++  // photo library read access, which this app does not request.
++  NSMutableDictionary* details = [NSMutableDictionary dictionary];
++  [details setValue:@"copyAssetsFileIOS is not supported in this app" forKey:NSLocalizedDescriptionKey];
++  NSError *error = [NSError errorWithDomain:@"RNFS" code:501 userInfo:details];
++  [self reject:reject withError:error];
+ }
+ #endif
+ 
+@@ -856,60 +795,12 @@ + (BOOL)requiresMainQueueSetup
+                   resolver: (RCTPromiseResolveBlock) resolve
+                   rejecter: (RCTPromiseRejectBlock) reject)
+ {
+-  NSURL* url = [NSURL URLWithString:imageUri];
+-  //unused?
+-  //__block NSURL* videoURL = [NSURL URLWithString:destination];
+-  __block NSError *error = nil;
+-
+-  PHFetchResult *phAssetFetchResult = nil;
+-  if ([url.scheme isEqualToString:@"ph"]) {
+-      phAssetFetchResult = [PHAsset fetchAssetsWithLocalIdentifiers:@[[imageUri substringFromIndex: 5]] options:nil];
+-  } else {
+-      phAssetFetchResult = [PHAsset fetchAssetsWithALAssetURLs:@[url] options:nil];
+-  }
+-
+-  PHAsset *phAsset = [phAssetFetchResult firstObject];
+-
+-  PHVideoRequestOptions *options = [[PHVideoRequestOptions alloc] init];
+-  options.networkAccessAllowed = YES;
+-  options.version = PHVideoRequestOptionsVersionOriginal;
+-  options.deliveryMode = PHVideoRequestOptionsDeliveryModeAutomatic;
+-
+-  dispatch_group_t group = dispatch_group_create();
+-  dispatch_group_enter(group);
+-
+-  [[PHImageManager defaultManager] requestAVAssetForVideo:phAsset options:options resultHandler:^(AVAsset *asset, AVAudioMix *audioMix, NSDictionary *info) {
+-
+-    if ([asset isKindOfClass:[AVURLAsset class]]) {
+-      NSURL *url = [(AVURLAsset *)asset URL];
+-      NSLog(@"Final URL %@",url);
+-      BOOL writeResult = false;
+-        
+-      if (@available(iOS 9.0, *)) {
+-          NSURL *destinationUrl = [NSURL fileURLWithPath:destination relativeToURL:nil];
+-          writeResult = [[NSFileManager defaultManager] copyItemAtURL:url toURL:destinationUrl error:&error];
+-      } else {
+-          NSData *videoData = [NSData dataWithContentsOfURL:url];
+-          writeResult = [videoData writeToFile:destination options:NSDataWritingAtomic error:&error];
+-      }
+-        
+-      if(writeResult) {
+-        NSLog(@"video success");
+-      }
+-      else {
+-        NSLog(@"video failure");
+-      }
+-      dispatch_group_leave(group);
+-    }
+-  }];
+-  dispatch_group_wait(group,  DISPATCH_TIME_FOREVER);
+-
+-  if (error) {
+-    NSLog(@"RNFS: %@", error);
+-    return [self reject:reject withError:error];
+-  }
+-
+-  return resolve(destination);
++  // DOK/KIML patch: reading the photo library (PHAsset/PHImageManager) needs
++  // photo library read access, which this app does not request.
++  NSMutableDictionary* details = [NSMutableDictionary dictionary];
++  [details setValue:@"copyAssetsVideoIOS is not supported in this app" forKey:NSLocalizedDescriptionKey];
++  NSError *error = [NSError errorWithDomain:@"RNFS" code:501 userInfo:details];
++  [self reject:reject withError:error];
+ }
+ #endif
+ 
