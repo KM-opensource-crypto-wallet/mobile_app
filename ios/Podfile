@@ -1,4 +1,7 @@
 ENV['SODIUM_ENABLED'] = '1'
+# Leave out OneSignal's location module: the app never uses OneSignal.Location,
+# and the module makes iOS require NSLocationWhenInUseUsageDescription.
+ENV['ONESIGNAL_DISABLE_LOCATION'] = 'true'
 
 # Resolve react_native_pods.rb with node to allow for hoisting
 require Pod::Executable.execute_command('node', ['-p',
@@ -59,11 +62,13 @@ abstract_target 'coinswalletCommonPod' do
     end
 
     target 'OneSignalNotificationServiceExtension' do
-      pod 'OneSignalXCFramework', '>= 5.0.0', '< 6.0'
+      pod 'OneSignalXCFramework/OneSignal', '>= 5.0.0', '< 6.0'
+      pod 'OneSignalXCFramework/OneSignalInAppMessages', '>= 5.0.0', '< 6.0'
     end
 
     target 'OneSignalNotificationServiceExtensionKimlWallet' do
-      pod 'OneSignalXCFramework', '>= 5.0.0', '< 6.0'
+      pod 'OneSignalXCFramework/OneSignal', '>= 5.0.0', '< 6.0'
+      pod 'OneSignalXCFramework/OneSignalInAppMessages', '>= 5.0.0', '< 6.0'
     end
 
   post_install do |installer|

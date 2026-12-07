@@ -1,0 +1,36 @@
+diff --git a/node_modules/react-native-video/ios/Video/Features/RCTVideoUtils.swift b/node_modules/react-native-video/ios/Video/Features/RCTVideoUtils.swift
+index 7bef540..5c9fa28 100644
+--- a/node_modules/react-native-video/ios/Video/Features/RCTVideoUtils.swift
++++ b/node_modules/react-native-video/ios/Video/Features/RCTVideoUtils.swift
+@@ -1,5 +1,4 @@
+ import AVFoundation
+-import Photos
+ 
+ // MARK: - RCTVideoAssetsUtils
+ 
+@@ -347,20 +346,11 @@ enum RCTVideoUtils {
+         }
+     }
+ 
+-    static func preparePHAsset(uri: String) async -> AVAsset? {
+-        let assetId = String(uri[uri.index(uri.startIndex, offsetBy: "ph://".count)...])
+-        guard let phAsset = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil).firstObject else {
+-            return nil
+-        }
+-
+-        let options = PHVideoRequestOptions()
+-        options.isNetworkAccessAllowed = true
+-
+-        return await withCheckedContinuation { continuation in
+-            PHCachingImageManager().requestAVAsset(forVideo: phAsset, options: options) { data, _, _ in
+-                continuation.resume(returning: data)
+-            }
+-        }
++    static func preparePHAsset(uri _: String) async -> AVAsset? {
++        // DOK/KIML patch: loading a photo library video (PHAsset) needs photo
++        // library read access, which this app does not request. The caller
++        // treats nil as "could not load asset".
++        return nil
+     }
+ 
+     static func prepareAsset(source: VideoSource) -> (asset: AVURLAsset?, assetOptions: NSMutableDictionary?)? {

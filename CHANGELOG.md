@@ -6,15 +6,27 @@ Entries are grouped by the month the change was merged into `main`, with a link 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12
+
+### Changed
+- iOS no longer declares location or photo library read access: OneSignal's unused location module is left out of both platforms (react-native-onesignal 5.6.1), and the photo library code in react-native-share, react-native-fs and react-native-video that the app never calls is patched out. iOS asks only to save QR code images to Photos ([#153](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/153)).
+- iOS asks for permission only to save QR codes to Photos, and no longer asks for microphone access ([#149](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/149)).
+- BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
+
 ## 2026-11
 
 ### Added
+- WalletConnect approval screen shows request details: typed-data permits and orders, Bitcoin PSBT outputs, and Tron, Solana, Stellar, XRPL and Hedera transactions, with a risk warning. Requests the wallet refuses to sign cannot be approved ([#146](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/146)).
 - Batch transaction handling and UI updates ([#142](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/142)).
 
 ### Fixed
 - Sentry reporting brought in line with the web wallet ([#145](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/145)).
 - Batch contract repair ([#144](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/144)).
 - Derived key mismatch ([#143](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/143)).
+
+### Security
+- WalletConnect requests are checked against the methods allowed for their chain, and sign-message requests on non-EVM chains get the same review as EVM ones ([#146](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/146)).
+- More private-key and seed formats are redacted from error reports ([#146](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/146)).
 
 ## 2026-10
 

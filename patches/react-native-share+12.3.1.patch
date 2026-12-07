@@ -1,0 +1,196 @@
+diff --git a/node_modules/react-native-share/ios/DiscordShare.m b/node_modules/react-native-share/ios/DiscordShare.m
+index 12c7e44..3e77a29 100644
+--- a/node_modules/react-native-share/ios/DiscordShare.m
++++ b/node_modules/react-native-share/ios/DiscordShare.m
+@@ -1,6 +1,5 @@
+ #import "DiscordShare.h"
+ #import <AVFoundation/AVFoundation.h>
+-@import Photos;
+ 
+ @implementation DiscordShare
+     RCT_EXPORT_MODULE();
+diff --git a/node_modules/react-native-share/ios/InstagramShare.m b/node_modules/react-native-share/ios/InstagramShare.m
+index c4d01ae..d69eb4b 100644
+--- a/node_modules/react-native-share/ios/InstagramShare.m
++++ b/node_modules/react-native-share/ios/InstagramShare.m
+@@ -7,7 +7,6 @@
+ 
+ #import "InstagramShare.h"
+ #import <AVFoundation/AVFoundation.h>
+-@import Photos;
+ 
+ @implementation InstagramShare
+     RCT_EXPORT_MODULE();
+@@ -92,62 +91,12 @@ - (void)shareSingleImage:(NSDictionary *)options
+ -(void)savePictureAndOpenInstagram:(UIImage *)base64Image
+                    reject:(RCTPromiseRejectBlock)reject
+                    resolve:(RCTPromiseResolveBlock)resolve {
+-
+-    // Check for photo library permissions
+-    PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatus];
+-    if (status == PHAuthorizationStatusNotDetermined) {
+-        [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus newStatus) {
+-            dispatch_async(dispatch_get_main_queue(), ^{
+-                if (newStatus == PHAuthorizationStatusAuthorized) {
+-                    [self savePictureAndOpenInstagram:base64Image reject:reject resolve:resolve];
+-                } else {
+-                    if (reject != NULL) {
+-                        reject(@"com.rnshare", @"Photo library access denied by user", nil);
+-                    }
+-                }
+-            });
+-        }];
+-        return;
+-    } else if (status != PHAuthorizationStatusAuthorized) {
+-
+-        if (reject != NULL) {
+-            reject(@"com.rnshare", @"Photo library access not authorized", nil);
+-        }
+-        return;
++    // DOK/KIML patch: saving to the photo library needs photo library read
++    // access (PHPhotoLibrary), which this app does not request. The app only
++    // uses Share.open, so Instagram image sharing is turned off.
++    if (reject != NULL) {
++        reject(@"com.rnshare", @"Instagram image sharing is not supported", nil);
+     }
+-
+-    NSURL *URL = [self fileURLWithTemporaryImageData:UIImageJPEGRepresentation(base64Image, 0.9)];
+-    __block PHAssetChangeRequest *_mChangeRequest = nil;
+-    __block PHObjectPlaceholder *placeholder;
+-
+-    [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+-
+-        NSData *pngData = [NSData dataWithContentsOfURL:URL];
+-        UIImage *image = [UIImage imageWithData:pngData];
+-        _mChangeRequest = [PHAssetChangeRequest creationRequestForAssetFromImage:image];
+-        placeholder = _mChangeRequest.placeholderForCreatedAsset;
+-    } completionHandler:^(BOOL success, NSError *error) {
+-        dispatch_async(dispatch_get_main_queue(), ^{
+-            if (success) {
+-                NSURL *instagramURL = [NSURL URLWithString:[NSString stringWithFormat:@"instagram://library?LocalIdentifier=\%@", [placeholder localIdentifier]]];
+-
+-                if ([[UIApplication sharedApplication] canOpenURL:instagramURL]) {
+-                    if (@available(iOS 10.0, *)) {
+-                        [[UIApplication sharedApplication] openURL:instagramURL options:@{} completionHandler:NULL];
+-                    }
+-                    if (resolve != NULL) {
+-                        resolve(@[@true, @""]);
+-                    }
+-                }
+-            }
+-            else {
+-                //Error while writing
+-                if (reject != NULL) {
+-                    reject(@"com.rnshare",@"error",error);
+-                }
+-            }
+-        });
+-    }];
+ }
+ 
+ - (NSURL *)fileURLWithTemporaryImageData:(NSData *)data {
+diff --git a/node_modules/react-native-share/ios/InstagramStories.m b/node_modules/react-native-share/ios/InstagramStories.m
+index 79cfd01..c9d8723 100644
+--- a/node_modules/react-native-share/ios/InstagramStories.m
++++ b/node_modules/react-native-share/ios/InstagramStories.m
+@@ -8,7 +8,6 @@
+ 
+ // import RCTLog
+ #import <React/RCTLog.h>
+-#import <Photos/Photos.h>
+ 
+ #import "InstagramStories.h"
+ 
+@@ -92,51 +91,11 @@ - (void)shareSingle:(NSDictionary *)options
+                 [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+             }
+         } else {
+-            NSString *urlString = backgroundVideoURL.absoluteString;
+-            NSURLComponents *components = [[NSURLComponents alloc] initWithString:urlString];
+-            NSString *assetId = nil;
+-
+-            // Get asset ID from URL
+-            for (NSURLQueryItem *item in components.queryItems) {
+-                if ([item.name isEqualToString:@"id"]) {
+-                    assetId = item.value;
+-                    break;
+-                }
+-            }
+-
+-            if (assetId) {
+-                // Fetch the asset
+-                PHFetchResult *fetchResult = [PHAsset fetchAssetsWithLocalIdentifiers:@[assetId] options:nil];
+-                PHAsset *asset = fetchResult.firstObject;
+-
+-                if (asset) {
+-                    PHVideoRequestOptions *options = [[PHVideoRequestOptions alloc] init];
+-                    options.networkAccessAllowed = YES;
+-                    options.deliveryMode = PHVideoRequestOptionsDeliveryModeHighQualityFormat;
+-
+-                    [[PHImageManager defaultManager] requestAVAssetForVideo:asset
+-                                                                    options:options
+-                                                            resultHandler:^(AVAsset * _Nullable avAsset, AVAudioMix * _Nullable audioMix, NSDictionary * _Nullable info) {
+-                        if ([avAsset isKindOfClass:[AVURLAsset class]]) {
+-                            AVURLAsset *urlAsset = (AVURLAsset *)avAsset;
+-                            NSData *video = [NSData dataWithContentsOfURL:urlAsset.URL];
+-
+-                            dispatch_async(dispatch_get_main_queue(), ^{
+-                                if (video) {
+-                                    [items setObject:video forKey:@"com.instagram.sharedSticker.backgroundVideo"];
+-                                    [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+-                                } else {
+-                                    NSLog(@"Failed to convert video asset to NSData");
+-                                    [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+-                                }
+-                            });
+-                        }
+-                    }];
+-                } else {
+-                    NSLog(@"Could not find asset with ID: %@", assetId);
+-                    [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+-                }
+-            }
++            // DOK/KIML patch: reading a photo library video (PHAsset) needs photo
++            // library read access, which this app does not request. Open
++            // Instagram without the background video, as for a missing asset.
++            NSLog(@"Photo library background videos are not supported");
++            [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+         }
+     } else {
+         [self openInstagramWithItems:items urlScheme:urlScheme resolve:resolve];
+diff --git a/node_modules/react-native-share/ios/TelegramShare.m b/node_modules/react-native-share/ios/TelegramShare.m
+index 79f3bd2..493bb25 100644
+--- a/node_modules/react-native-share/ios/TelegramShare.m
++++ b/node_modules/react-native-share/ios/TelegramShare.m
+@@ -7,7 +7,6 @@
+ 
+ #import "TelegramShare.h"
+ #import <AVFoundation/AVFoundation.h>
+-@import Photos;
+ 
+ @implementation TelegramShare
+     RCT_EXPORT_MODULE();
+diff --git a/node_modules/react-native-share/ios/TwitterShare.m b/node_modules/react-native-share/ios/TwitterShare.m
+index d897846..0687ea4 100644
+--- a/node_modules/react-native-share/ios/TwitterShare.m
++++ b/node_modules/react-native-share/ios/TwitterShare.m
+@@ -7,7 +7,6 @@
+ 
+ #import "TwitterShare.h"
+ #import <AVFoundation/AVFoundation.h>
+-@import Photos;
+ 
+ @implementation TwitterShare
+ RCT_EXPORT_MODULE();
+diff --git a/node_modules/react-native-share/ios/ViberShare.m b/node_modules/react-native-share/ios/ViberShare.m
+index 635385a..214250c 100644
+--- a/node_modules/react-native-share/ios/ViberShare.m
++++ b/node_modules/react-native-share/ios/ViberShare.m
+@@ -5,7 +5,6 @@
+ 
+ #import "ViberShare.h"
+ #import <AVFoundation/AVFoundation.h>
+-@import Photos;
+ 
+ @implementation ViberShare
+     RCT_EXPORT_MODULE();
