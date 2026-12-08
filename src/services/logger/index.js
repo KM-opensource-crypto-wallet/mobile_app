@@ -119,6 +119,9 @@ const beforeSendLog = log => {
   return log;
 };
 
+let supportUserId = '';
+let isSentryRunning = false;
+
 export const initSentry = () => {
   // Resolved here rather than at import time: this module is imported by redux
   // slices, and wlData pulls in variant assets that only exist in the app.
@@ -159,6 +162,23 @@ export const initSentry = () => {
   Sentry.setTag('variant', wlName);
   Sentry.setTag('device_model', deviceModel);
   Sentry.setAttributes({variant: wlName, device_model: deviceModel});
+  if (supportUserId) {
+    Sentry.setUser({id: supportUserId});
+  }
+  isSentryRunning = true;
+};
+
+// close() flushes what is queued, then stops the JS client and the native
+// crash reporter; turning reports back on starts a new client.
+export const setSentryEnabled = async enabled => {
+  if (enabled && !isSentryRunning) {
+    initSentry();
+    return;
+  }
+  if (!enabled && isSentryRunning) {
+    isSentryRunning = false;
+    await Sentry.close();
+  }
 };
 
 const emitLog = level => (message, attrs) => {
@@ -207,8 +227,6 @@ export const addBreadcrumb = (category, message, data, level = 'info') => {
     // Never let observability break the app.
   }
 };
-
-let supportUserId = '';
 
 // The wallet's persisted masterClientId: stable per install, not tied to any
 // address. Support can look up a user's events once they share it.

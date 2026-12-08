@@ -270,6 +270,7 @@ jest.mock('react-native-mmkv', () => {
 // native Sentry module is not available in Node, so stub the SDK surface.
 jest.mock('@sentry/react-native', () => ({
   init: jest.fn(),
+  close: jest.fn(() => Promise.resolve(true)),
   wrap: component => component,
   captureException: jest.fn(),
   captureMessage: jest.fn(),

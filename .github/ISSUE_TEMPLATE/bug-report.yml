@@ -1,0 +1,114 @@
+name: Bug report
+description: Something in DOK Wallet or KIML Wallet is not working as expected.
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+
+        **Never share your recovery phrase, private keys, wallet password or backup file**, here or anywhere else. We will never ask for them.
+
+        Found a security issue? Do not open an issue. [Report it privately](https://github.com/KM-opensource-crypto-wallet/mobile_app/security/advisories/new) instead.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - DOK Wallet
+        - KIML Wallet
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - iOS
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the menu under About > About App.
+      placeholder: 2.34.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS version
+      placeholder: iPhone 16, iOS 26.1
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where did you install the app?
+      options:
+        - App Store
+        - Google Play
+        - Other (explain in Additional context)
+    validations:
+      required: true
+  - type: input
+    id: chains
+    attributes:
+      label: Blockchains or tokens involved
+      description: Leave empty if the bug is not about a specific chain or token.
+      placeholder: Ethereum, USDT
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      placeholder: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open '...'
+        2. Tap '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or recordings
+      description: Hide balances and addresses you do not want to make public.
+  - type: input
+    id: support-id
+    attributes:
+      label: Support ID
+      description: Optional. Menu > Contact Us, tap the Support ID to copy it. It lets us find the app's error reports for your device.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message
+      description: Paste the exact error text, if any.
+      render: shell
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this bug has not been reported yet.
+          required: true
+        - label: This report contains no recovery phrase, private key, wallet password or backup file.
+          required: true
