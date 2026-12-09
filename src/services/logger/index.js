@@ -121,8 +121,10 @@ const beforeSendLog = log => {
 
 let supportUserId = '';
 let isSentryRunning = false;
+let closingSentry = Promise.resolve();
+let isReportingWanted = false;
 
-export const initSentry = () => {
+const initSentry = () => {
   // Resolved here rather than at import time: this module is imported by redux
   // slices, and wlData pulls in variant assets that only exist in the app.
   const {SENTRY_DSN, wlName} = require('utils/wlData');
@@ -168,16 +170,23 @@ export const initSentry = () => {
   isSentryRunning = true;
 };
 
-// close() flushes what is queued, then stops the JS client and the native
-// crash reporter; turning reports back on starts a new client.
+// Sentry starts only once the user has agreed to error reports. close()
+// flushes what is queued, then stops the JS client and the native crash
+// reporter; turning reports back on waits for that, or the native shutdown
+// would also stop the new client, and then follows the latest choice.
 export const setSentryEnabled = async enabled => {
-  if (enabled && !isSentryRunning) {
-    initSentry();
+  isReportingWanted = enabled;
+  if (enabled) {
+    await closingSentry;
+    if (isReportingWanted && !isSentryRunning) {
+      initSentry();
+    }
     return;
   }
-  if (!enabled && isSentryRunning) {
+  if (isSentryRunning) {
     isSentryRunning = false;
-    await Sentry.close();
+    closingSentry = Sentry.close();
+    await closingSentry;
   }
 };
 

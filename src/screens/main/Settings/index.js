@@ -107,7 +107,7 @@ const Settings = ({navigation}) => {
     dispatch(setResetWallet(value));
   };
 
-  const errorReports = useSelector(getErrorReporting) !== false;
+  const errorReports = useSelector(getErrorReporting) === true;
 
   const onChangeErrorReports = value => {
     dispatch(setErrorReporting(value));

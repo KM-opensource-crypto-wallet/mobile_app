@@ -168,7 +168,7 @@ const Main = () => {
   }, [masterClientId]);
 
   useEffect(() => {
-    setSentryEnabled(errorReporting !== false);
+    setSentryEnabled(errorReporting === true);
   }, [errorReporting]);
 
   const recordRouteChange = useCallback(() => {
