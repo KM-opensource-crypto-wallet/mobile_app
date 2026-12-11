@@ -31,7 +31,10 @@ import {
   isNewerVersion,
   safelyJsonParse,
 } from 'dok-wallet-blockchain-networks/helper';
-import {getLockTime} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {
+  getErrorReporting,
+  getLockTime,
+} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
   createClientIdIfNotExist,
   createIfNotExistsMasterClientId,
@@ -88,6 +91,8 @@ import {setLastUpdateCheckTimestamp} from 'dok-wallet-blockchain-networks/redux/
 import {IS_KIML_WALLET, WALLET_CONNECT_DATA} from 'utils/wlData';
 import {ThemeContext} from 'theme/ThemeContext';
 import ModalApkDownload from 'components/ModalApkDownload';
+import ModalErrorReporting from 'components/ModalErrorReporting';
+import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CoinSyncWidget from 'components/CoinSyncWidget';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
@@ -96,6 +101,7 @@ import {
   addBreadcrumb,
   captureError,
   logger,
+  setSentryEnabled,
   setUserContext,
 } from 'services/logger';
 
@@ -152,6 +158,7 @@ const Main = () => {
     syncHiddenWalletsScheduledPayments,
   } = useLocalNotification();
   const masterClientId = useSelector(getMasterClientId);
+  const errorReporting = useSelector(getErrorReporting);
   const lastRouteNameRef = useRef(null);
 
   // Attribute every event/log to this install. The id is created after
@@ -159,6 +166,10 @@ const Main = () => {
   useEffect(() => {
     setUserContext(masterClientId);
   }, [masterClientId]);
+
+  useEffect(() => {
+    setSentryEnabled(errorReporting === true);
+  }, [errorReporting]);
 
   const recordRouteChange = useCallback(() => {
     const routeName = navigationRef.current?.getCurrentRoute?.()?.name;
@@ -530,6 +541,10 @@ const Main = () => {
             {IS_KIML_WALLET && IS_ANDROID && (
               <ModalApkDownload visible={showUpdateModal} />
             )}
+            <ModalErrorReporting
+              visible={errorReporting === null}
+              onChoose={enabled => dispatch(setErrorReporting(enabled))}
+            />
           </MenuProvider>
           <LoginModal visible={loginModalVisible} onClose={handleClose} />
         </NavigationContainer>

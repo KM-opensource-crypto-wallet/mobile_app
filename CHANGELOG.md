@@ -8,10 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12
 
+### Added
+- Error reports are now opt-in: the app asks once whether to send crash and error reports, and Sentry starts only after the user agrees. For users who agreed it then starts at launch, so startup and storage errors are reported too. A Settings switch changes the choice later, and Delete all data clears it ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- Security policy (`SECURITY.md`) describing how the app protects keys and funds and how to report a vulnerability privately ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- Bug bounty in the README: scope, rules, rewards (at least $100 for a critical issue that can lose user funds), disclosure and safe harbor ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- Issue templates for bug reports, feature requests and general issues, with a guide to reporting issues in the README ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+
 ### Changed
-- iOS no longer declares location or photo library read access: OneSignal's unused location module is left out of both platforms (react-native-onesignal 5.6.1), and the photo library code in react-native-share, react-native-fs and react-native-video that the app never calls is patched out. iOS asks only to save QR code images to Photos ([#153](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/153)).
+- The license exception for the WalletConnect / Reown SDK names exactly the packages it covers ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- iOS no longer declares location or photo library read access: OneSignal's unused location module is left out of both platforms (react-native-onesignal 5.6.1), and the photo library code in react-native-share, react-native-fs and react-native-video that the app never calls is patched out. iOS asks only to save QR code images to Photos ([#153](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/153)). This replaces the photo library read access briefly declared in [#151](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/151).
 - iOS asks for permission only to save QR codes to Photos, and no longer asks for microphone access ([#149](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/149)).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
+
+### Fixed
+- Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+
+### Security
+- EVM addresses are redacted from error reports and logs, including addresses inside URLs and URL-encoded text ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 
 ## 2026-11
 

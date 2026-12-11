@@ -20,5 +20,18 @@ Files it touches:
 - ios/kimlwallet/Info.plist
 
 If `status` says `drifted`, someone changed one of those files after applying;
-inspect `git diff ios/` and either revert by hand or re-create the patch with
-`git diff ios/ > xcode-27-patch/xcode-27.patch` from a clean state.
+inspect `git diff ios/` and either revert by hand or re-create the patch from a
+working tree where the fix is applied and builds. `SceneDelegate.swift` is a
+new, untracked file, so plain `git diff ios/` leaves it out:
+
+    { git diff -- ios/AppDelegate.swift
+      git diff --no-index -- /dev/null ios/SceneDelegate.swift
+      git diff -- ios/coinswallet.xcodeproj/project.pbxproj ios/dokwallet/Info.plist ios/kimlwallet/Info.plist
+    } > xcode-27-patch/xcode-27.patch
+
+Then check `yarn xcode27:revert` leaves `git status ios/` clean and
+`yarn xcode27:apply` brings the same files back.
+
+The Info.plist hunks were re-created after #153 (which removed the location and
+photo-library permission keys), so they only add `UIApplicationSceneManifest`
+and merge the duplicated `CFBundleURLSchemes` key.

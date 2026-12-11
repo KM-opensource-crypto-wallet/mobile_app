@@ -119,7 +119,12 @@ const beforeSendLog = log => {
   return log;
 };
 
-export const initSentry = () => {
+let supportUserId = '';
+let isSentryRunning = false;
+let closingSentry = Promise.resolve();
+let isReportingWanted = false;
+
+const initSentry = () => {
   // Resolved here rather than at import time: this module is imported by redux
   // slices, and wlData pulls in variant assets that only exist in the app.
   const {SENTRY_DSN, wlName} = require('utils/wlData');
@@ -159,6 +164,83 @@ export const initSentry = () => {
   Sentry.setTag('variant', wlName);
   Sentry.setTag('device_model', deviceModel);
   Sentry.setAttributes({variant: wlName, device_model: deviceModel});
+  if (supportUserId) {
+    Sentry.setUser({id: supportUserId});
+  }
+  isSentryRunning = true;
+};
+
+// A copy of the user's choice outside the encrypted state store. The settings
+// slice can only be read after the storage bootstrap, and startup and storage
+// failures happen before it; index.js reads this copy to start Sentry first
+// thing for users who agreed. One boolean, nothing secret. MMKV reads are
+// synchronous; the file sits in `<documents>/mmkv/`, which Android backups
+// already exclude.
+const CHOICE_STORE_ID = 'dok.errorReporting';
+const CHOICE_KEY = 'enabled';
+let choiceStore;
+
+const getChoiceStore = () => {
+  if (choiceStore === undefined) {
+    try {
+      const {createMMKV} = require('react-native-mmkv');
+      choiceStore = createMMKV({id: CHOICE_STORE_ID});
+    } catch (e) {
+      choiceStore = null;
+      devPrint('warn', '[sentry] error-report choice store unavailable', e);
+    }
+  }
+  return choiceStore;
+};
+
+const saveChoice = enabled => {
+  try {
+    getChoiceStore()?.set(CHOICE_KEY, enabled === true);
+  } catch (e) {
+    // Never let observability break the app.
+  }
+};
+
+/** index.js: starts Sentry before the app loads if the user agreed earlier. */
+export const startSentryIfChosen = () => {
+  let chosen = false;
+  try {
+    chosen = getChoiceStore()?.getBoolean(CHOICE_KEY) === true;
+  } catch (e) {
+    // Never let observability break the app.
+  }
+  if (chosen && !isSentryRunning) {
+    isReportingWanted = true;
+    initSentry();
+  }
+};
+
+/** "Delete all data": the next launch asks again before anything is sent. */
+export const clearErrorReportingChoice = () => {
+  getChoiceStore()?.remove(CHOICE_KEY);
+};
+
+// Sentry starts only once the user has agreed to error reports. close()
+// flushes what is queued, then stops the JS client and the native crash
+// reporter; turning reports back on waits for that, or the native shutdown
+// would also stop the new client, and then follows the latest choice.
+// Main calls this with the rehydrated setting, which also keeps the copy
+// above in step with it.
+export const setSentryEnabled = async enabled => {
+  isReportingWanted = enabled;
+  saveChoice(enabled);
+  if (enabled) {
+    await closingSentry;
+    if (isReportingWanted && !isSentryRunning) {
+      initSentry();
+    }
+    return;
+  }
+  if (isSentryRunning) {
+    isSentryRunning = false;
+    closingSentry = Sentry.close();
+    await closingSentry;
+  }
 };
 
 const emitLog = level => (message, attrs) => {
@@ -207,8 +289,6 @@ export const addBreadcrumb = (category, message, data, level = 'info') => {
     // Never let observability break the app.
   }
 };
-
-let supportUserId = '';
 
 // The wallet's persisted masterClientId: stable per install, not tied to any
 // address. Support can look up a user's events once they share it.

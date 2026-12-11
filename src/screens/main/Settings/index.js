@@ -14,6 +14,7 @@ import ModalFingerprint from 'components/ModalFingerprint';
 import ModalFingerprintVerification from 'components/ModalFingerprintVerification';
 import {useDispatch, useSelector} from 'react-redux';
 import {
+  getErrorReporting,
   getLocalCurrency,
   getLockTimeDisplay,
   isChatOptions,
@@ -27,6 +28,7 @@ import {
   updateFingerprint,
   updateSearchInHomeScreen,
   setResetWallet,
+  setErrorReporting,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import FingerprintScanner from 'react-native-fingerprint-scanner';
 import {fingerprintAuthOut} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
@@ -103,6 +105,12 @@ const Settings = ({navigation}) => {
   };
   const onChangeApplyRateLimit = value => {
     dispatch(setResetWallet(value));
+  };
+
+  const errorReports = useSelector(getErrorReporting) === true;
+
+  const onChangeErrorReports = value => {
+    dispatch(setErrorReporting(value));
   };
 
   // Debug only: R9 evidence. Per-slice serialize timings and sizes since
@@ -625,6 +633,42 @@ const Settings = ({navigation}) => {
               onValueChange={onChangeApplyRateLimit}
               trackColor={{false: 'gray', true: '#E8E8E8'}}
               thumbColor={rateLimitCheck ? theme.background : 'white'}
+              ios_backgroundColor="#E8E8E8"
+            />
+          </View>
+          <View
+            style={{
+              ...styles.btn,
+              justifyContent: 'space-between',
+              marginTop: 12,
+              borderBottomWidth: 0.5,
+              borderBottomColor: theme.gray,
+            }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                flex: 1,
+              }}>
+              <MaterialCommunityIcons
+                name={'bug-outline'}
+                color={theme.font}
+                size={25}
+              />
+              <View style={styles.box}>
+                <Text style={styles.btnTitle}>{'Error Reports'}</Text>
+                <Text style={styles.btnText}>
+                  {
+                    'Send crash and error reports to Sentry so we can find and fix problems.'
+                  }
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={errorReports}
+              onValueChange={onChangeErrorReports}
+              trackColor={{false: 'gray', true: '#E8E8E8'}}
+              thumbColor={errorReports ? theme.background : 'white'}
               ios_backgroundColor="#E8E8E8"
             />
           </View>
