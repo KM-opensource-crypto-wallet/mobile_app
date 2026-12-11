@@ -5,6 +5,26 @@ jest.mock('utils/wlData', () => ({
   wlName: 'dokwallet',
 }));
 
+// A launch is a fresh module registry (loadLogger isolates it), but MMKV files
+// outlive it, so the stored error-report choice lives out here.
+const mockMmkvFiles = new Map();
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: ({id}) => {
+    if (!mockMmkvFiles.has(id)) {
+      mockMmkvFiles.set(id, new Map());
+    }
+    const data = mockMmkvFiles.get(id);
+    return {
+      getBoolean: key =>
+        typeof data.get(key) === 'boolean' ? data.get(key) : undefined,
+      set: (key, value) => {
+        data.set(key, value);
+      },
+      remove: key => data.delete(key),
+    };
+  },
+}));
+
 const loadLogger = () => {
   let logger;
   jest.isolateModules(() => {
@@ -26,6 +46,7 @@ const holdClose = () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockMmkvFiles.clear();
 });
 
 describe('setSentryEnabled', () => {
@@ -89,5 +110,54 @@ describe('setSentryEnabled', () => {
     await logger.setSentryEnabled(true);
     expect(Sentry.init).toHaveBeenCalledTimes(1);
     expect(Sentry.close).not.toHaveBeenCalled();
+  });
+});
+
+describe('startSentryIfChosen', () => {
+  // What index.js does on the next launch, before storage has bootstrapped.
+  const nextLaunch = () => {
+    jest.clearAllMocks();
+    const logger = loadLogger();
+    logger.startSentryIfChosen();
+    return logger;
+  };
+
+  it('does not start Sentry before the user has chosen', () => {
+    nextLaunch();
+    expect(Sentry.init).not.toHaveBeenCalled();
+  });
+
+  it('starts Sentry at launch once the user has agreed', async () => {
+    await loadLogger().setSentryEnabled(true);
+    const logger = nextLaunch();
+    expect(Sentry.init).toHaveBeenCalledTimes(1);
+    // Main then applies the rehydrated setting: no second client.
+    await logger.setSentryEnabled(true);
+    expect(Sentry.init).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays off at launch once the user has said no', async () => {
+    const earlier = loadLogger();
+    await earlier.setSentryEnabled(true);
+    await earlier.setSentryEnabled(false);
+    nextLaunch();
+    expect(Sentry.init).not.toHaveBeenCalled();
+  });
+
+  it('stops again when the rehydrated setting says off', async () => {
+    await loadLogger().setSentryEnabled(true);
+    const logger = nextLaunch();
+    await logger.setSentryEnabled(false);
+    expect(Sentry.close).toHaveBeenCalledTimes(1);
+    nextLaunch();
+    expect(Sentry.init).not.toHaveBeenCalled();
+  });
+
+  it('asks again after "Delete all data" clears the choice', async () => {
+    const earlier = loadLogger();
+    await earlier.setSentryEnabled(true);
+    earlier.clearErrorReportingChoice();
+    nextLaunch();
+    expect(Sentry.init).not.toHaveBeenCalled();
   });
 });

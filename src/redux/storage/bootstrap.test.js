@@ -33,12 +33,13 @@ import {
   SECURE_STORE_ERROR_CODES,
   SecureStoreError,
 } from 'dok-wallet-blockchain-networks/security/errors';
-import {captureError, logger} from 'services/logger';
+import {captureError, clearErrorReportingChoice, logger} from 'services/logger';
 import {moveFile} from 'react-native-fs';
 
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
+  clearErrorReportingChoice: jest.fn(),
   logger: {
     debug: jest.fn(),
     info: jest.fn(),
@@ -452,7 +453,7 @@ describe('storage bootstrap (mobile)', () => {
   });
 
   describe('wipeAllLocalData', () => {
-    it('purges, destroys the vault, deletes the MMKV file, its key and the legacy blob', async () => {
+    it('purges, destroys the vault, deletes the MMKV file, its key, the legacy blob and the error-report choice', async () => {
       await bootstrapStorage();
       await mmkvStorage.setItem('persist:wallets', '{}');
       await vault.createVault('pw');
@@ -475,6 +476,7 @@ describe('storage bootstrap (mobile)', () => {
           service: LEGACY_KEYCHAIN_SERVICE,
         }),
       ).toBeNull();
+      expect(clearErrorReportingChoice).toHaveBeenCalled();
       expect(isStorageReady()).toBe(false);
 
       // A later bootstrap starts from nothing with a fresh key.

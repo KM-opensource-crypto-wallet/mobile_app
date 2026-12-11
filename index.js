@@ -15,6 +15,7 @@ import './shim';
 import {AppRegistry, Platform} from 'react-native';
 import {name as coinswallet} from './app.json';
 import * as Sentry from '@sentry/react-native';
+import {startSentryIfChosen} from 'services/logger';
 import notifee, {EventType} from '@notifee/react-native';
 // From the store-free utils module on purpose: importing the provider here
 // would evaluate redux/store (and start the storage bootstrap) before App.js
@@ -110,8 +111,17 @@ if (Platform.OS !== 'web' && !('structuredClone' in global)) {
   global.structuredClone = structuredClone;
 }
 
-// Sentry starts from Main once the user has agreed to error reports
-// (setSentryEnabled). Required after the globals above are set up.
+// Error reports are opt-in. A user who agreed on an earlier launch gets Sentry
+// here, before any app module executes, so console capture and the global
+// error handler cover startup and the storage bootstrap (StorageErrorScreen
+// never mounts Main). Everyone else waits for the choice in Main
+// (setSentryEnabled), which also turns it off again if the setting says so.
+startSentryIfChosen();
+
+// Loaded after startSentryIfChosen() on purpose: a static `import App` is
+// hoisted and would evaluate the whole app module graph before Sentry is
+// installed, so a startup evaluation failure (bad polyfill, throwing top-level
+// code) would never be reported.
 const App = require('./App').default;
 
 AppRegistry.registerComponent(coinswallet, () => Sentry.wrap(App));

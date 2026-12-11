@@ -3,13 +3,17 @@
 // items (defect D4) and would leave an encrypted MMKV file whose key is gone.
 //
 // Order: purge (stop the persistoid writing) → vault → MMKV file → its key →
-// legacy blob. Each step is independent so a failure in one still lets the
+// legacy blob → error-report choice. Each step is independent so a failure in one still lets the
 // rest run; errors are collected and the first is rethrown at the end.
 import {deleteMMKV, existsMMKV} from 'react-native-mmkv';
 import {deleteItem} from 'react-native-sensitive-info';
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
-import {addBreadcrumb, captureError} from 'services/logger';
+import {
+  addBreadcrumb,
+  captureError,
+  clearErrorReportingChoice,
+} from 'services/logger';
 import {Platform} from 'react-native';
 import {clearLegacySecureStorage} from 'myWallet/wallet.service';
 import {STATE_MMKV_ID, STORAGE_KEYS, resetBootstrap} from './bootstrap';
@@ -64,6 +68,8 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   });
   await attempt('mmkvKey', () => secureStore.remove(STORAGE_KEYS.mmkvKey));
   await attempt('legacy', removeLegacyRootBlob);
+  // The plain copy index.js reads to start Sentry before the store opens.
+  await attempt('errorReporting', clearErrorReportingChoice);
 
   addBreadcrumb('storage', 'storage.wiped', {errors: errors.length}, 'info');
   if (errors.length) {

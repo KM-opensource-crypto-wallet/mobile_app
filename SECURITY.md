@@ -53,11 +53,11 @@ DOK Wallet and KIML Wallet are non-custodial: only the user holds the keys, and 
 
 ### Error reports
 
-- Crash and error reports are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts only after the user agrees. The choice can be changed in Settings at any time; turning reports off stops Sentry.
+- Crash and error reports are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts only after the user agrees; from then on it starts as the app launches, so errors during startup are reported too. The choice can be changed in Settings at any time; turning reports off stops Sentry. Deleting all data in Settings also clears the choice, and the app asks again.
 - Before anything is sent, reports are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and EVM wallet addresses.
 
 ### Limits
 
 - A rooted, jailbroken or otherwise compromised device, or malware with access to the screen or keyboard, can defeat these protections.
-- Balances, history and fees come from blockchain RPC providers and our RPC proxy. The wallet does not run a light client, so it trusts what those providers return; a dishonest provider could show wrong data, although it cannot sign anything.
+- Balances, history, fees, nonces and unspent outputs (UTXOs) come from blockchain RPC providers and our RPC proxy, or from a custom RPC URL you add. The wallet does not run a light client, so it trusts what those providers return. A dishonest provider cannot sign anything, but it can show wrong balances, and the fees, nonces and UTXOs it returns go into the transactions you sign: it could raise a fee or make a transaction fail or get stuck. The send screen shows the fee before you confirm. The Solana priority fee is capped; EVM gas prices are not.
 - Recovery phrases written down or stored outside the wallet are outside its protection.
