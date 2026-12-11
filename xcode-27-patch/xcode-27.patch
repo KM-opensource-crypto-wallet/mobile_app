@@ -136,10 +136,10 @@ index 0000000..fc88927
 +  }
 +}
 diff --git a/ios/coinswallet.xcodeproj/project.pbxproj b/ios/coinswallet.xcodeproj/project.pbxproj
-index cbd11e9..7a156e8 100644
+index 941955f..e6f0973 100644
 --- a/ios/coinswallet.xcodeproj/project.pbxproj
 +++ b/ios/coinswallet.xcodeproj/project.pbxproj
-@@ -29,6 +29,8 @@
+@@ -30,6 +30,8 @@
  		C8B0BA332F3B3D8600E9A906 /* OneSignalNotificationServiceExtensionKimlWallet.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C8B0BA2C2F3B3D8600E9A906 /* OneSignalNotificationServiceExtensionKimlWallet.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
  		D2057C2D2BC514C000E14112 /* PolkadotCoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2057C2C2BC514C000E14112 /* PolkadotCoin.swift */; };
  		D21ADCA12ACD362200244A4C /* SolanaCoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21ADCA02ACD362200244A4C /* SolanaCoin.swift */; };
@@ -148,7 +148,7 @@ index cbd11e9..7a156e8 100644
  		D22953622B3ED65100E1794E /* ThorCoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22953612B3ED65100E1794E /* ThorCoin.swift */; };
  		D229AF4F2F04015E0058CE88 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D229AF4E2F04015E0058CE88 /* AppDelegate.swift */; };
  		D229AF502F04015E0058CE88 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D229AF4E2F04015E0058CE88 /* AppDelegate.swift */; };
-@@ -160,6 +162,7 @@
+@@ -163,6 +165,7 @@
  		C8B0BA2C2F3B3D8600E9A906 /* OneSignalNotificationServiceExtensionKimlWallet.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OneSignalNotificationServiceExtensionKimlWallet.appex; sourceTree = BUILT_PRODUCTS_DIR; };
  		D2057C2C2BC514C000E14112 /* PolkadotCoin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolkadotCoin.swift; sourceTree = "<group>"; };
  		D21ADCA02ACD362200244A4C /* SolanaCoin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaCoin.swift; sourceTree = "<group>"; };
@@ -156,7 +156,7 @@ index cbd11e9..7a156e8 100644
  		D21FB6562F8E8FC100E513E4 /* kimlwallet.debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = kimlwallet.debug.entitlements; sourceTree = "<group>"; };
  		D21FB6572F8E907700E513E4 /* coinswallet.debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = coinswallet.debug.entitlements; sourceTree = "<group>"; };
  		D22953612B3ED65100E1794E /* ThorCoin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThorCoin.swift; sourceTree = "<group>"; };
-@@ -232,6 +235,7 @@
+@@ -235,6 +238,7 @@
  		13B07FAE1A68108700A75B9A /* coinswallet */ = {
  			isa = PBXGroup;
  			children = (
@@ -164,7 +164,7 @@ index cbd11e9..7a156e8 100644
  				D229AF4E2F04015E0058CE88 /* AppDelegate.swift */,
  				D2F8280E2AB1EAD5004381E3 /* extension */,
  				3F1834FC2A4F185A004B7D37 /* coins */,
-@@ -615,10 +619,14 @@
+@@ -619,10 +623,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-coinswallet/Pods-coinswalletCommonPod-coinswallet-frameworks-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -179,7 +179,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-coinswallet/Pods-coinswalletCommonPod-coinswallet-frameworks.sh\"\n";
-@@ -654,10 +662,14 @@
+@@ -658,10 +666,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtension/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtension-resources-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -194,7 +194,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtension/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtension-resources.sh\"\n";
-@@ -693,10 +705,14 @@
+@@ -697,10 +709,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-kimlwallet/Pods-coinswalletCommonPod-kimlwallet-frameworks-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -209,7 +209,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-kimlwallet/Pods-coinswalletCommonPod-kimlwallet-frameworks.sh\"\n";
-@@ -732,10 +748,14 @@
+@@ -736,10 +752,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-kimlwallet/Pods-coinswalletCommonPod-kimlwallet-resources-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -224,7 +224,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-kimlwallet/Pods-coinswalletCommonPod-kimlwallet-resources.sh\"\n";
-@@ -749,10 +769,14 @@
+@@ -753,10 +773,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-coinswallet/Pods-coinswalletCommonPod-coinswallet-resources-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -239,7 +239,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-coinswallet/Pods-coinswalletCommonPod-coinswallet-resources.sh\"\n";
-@@ -766,10 +790,14 @@
+@@ -770,10 +794,14 @@
  			inputFileListPaths = (
  				"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtensionKimlWallet/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtensionKimlWallet-resources-${CONFIGURATION}-input-files.xcfilelist",
  			);
@@ -254,7 +254,7 @@ index cbd11e9..7a156e8 100644
  			runOnlyForDeploymentPostprocessing = 0;
  			shellPath = /bin/sh;
  			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtensionKimlWallet/Pods-coinswalletCommonPod-OneSignalNotificationServiceExtensionKimlWallet-resources.sh\"\n";
-@@ -819,6 +847,7 @@
+@@ -823,6 +851,7 @@
  				D21ADCA12ACD362200244A4C /* SolanaCoin.swift in Sources */,
  				D257DE072BF2252600D7055D /* DogeCoin.swift in Sources */,
  				D2E04B462BF494740093F33F /* Utils.swift in Sources */,
@@ -262,7 +262,7 @@ index cbd11e9..7a156e8 100644
  				D2CBB6602AE62DB1004945E4 /* Litecoin.swift in Sources */,
  				D23105EA2B569AA100BC45DD /* TezosCoin.swift in Sources */,
  				D279746B2BDBE24500FE26D5 /* TonCoin.swift in Sources */,
-@@ -867,6 +896,7 @@
+@@ -872,6 +901,7 @@
  				D2E7E5B52DC8CB0E00A414F5 /* DogeCoin.swift in Sources */,
  				D2E7E5B62DC8CB0E00A414F5 /* Utils.swift in Sources */,
  				D2E7E5B72DC8CB0E00A414F5 /* Litecoin.swift in Sources */,
@@ -271,10 +271,10 @@ index cbd11e9..7a156e8 100644
  				D2E7E5B82DC8CB0E00A414F5 /* TezosCoin.swift in Sources */,
  				D2E7E5BA2DC8CB0E00A414F5 /* TonCoin.swift in Sources */,
 diff --git a/ios/dokwallet/Info.plist b/ios/dokwallet/Info.plist
-index 4b3caa2..4b69303 100644
+index cb98b29..f8c1d2e 100644
 --- a/ios/dokwallet/Info.plist
 +++ b/ios/dokwallet/Info.plist
-@@ -34,17 +34,14 @@
+@@ -34,9 +34,6 @@
  			<key>CFBundleURLSchemes</key>
  			<array>
  				<string>dokwallet</string>
@@ -284,52 +284,32 @@ index 4b3caa2..4b69303 100644
  				<string>com.googleusercontent.apps.667161601287-30elsk2qg7irtafto8siad67f8k9n6qb</string>
  			</array>
  		</dict>
- 	</array>
--	<key>GIDClientID</key>
--	<string>667161601287-30elsk2qg7irtafto8siad67f8k9n6qb.apps.googleusercontent.com</string>
- 	<key>CFBundleVersion</key>
- 	<string>$(CURRENT_PROJECT_VERSION)</string>
-+	<key>GIDClientID</key>
-+	<string>667161601287-30elsk2qg7irtafto8siad67f8k9n6qb.apps.googleusercontent.com</string>
- 	<key>ITSAppUsesNonExemptEncryption</key>
- 	<false/>
- 	<key>LSRequiresIPhoneOS</key>
-@@ -60,14 +57,31 @@
- 	<string>DokWallet needs to access your camera for scan QR code</string>
- 	<key>NSFaceIDUsageDescription</key>
- 	<string>$(PRODUCT_NAME) requires FaceID access to allows you quick and secure access.</string>
--	<key>NSMicrophoneUsageDescription</key>
--	<string>DokWallet needs to access your camera for scan QR code</string>
- 	<key>NSLocationWhenInUseUsageDescription</key>
- 	<string>This app does not actively use location. This key is required by an included SDK.</string>
-+	<key>NSMicrophoneUsageDescription</key>
-+	<string>DokWallet needs to access your camera for scan QR code</string>
- 	<key>NSPhotoLibraryUsageDescription</key>
- 	<string>DokWallet needs to access you photos for QR code</string>
+@@ -64,6 +61,23 @@
+ 	<string>$(PRODUCT_NAME) saves QR code images to your Photos when you tap Save Image.</string>
  	<key>RCTNewArchEnabled</key>
  	<true/>
-+  <key>UIApplicationSceneManifest</key>
-+  <dict>
-+    <key>UIApplicationSupportsMultipleScenes</key>
-+    <false/>
-+    <key>UISceneConfigurations</key>
-+    <dict>
-+      <key>UIWindowSceneSessionRoleApplication</key>
-+      <array>
-+        <dict>
-+          <key>UISceneConfigurationName</key>
-+          <string>Default Configuration</string>
-+          <key>UISceneDelegateClassName</key>
-+          <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-+        </dict>
-+      </array>
-+    </dict>
-+  </dict>
++	<key>UIApplicationSceneManifest</key>
++	<dict>
++		<key>UIApplicationSupportsMultipleScenes</key>
++		<false/>
++		<key>UISceneConfigurations</key>
++		<dict>
++			<key>UIWindowSceneSessionRoleApplication</key>
++			<array>
++				<dict>
++					<key>UISceneConfigurationName</key>
++					<string>Default Configuration</string>
++					<key>UISceneDelegateClassName</key>
++					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
++				</dict>
++			</array>
++		</dict>
++	</dict>
  	<key>UIAppFonts</key>
  	<array>
  		<string>fonts/Roboto-Bold.ttf</string>
 diff --git a/ios/kimlwallet/Info.plist b/ios/kimlwallet/Info.plist
-index 21fbc9a..7f78f26 100644
+index 9853df9..ff48957 100644
 --- a/ios/kimlwallet/Info.plist
 +++ b/ios/kimlwallet/Info.plist
 @@ -34,9 +34,6 @@
@@ -342,27 +322,27 @@ index 21fbc9a..7f78f26 100644
  				<string>com.googleusercontent.apps.258522351383-q6k0k1sjo8709mhf59ub24p9s98d6j7d</string>
  			</array>
  		</dict>
-@@ -68,6 +65,23 @@
- 	<string>$(PRODUCT_NAME) needs to access you photos for QR code</string>
+@@ -64,6 +61,23 @@
+ 	<string>$(PRODUCT_NAME) saves QR code images to your Photos when you tap Save Image.</string>
  	<key>RCTNewArchEnabled</key>
  	<true/>
-+  <key>UIApplicationSceneManifest</key>
-+  <dict>
-+    <key>UIApplicationSupportsMultipleScenes</key>
-+    <false/>
-+    <key>UISceneConfigurations</key>
-+    <dict>
-+      <key>UIWindowSceneSessionRoleApplication</key>
-+      <array>
-+        <dict>
-+          <key>UISceneConfigurationName</key>
-+          <string>Default Configuration</string>
-+          <key>UISceneDelegateClassName</key>
-+          <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-+        </dict>
-+      </array>
-+    </dict>
-+  </dict>
++	<key>UIApplicationSceneManifest</key>
++	<dict>
++		<key>UIApplicationSupportsMultipleScenes</key>
++		<false/>
++		<key>UISceneConfigurations</key>
++		<dict>
++			<key>UIWindowSceneSessionRoleApplication</key>
++			<array>
++				<dict>
++					<key>UISceneConfigurationName</key>
++					<string>Default Configuration</string>
++					<key>UISceneDelegateClassName</key>
++					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
++				</dict>
++			</array>
++		</dict>
++	</dict>
  	<key>UIAppFonts</key>
  	<array>
  		<string>fonts/Roboto-Bold.ttf</string>
