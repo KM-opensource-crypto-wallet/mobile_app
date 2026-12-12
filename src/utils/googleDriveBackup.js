@@ -7,6 +7,7 @@ import {Platform} from 'react-native';
 import crypto from 'react-native-quick-crypto';
 import {Buffer} from 'buffer';
 import {WEB_GOOGLE_CLIENT_ID} from './wlData';
+import {mergeBackupWallets} from './backupMerge';
 
 const IS_IOS = Platform.OS === 'ios';
 
@@ -450,26 +451,8 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
       }
     }
 
-    // 2. Merge new wallets: Update existing if found (matched by clientId or name+chain), or add new
-    const newWallets = payload.wallets || [];
-    newWallets.forEach(newW => {
-      const index = finalWallets.findIndex(
-        oldW =>
-          (oldW.clientId && oldW.clientId === newW.clientId) ||
-          (oldW.walletName === newW.walletName &&
-            oldW.chain_name === newW.chain_name),
-      );
-
-      if (index !== -1) {
-        // Update existing wallet with new details (e.g. updated balances, new coins)
-        finalWallets[index] = {
-          ...finalWallets[index],
-          ...newW,
-        };
-      } else {
-        finalWallets.push(newW);
-      }
-    });
+    // 2. Merge new wallets: update the entry with the same clientId, or add new
+    finalWallets = mergeBackupWallets(finalWallets, payload.wallets || []);
 
     const mergedData = {
       wallets: finalWallets,
