@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
 
 ### Fixed
+- Google Drive backup keeps every wallet: backing up from a second device or the web wallet no longer replaces a different wallet that has the same name, such as "Main Wallet". Entries now match on the wallet's client ID ([#156](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/156)).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 
 ### Security
