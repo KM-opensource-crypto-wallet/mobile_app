@@ -30,11 +30,13 @@ import ThemedIcon from 'components/ThemedIcon';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ModalDelete from 'components/ModalDelete';
 import {
+  isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectAllWalletName,
   selectAllWallets,
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {showToast} from 'utils/toast';
 import {syncScheduledPaymentNotifications} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
 import {
   createWallet,
@@ -180,6 +182,21 @@ const CreateWallet = ({navigation, route}) => {
     const walletToDelete = allWallets.find(
       item => item?.clientId === walletClientId,
     );
+    // The wallet can be hidden again while this screen is still open (re-lock
+    // when the app goes to the background). It then has to be revealed with
+    // its secret code before it can be deleted; deleteWallet refuses it too.
+    if (walletToDelete && isWalletHiddenAndLocked(walletToDelete)) {
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'Sidebar'}],
+      });
+      showToast({
+        type: 'warningToast',
+        title: 'Wallet is hidden',
+        message: 'Reveal it with its secret code before deleting it.',
+      });
+      return;
+    }
     if (walletToDelete?.clientId) {
       // Delete every notification subscription for this wallet in a single
       // backend call. Wallet deletion proceeds even if this fails.

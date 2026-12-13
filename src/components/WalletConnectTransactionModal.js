@@ -61,6 +61,7 @@ import {
   UNDECODABLE_CALLDATA_WARNING,
 } from 'dok-wallet-blockchain-networks/helper/evmCalldata';
 import {
+  FEE_SET_WHEN_SIGNING,
   getEvmTxMaxFeeWei,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
@@ -527,6 +528,8 @@ const WalletConnectTransactionModal = props => {
           expectedSignerAddress: tx.from,
           transactionFees,
           fiatTransactionFees,
+          // No gas price or gas limit from the site: the signer fills them in.
+          feeUnknown: maxFeeWei == null,
           toAddress: tx.to,
         };
       }
@@ -887,17 +890,28 @@ const WalletConnectTransactionModal = props => {
               />
             </View>
             <View style={styles.box}>
-              {!!finalTransactionFee && (
+              {getTransactionRequestData?.feeUnknown ? (
                 <View style={styles.transferItemView}>
                   <Text style={styles.transferTitle}>{'Network Fee'}</Text>
-                  <Text
-                    style={
-                      styles.boxBalance
-                    }>{`${finalTransactionFee} ${walletData?.chain_symbol}`}</Text>
+                  <Text style={styles.boxBalance}>{FEE_SET_WHEN_SIGNING}</Text>
                 </View>
+              ) : (
+                !!finalTransactionFee && (
+                  <View style={styles.transferItemView}>
+                    <Text style={styles.transferTitle}>{'Network Fee'}</Text>
+                    <Text
+                      style={
+                        styles.boxBalance
+                      }>{`${finalTransactionFee} ${walletData?.chain_symbol}`}</Text>
+                  </View>
+                )
               )}
               <View style={styles.transferItemView}>
-                <Text style={styles.transferTitle}>{'Max Total'}</Text>
+                <Text style={styles.transferTitle}>
+                  {getTransactionRequestData?.feeUnknown
+                    ? 'Total (before network fee)'
+                    : 'Max Total'}
+                </Text>
                 <Text style={styles.boxBalance}>{`${
                   currencySymbol[localCurrency]
                 }${totalValue || 0}`}</Text>
