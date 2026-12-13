@@ -420,12 +420,23 @@ const Wallets = ({navigation}) => {
                         <TouchableOpacity
                           style={styles.settingsBtn}
                           hitSlop={{top: 8, right: 8, bottom: 8, left: 8}}
-                          onPress={() =>
+                          onPress={() => {
+                            // A hidden wallet listed by its secret code is
+                            // still locked: reveal it, as tapping its row
+                            // does, so its Edit screen can manage it.
+                            if (isWalletHiddenAndLocked(item)) {
+                              dispatch(
+                                setWalletRevealed({
+                                  clientId: item.clientId,
+                                  isHidden: false,
+                                }),
+                              );
+                            }
                             navigation.navigate('CreateWallet', {
                               walletName: item.walletName,
                               walletClientId: item.clientId,
-                            })
-                          }>
+                            });
+                          }}>
                           <IoniconsIcon
                             name={'ellipsis-vertical'}
                             size={20}
