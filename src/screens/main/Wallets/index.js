@@ -37,8 +37,8 @@ import {
   findHiddenWalletByCode,
   rearrangeWallet,
   setCurrentWalletClientId,
-  setWalletRevealed,
   sortWallets,
+  revealHiddenWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import DraggableFlatList, {
   ScaleDecorator,
@@ -66,6 +66,7 @@ import {
 } from 'utils/hideWallet';
 import {store} from 'redux/store';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
+import {showToast} from 'utils/toast';
 
 const WALLET_SORT_OPTIONS = {
   DEFAULT: 'default',
@@ -92,6 +93,26 @@ const Wallets = ({navigation}) => {
   const {consumePendingHiddenScheduledPayment} = useLocalNotification();
   const [searchQuery, setSearchQuery] = useState('');
   const [matchedReveal, setMatchedReveal] = useState(null);
+
+  // Opens a hidden wallet's sealed keys with the code that listed it.
+  const revealWithCode = useCallback(
+    async clientId => {
+      try {
+        await dispatch(
+          revealHiddenWallet({clientId, code: matchedReveal?.code}),
+        ).unwrap();
+        return true;
+      } catch (e) {
+        showToast({
+          type: 'errorToast',
+          title: 'This wallet could not be opened',
+          message: 'Check the code and try again.',
+        });
+        return false;
+      }
+    },
+    [dispatch, matchedReveal?.code],
+  );
   const isFocus = useIsFocused();
   const displayedWallets = useMemo(() => {
     const nameMatches = visibleWallets;
@@ -327,15 +348,13 @@ const Wallets = ({navigation}) => {
                       styles.walletCard,
                       isSelectedWallet && styles.walletCardSelected,
                     ]}
-                    onPress={() => {
+                    onPress={async () => {
                       let resumedScheduledPayment = false;
                       if (isWalletHiddenAndLocked(item)) {
-                        dispatch(
-                          setWalletRevealed({
-                            clientId: item.clientId,
-                            isHidden: false,
-                          }),
-                        );
+                        // Its keys are sealed with its code: opened here.
+                        if (!(await revealWithCode(item.clientId))) {
+                          return;
+                        }
                         // If a scheduled-payment notification arrived while
                         // this wallet was hidden, resume straight into its
                         // Transfer screen instead of just landing on Home.
@@ -420,17 +439,15 @@ const Wallets = ({navigation}) => {
                         <TouchableOpacity
                           style={styles.settingsBtn}
                           hitSlop={{top: 8, right: 8, bottom: 8, left: 8}}
-                          onPress={() => {
+                          onPress={async () => {
                             // A hidden wallet listed by its secret code is
                             // still locked: reveal it, as tapping its row
                             // does, so its Edit screen can manage it.
-                            if (isWalletHiddenAndLocked(item)) {
-                              dispatch(
-                                setWalletRevealed({
-                                  clientId: item.clientId,
-                                  isHidden: false,
-                                }),
-                              );
+                            if (
+                              isWalletHiddenAndLocked(item) &&
+                              !(await revealWithCode(item.clientId))
+                            ) {
+                              return;
                             }
                             navigation.navigate('CreateWallet', {
                               walletName: item.walletName,

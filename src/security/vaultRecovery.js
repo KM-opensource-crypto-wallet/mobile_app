@@ -19,6 +19,7 @@ import {
   reassignCurrentWalletIfHidden,
   resetCoinsToDefaultAddressForPrivacyMode,
   resetWallet,
+  addHiddenWalletPlaceholders,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   signUpSuccess,
@@ -32,6 +33,7 @@ import {AccountExistsError} from './unlockFlow';
 import {setRestoringFromVault} from './restoreState';
 import {releaseBlockedWrites} from 'redux/storage/mmkvStorage';
 import {confirmAccountStored} from 'redux/storage/bootstrap';
+import {loadSealedWallets} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 // The slices a restore rebuilds (account flag, wallets).
 const RESTORED_PERSIST_KEYS = ['persist:auth', 'persist:wallets'];
@@ -221,7 +223,24 @@ export const restoreFromVault = password => async (dispatch, getState) => {
         createWallet({walletName: `Restored wallet ${index + 1}`, ...item}),
       ).unwrap();
     }
+    // Hidden wallets whose keys are sealed with their code cannot be
+    // rebuilt without it: they come back hidden, with their code's check
+    // values, and their sealed keys are kept. Their code reveals them.
+    const sealedIds = Object.keys(payload?.sealed || {});
+    if (sealedIds.length) {
+      dispatch(
+        addHiddenWalletPlaceholders({
+          wallets: sealedIds.map(clientId => ({
+            clientId,
+            hideSettings: payload.wallets?.[clientId]?.hideSettings,
+          })),
+        }),
+      );
+    }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
+    if (sealedIds.length) {
+      rebuilt.sealed = {...payload.sealed};
+    }
     if (findMissingAfterRestore(plan, rebuilt)) {
       throw new Error('A restored wallet is missing its key');
     }
@@ -231,6 +250,7 @@ export const restoreFromVault = password => async (dispatch, getState) => {
     await vault.unlockWithPassword(password);
     saving = true;
     await vault.saveSecrets(rebuilt);
+    loadSealedWallets(rebuilt);
     vaultSync.markSynced(rebuilt);
   } catch (error) {
     if (saving && vault.isUnlocked()) {
