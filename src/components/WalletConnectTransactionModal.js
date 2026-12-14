@@ -28,6 +28,7 @@ import {
   isBatchDelegationExposed,
   selectLivePrivateKey,
   selectWalletConnectData,
+  selectWalletConnectSignerName,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import WalletConnect from 'assets/images/WalletConnect.png';
 import {
@@ -69,6 +70,7 @@ import {
   withEvmFeeEstimate,
 } from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
+import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/service/walletConnectDecode';
 import WalletConnectVerifyBadge from 'components/WalletConnectVerifyBadge';
 import {
   EVM_MESSAGE_SIGN_METHODS,
@@ -432,7 +434,7 @@ const WalletConnectTransactionModal = props => {
   const [transactionData] = useState(() => liveTransactionData);
   const [acknowledged, setAcknowledged] = useState(false);
   const dispatch = useDispatch();
-  const image = transactionData?.peerMeta?.icons[0] || null;
+  const image = transactionData?.peerMeta?.icons?.[0] || null;
   const title = transactionData?.peerMeta?.name || '';
   const url = transactionData?.peerMeta?.url || '';
   const id = transactionData?.id || '';
@@ -445,6 +447,9 @@ const WalletConnectTransactionModal = props => {
   const navigation = useNavigation();
 
   const walletConnectData = useSelector(selectWalletConnectData, shallowEqual);
+  // The wallet this session belongs to: its key signs, whichever wallet is
+  // open on screen.
+  const signerName = useSelector(selectWalletConnectSignerName(sessionId));
 
   const walletData = useMemo(() => {
     const chains = walletConnectData[sessionId];
@@ -621,15 +626,46 @@ const WalletConnectTransactionModal = props => {
   const isOpaqueSign = !!signReview && !signReview.readable && !isSignBlocked;
   // Typed data (permits, orders, chain), PSBTs and non-EVM transactions:
   // decoded rows, a risk level, and `blocked` for account takeovers.
+  // What can only be read over the network (a Polkadot call needs the
+  // chain's metadata): read-only and time-limited. Until it answers, the
+  // review shows the request as unreadable, which is the stricter state.
+  const requestSignTypeData = getTransactionRequestData?.signTypeData;
+  const [decodedRequest, setDecodedRequest] = useState(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchWalletConnectDecodedRequest({
+      method,
+      signTypeData: requestSignTypeData,
+    }).then(decoded => {
+      if (active) {
+        setDecodedRequest(decoded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [method, requestSignTypeData]);
   const requestReview = useMemo(
     () =>
       reviewWalletConnectRequest({
         method,
         chainId,
-        signTypeData: getTransactionRequestData?.signTypeData,
+        signTypeData: requestSignTypeData,
         walletAddress: walletData?.address,
+        // The site a signature is bound to (ton_signData).
+        verifyContext: transactionData?.verifyContext,
+        peerUrl: url,
+        decoded: decodedRequest,
       }),
-    [method, chainId, getTransactionRequestData, walletData?.address],
+    [
+      method,
+      chainId,
+      requestSignTypeData,
+      walletData?.address,
+      transactionData,
+      url,
+      decodedRequest,
+    ],
   );
 
   const onPressReject = useCallback(() => {
@@ -884,6 +920,13 @@ const WalletConnectTransactionModal = props => {
           appUrl={url}
         />
         <View style={[styles.borderView, {marginTop: 12}]} />
+        {!!walletData?.address && (
+          <Text style={styles.signingAccount}>
+            {`Signing with: ${
+              signerName ? `${signerName} · ` : ''
+            }${getCustomizePublicAddress(walletData.address)}`}
+          </Text>
+        )}
         {batchReview ? (
           BatchCallsView()
         ) : isWalletConnectTransaction(method) ? (
@@ -1085,6 +1128,14 @@ const myStyles = theme =>
       fontWeight: '500',
       color: theme.primary,
       fontFamily: 'Roboto-Regular',
+    },
+    signingAccount: {
+      fontSize: 13,
+      color: theme.gray,
+      fontFamily: 'Roboto-Regular',
+      textAlign: 'center',
+      marginTop: 8,
+      paddingHorizontal: '5%',
     },
     bottomView: {
       justifyContent: 'flex-end',
