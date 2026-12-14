@@ -52,6 +52,10 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
     type: 'wallets/recoverVaultOnlyWallets',
     payload,
   }),
+  setWalletRevealed: payload => ({
+    type: 'wallets/setWalletRevealed',
+    payload,
+  }),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
   resetAttempts: () => ({type: 'auth/resetAttempts'}),
@@ -399,5 +403,55 @@ describe('unlockWithPassword (wallets the list lost)', () => {
     );
     expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
     expect(captureError).not.toHaveBeenCalled();
+  });
+});
+
+describe('unlockWithPassword (hidden wallets sealed with their code)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('hides again a wallet left revealed whose wallet key cannot be reopened', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {
+        listed: {phrase: 'a'},
+        hid: {phrase: 'h', hideSettings: {secretCodeHash: 'x'}},
+      },
+      sealed: {hid: {wrap: {}, blob: {}}},
+    });
+    const wallets = {
+      allWallets: [
+        {clientId: 'listed', phrase: 'a'},
+        {clientId: 'hid', hideSettings: {isHidden: false}},
+      ],
+    };
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      if (action.type === 'wallets/setWalletRevealed') {
+        wallets.allWallets = wallets.allWallets.map(wallet =>
+          wallet.clientId === action.payload.clientId
+            ? {...wallet, hideSettings: {isHidden: action.payload.isHidden}}
+            : wallet,
+        );
+      }
+      return action;
+    };
+    const getState = () => ({auth: {hasAccount: true}, wallets, settings: {}});
+    await unlockWithPassword('pw')(dispatch, getState);
+
+    const hydrate = dispatched.find(
+      action => action.type === 'wallets/hydrateWalletSecrets',
+    );
+    expect(hydrate.payload.wallets.hid).toEqual({
+      hideSettings: {secretCodeHash: 'x'},
+    });
+    expect(hydrate.payload.wallets.listed).toEqual({phrase: 'a'});
+    expect(dispatched).toContainEqual({
+      type: 'wallets/setWalletRevealed',
+      payload: {clientId: 'hid', isHidden: true},
+    });
+    expect(types(dispatched)).toContain('auth/vaultUnlocked');
   });
 });
