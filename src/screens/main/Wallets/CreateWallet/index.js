@@ -185,8 +185,13 @@ const CreateWallet = ({navigation, route}) => {
 
   const validateNewWalletName = value => {
     if (editingWallet?.walletName !== value) {
+      // Visible wallets only: the warning must not show that a hidden
+      // wallet has this name.
       const wrong = allWallets.some(
-        item => item?.walletName === value && item?.clientId !== walletClientId,
+        item =>
+          !isWalletHiddenAndLocked(item) &&
+          item?.walletName === value &&
+          item?.clientId !== walletClientId,
       );
       setWrong(wrong);
     }
