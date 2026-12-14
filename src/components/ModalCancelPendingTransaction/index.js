@@ -10,11 +10,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalConfirmEnableChatModalStyles';
 import {currencySymbol} from 'data/currency';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {
-  needsSpeedUpCheck,
-  SPEED_UP_CHECK_LABEL,
-  SPEED_UP_CHECK_NOTICE,
-} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
+import {getSpeedUpCheck} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 
 const WIDTH = Dimensions.get('window').width + 80;
 
@@ -44,13 +40,14 @@ const ModalCancelPendingTransactions = ({
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   // A Speed up of a payment the app has no copy of its own for: the user
-  // confirms the receiver first.
-  const needsCheck = needsSpeedUpCheck(transaction, isCancelTransaction);
+  // confirms the receiver first (read from the fields that get signed), and
+  // anything that is not a plain transfer cannot be sped up.
+  const check = getSpeedUpCheck(transaction, isCancelTransaction, currentCoin);
   const [checked, setChecked] = useState(false);
   useEffect(() => {
     setChecked(false);
   }, [visible, transaction]);
-  const isYesDisabled = needsCheck && !checked;
+  const isYesDisabled = !!check && (check.blocked || !checked);
 
   return (
     <Portal>
@@ -89,26 +86,42 @@ const ModalCancelPendingTransactions = ({
               </View>
             ) : null}
           </View>
-          {needsCheck && (
+          {!!check && (
             <View style={styles.checkView}>
-              <Text style={styles.checkNotice}>{SPEED_UP_CHECK_NOTICE}</Text>
-              <Text style={styles.feeTitle}>{'Receiver:'}</Text>
-              <Text style={styles.checkAddress} selectable>
-                {transaction?.to}
-              </Text>
-              <TouchableOpacity
-                style={styles.checkRow}
-                onPress={() => setChecked(value => !value)}
-                accessibilityRole="checkbox"
-                accessibilityState={{checked}}
-                activeOpacity={0.7}>
-                <MaterialCommunityIcons
-                  name={checked ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                  size={24}
-                  color={checked ? theme.background : theme.gray}
-                />
-                <Text style={styles.checkLabel}>{SPEED_UP_CHECK_LABEL}</Text>
-              </TouchableOpacity>
+              <Text style={styles.checkNotice}>{check.message}</Text>
+              {!check.blocked && (
+                <>
+                  <Text style={styles.feeTitle}>{'Receiver:'}</Text>
+                  <Text style={styles.checkAddress} selectable>
+                    {check.receiver}
+                  </Text>
+                  <Text style={styles.feeTitle}>{'Amount:'}</Text>
+                  <Text style={styles.checkAddress}>{check.amount}</Text>
+                  {!!check.contract && (
+                    <>
+                      <Text style={styles.feeTitle}>{'Token contract:'}</Text>
+                      <Text style={styles.checkAddress} selectable>
+                        {check.contract}
+                      </Text>
+                    </>
+                  )}
+                  <TouchableOpacity
+                    style={styles.checkRow}
+                    onPress={() => setChecked(value => !value)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{checked}}
+                    activeOpacity={0.7}>
+                    <MaterialCommunityIcons
+                      name={
+                        checked ? 'checkbox-marked' : 'checkbox-blank-outline'
+                      }
+                      size={24}
+                      color={checked ? theme.background : theme.gray}
+                    />
+                    <Text style={styles.checkLabel}>{check.label}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
           )}
         </View>
