@@ -69,6 +69,7 @@ import {
 } from 'redux/storage/migrateLegacyRoot2';
 import {
   UNLOCK_ERROR_CODES,
+  __resetUnlockFlowForTests,
   createAccount,
   unlockWithPassword,
 } from 'security/unlockFlow';
@@ -93,6 +94,7 @@ const types = dispatched => dispatched.map(a => a.type);
 describe('createAccount (orphan legacy keys)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    __resetUnlockFlowForTests();
     peekOrphanVaultPayload.mockReturnValue(ORPHAN);
     vaultSync.flush.mockResolvedValue(true);
     commitOrphanLegacyMigration.mockImplementation(() => true);
@@ -173,8 +175,11 @@ describe('createAccount (orphan legacy keys)', () => {
 describe('createAccount (vault from earlier)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    __resetUnlockFlowForTests();
     peekOrphanVaultPayload.mockReturnValue(null);
     vault.hasVault.mockResolvedValue(true);
+    vaultSync.flush.mockResolvedValue(true);
+    commitOrphanLegacyMigration.mockImplementation(() => true);
   });
 
   afterAll(() => {
@@ -196,6 +201,64 @@ describe('createAccount (vault from earlier)', () => {
     await result;
     expect(vault.destroy).toHaveBeenCalledTimes(1);
     expect(vault.createVault).toHaveBeenCalledWith('pw');
+  });
+
+  // Parked legacy keys say nothing about the vault on the device: it may
+  // hold other wallets, so it is refused like any vault from earlier.
+  it('refuses with VAULT_EXISTS while legacy keys are parked, too', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    const {dispatched, result} = run();
+    await expect(result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_EXISTS,
+    });
+    expect(vault.destroy).not.toHaveBeenCalled();
+    expect(vault.createVault).not.toHaveBeenCalled();
+    expect(consumeOrphanVaultPayload).not.toHaveBeenCalled();
+    expect(types(dispatched)).toEqual([]);
+  });
+
+  it('starting over with parked legacy keys keeps those wallets', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    const {dispatched, result} = run({discardExistingVault: true});
+    await result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+    expect(types(dispatched)).toContain('wallets/hydrateWalletSecrets');
+    expect(commitOrphanLegacyMigration).toHaveBeenCalledTimes(1);
+    expect(consumeOrphanVaultPayload).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the vault of this session's own failed attempt on the retry, and no other", async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    // First submit: no vault yet; its write does not land.
+    vault.hasVault.mockResolvedValueOnce(false);
+    vaultSync.flush.mockResolvedValueOnce(false);
+    await expect(run().result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_WRITE_FAILED,
+    });
+    expect(vault.destroy).not.toHaveBeenCalled();
+
+    // Second submit: the vault found is the one the first attempt created.
+    await run().result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+    expect(vault.createVault).toHaveBeenCalledTimes(2);
+    expect(consumeOrphanVaultPayload).toHaveBeenCalledTimes(1);
+
+    // That allowance is used up: a vault found later is refused again.
+    await expect(run().result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_EXISTS,
+    });
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed commit also allows the retry to replace the attempt vault', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    vault.hasVault.mockResolvedValueOnce(false);
+    commitOrphanLegacyMigration.mockImplementationOnce(() => {
+      throw new Error('mmkv unavailable');
+    });
+    await expect(run().result).rejects.toThrow('mmkv unavailable');
+    await run().result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -200,7 +200,13 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
  * an account (a reinstall, a state store that came back empty, or a wipe whose
  * destroy step failed) still holds wallet keys: it is refused with
  * VaultExistsError until the user picks Restore (vaultRecovery) or confirms
- * starting over (`discardExistingVault`). Legacy wallets that were migrated without a password have
+ * starting over (`discardExistingVault`). That also holds while legacy keys
+ * are parked: a parked payload says nothing about the vault on the device,
+ * which may hold other wallets. The one vault Registration replaces by itself
+ * is the one this session created for an attempt that then failed
+ * (`failedOrphanVault`): it holds nothing but that attempt. After a restart it
+ * can't be told apart from any other vault and is refused like one.
+ * Legacy wallets that were migrated without a password have
  * their keys parked in memory; they are hydrated and written into the new
  * vault here, and only then is the migration's schemaVersion advanced, so a
  * kill before that redoes it. The parked keys are released only once both the
@@ -208,6 +214,11 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
  * next Registration submit and closes the half-open session, exactly like a
  * failed unlock.
  */
+// The vault this session created for an orphan attempt that then failed: it
+// holds nothing but that attempt, so the next Registration submit may replace
+// it. Any other existing vault is replaced only when the user starts over.
+let failedOrphanVault = false;
+
 export const createAccount =
   (password, {discardExistingVault = false} = {}) =>
   async (dispatch, getState) => {
@@ -215,13 +226,16 @@ export const createAccount =
       throw new AccountExistsError();
     }
     if (await vault.hasVault()) {
-      // The orphan legacy path's keys are parked in memory, never in this vault.
-      if (!discardExistingVault && !peekOrphanVaultPayload()) {
+      // Parked legacy keys prove nothing about this vault: it may hold wallets
+      // of its own. Only the user's start-over, or the retry of this session's
+      // own failed attempt, replaces it.
+      if (!discardExistingVault && !failedOrphanVault) {
         throw new VaultExistsError();
       }
       addBreadcrumb('auth', 'vault.discarded', {by: 'registration'}, 'warning');
       logger.warn('vault.discarded', {by: 'registration'});
       await vault.destroy();
+      failedOrphanVault = false;
     }
     await vault.createVault(password);
     // Peek, never consume here: consuming before the write landed would make a
@@ -254,13 +268,20 @@ export const createAccount =
       } catch (error) {
         // Drop the dirty snapshot (its retry timer must not write into a vault
         // the next attempt destroys and recreates) and close the session; the
-        // orphan payload stays parked for the retry.
+        // orphan payload stays parked for the retry, which may replace the
+        // vault this attempt created.
+        failedOrphanVault = true;
         vaultSync.reset();
         rollbackUnlock(dispatch);
         throw error;
       }
     }
   };
+
+// Test hook only.
+export const __resetUnlockFlowForTests = () => {
+  failedOrphanVault = false;
+};
 
 export const unlockWithPassword = password => async (dispatch, getState) => {
   const payload = await vault.unlockWithPassword(password);

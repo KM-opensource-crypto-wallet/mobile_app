@@ -9,16 +9,18 @@ import {
   loadingOn,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getFingerprintAuth} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
-import * as vault from 'dok-wallet-blockchain-networks/security/vault';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessBiometric,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 import {validationSchemaLogin} from 'utils/validationSchema';
 import ModalReset from 'components/ModalReset';
 import {isFingerprint} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
-import FingerprintScanner from 'react-native-fingerprint-scanner';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './VerifyLoginScreenStyles';
 
 import {IS_IOS} from 'utils/dimensions';
-import {WL_APP_NAME} from 'utils/wlData';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 export const VerifyLoginScreen = ({navigation}) => {
@@ -30,28 +32,18 @@ export const VerifyLoginScreen = ({navigation}) => {
   const dispatch = useDispatch();
   const [hide, setHide] = useState(true);
   const [wrong, setWrong] = useState(false);
+  // Set while wrong passwords make the next try wait.
+  const [waitMessage, setWaitMessage] = useState(null);
   const [modal, setModal] = useState(false);
   const fingerprint = useSelector(isFingerprint);
   const isFinger = useSelector(getFingerprintAuth);
 
+  // The vault's own biometric copy must open the vault; a bare sensor
+  // "yes" is not enough. Without such a copy the password is asked.
   const handleFingerprintAuth = useCallback(async () => {
-    if (fingerprint) {
-      try {
-        const isAuth = await FingerprintScanner.authenticate({
-          description: `Unlock ${WL_APP_NAME} with your fingerprint`,
-        });
-
-        dispatch(fingerprintAuthSuccess(isAuth));
-        navigation.navigate('VerifyCreate', {isHideNextButton: true});
-      } catch (error) {
-        if (error.name === 'SystemCancel') {
-          console.error('Authentication was canceled by the system');
-        } else {
-          console.error('Error checking fingerprint settings:', error);
-        }
-      } finally {
-        FingerprintScanner.release();
-      }
+    if (fingerprint && (await verifySecretAccessBiometric())) {
+      dispatch(fingerprintAuthSuccess(true));
+      navigation.navigate('VerifyCreate', {isHideNextButton: true});
     }
   }, [dispatch, fingerprint, navigation]);
 
@@ -72,13 +64,18 @@ export const VerifyLoginScreen = ({navigation}) => {
     dispatch(loadingOn());
     Keyboard.dismiss();
     // Verified by unwrapping the vault key, not by comparing a stored value.
-    const ok = await vault.verifyPassword(values.password).catch(() => false);
+    // Wrong passwords in a row make the next try wait.
+    const {ok, waitSeconds} = await verifySecretAccessPassword(values.password);
     if (ok) {
+      setWaitMessage(null);
       dispatch(loadingOff());
       dispatch(fingerprintAuthSuccess(true));
       navigation.navigate('VerifyCreate', {isHideNextButton: true});
     } else {
       setWrong(true);
+      setWaitMessage(
+        waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
+      );
       dispatch(loadingOff());
     }
   };
@@ -139,7 +136,7 @@ export const VerifyLoginScreen = ({navigation}) => {
                 )}
                 {wrong === true && (
                   <Text style={styles.textWarning}>
-                    * You have entered an invalid password
+                    {waitMessage || '* You have entered an invalid password'}
                   </Text>
                 )}
 
