@@ -17,7 +17,10 @@ import FastImage from '@d11/react-native-fast-image';
 import IoniconsIcon from 'react-native-vector-icons/Ionicons';
 import {getSdkError} from '@walletconnect/utils';
 import {useDispatch, useSelector} from 'react-redux';
-import {getWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {
+  getWalletConnect,
+  reconcileWalletConnectSessions,
+} from 'dok-wallet-blockchain-networks/service/walletconnect';
 
 import {
   setWalletConnectConnection,
@@ -27,6 +30,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {selectWalletConnectRequestData} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import {SCREEN_WIDTH} from 'utils/dimensions';
 import {
+  removeWalletConnectSession,
   setWalletConnectWalletData,
   setWalletConnect,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
@@ -239,6 +243,10 @@ const WalletConnectRequestModal = props => {
         ...(hasTon && {sessionProperties: tonSessionProperties}),
       });
 
+      // One stored session per pairing: an earlier session on the same
+      // pairing (from this or another wallet) is forgotten first, and then
+      // disconnected by the reconcile below.
+      sessionId && dispatch(removeWalletConnectSession(sessionId));
       dispatch(
         setWalletConnect({
           [sessionId]: session,
@@ -250,6 +258,7 @@ const WalletConnectRequestModal = props => {
       // signer check read back, keyed by CAIP-2 id.
       sessionId &&
         dispatch(setWalletConnectWalletData({[sessionId]: sessionChainData}));
+      reconcileWalletConnectSessions({disconnectUnknown: true});
     } catch (e) {
       console.error('Error in approve request', e);
     }
