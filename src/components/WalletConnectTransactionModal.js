@@ -63,9 +63,12 @@ import {
 import {
   FEE_SET_WHEN_SIGNING,
   getEvmTxMaxFeeWei,
+  isEvmFeeSetBySite,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
+  withEvmFeeEstimate,
 } from 'dok-wallet-blockchain-networks/helper/evmTxReview';
+import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import WalletConnectVerifyBadge from 'components/WalletConnectVerifyBadge';
 import {
   EVM_MESSAGE_SIGN_METHODS,
@@ -407,6 +410,15 @@ const AcknowledgeRow = ({checked, onToggle, styles, theme}) => (
   </TouchableOpacity>
 );
 
+// What the fee row says when no fee can be shown: the wallet sets it, or the
+// site set a price and the check is still running or got no answer.
+const feeUnknownLabel = ({feeSetBySite, feeCheckPending}) => {
+  if (!feeSetBySite) {
+    return FEE_SET_WHEN_SIGNING;
+  }
+  return feeCheckPending ? 'Checking…' : 'Could not be worked out';
+};
+
 const WalletConnectTransactionModal = props => {
   // Approving signs with the wallet key: the same password / biometric gate as
   // every other send applies (D2). approveRequest runs once the confirm modal
@@ -478,6 +490,38 @@ const WalletConnectTransactionModal = props => {
         : null,
     [method, chainId, transactionData],
   );
+  // When the site sets the gas price, the fee is checked against the
+  // network's current price (read-only, time-limited) and Approve waits for
+  // that check. `feeEstimate`: undefined while asking, null when no answer.
+  const feeSetBySite = isEvmFeeSetBySite(evmReview?.tx);
+  const [feeEstimate, setFeeEstimate] = useState(undefined);
+  const chainName = walletData?.chain_name;
+  useEffect(() => {
+    if (!feeSetBySite) {
+      return undefined;
+    }
+    let active = true;
+    fetchEvmWalletConnectFeeEstimate({
+      chain_name: chainName,
+      tx: evmReview.tx,
+    }).then(estimate => {
+      if (active) {
+        setFeeEstimate(estimate);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [feeSetBySite, evmReview, chainName]);
+  const feeCheckPending = feeSetBySite && feeEstimate === undefined;
+  // The review with the fee check folded into its risk; same tx and digest.
+  const checkedEvmReview = useMemo(
+    () =>
+      feeSetBySite && !feeCheckPending
+        ? withEvmFeeEstimate(evmReview, feeEstimate)
+        : evmReview,
+    [evmReview, feeSetBySite, feeCheckPending, feeEstimate],
+  );
   // wallet_sendCalls: the canonical batch, each call reviewed like a single tx.
   const batchReview = useMemo(
     () =>
@@ -516,7 +560,10 @@ const WalletConnectTransactionModal = props => {
           return {finaltransactionData: {}, expectedSignerAddress: undefined};
         }
         const etherAmount = parseBalance(tx.value, 18);
-        const maxFeeWei = getEvmTxMaxFeeWei(tx);
+        // The site's own limit x price, else the node's gas estimate x the
+        // site's price (when the site set a price without a gas limit).
+        const maxFeeWei =
+          getEvmTxMaxFeeWei(tx) ?? checkedEvmReview?.fee?.maxFeeWei ?? null;
         const transactionFees =
           maxFeeWei == null ? '0' : parseBalance(maxFeeWei, 18);
         const fiatTransactionFees = BigNumber(transactionFees)
@@ -530,6 +577,7 @@ const WalletConnectTransactionModal = props => {
           fiatTransactionFees,
           // No gas price or gas limit from the site: the signer fills them in.
           feeUnknown: maxFeeWei == null,
+          feeEstimated: !!checkedEvmReview?.fee?.estimated,
           toAddress: tx.to,
         };
       }
@@ -546,7 +594,7 @@ const WalletConnectTransactionModal = props => {
         expectedSignerAddress,
       };
     }
-  }, [transactionData, walletData, evmReview, batchReview]);
+  }, [transactionData, walletData, evmReview, checkedEvmReview, batchReview]);
 
   // personal_sign / eth_sign and the Solana, Polkadot, Tezos and Aptos
   // sign-message methods: any unreadable message (blind signing) needs an
@@ -810,13 +858,14 @@ const WalletConnectTransactionModal = props => {
     getWalletConnectVerifyStatus(transactionData?.verifyContext).status,
   );
   const needsAcknowledgement =
-    evmReview?.risk?.level === 'danger' ||
+    checkedEvmReview?.risk?.level === 'danger' ||
     batchReview?.level === 'danger' ||
     isVerifyRisky ||
     isOpaqueSign ||
     (requestReview?.level === 'danger' && !requestReview.blocked);
   const approveDisabled =
     !!evmReview?.error ||
+    feeCheckPending ||
     !!batchReview?.error ||
     isSignBlocked ||
     !!requestReview?.blocked ||
@@ -884,7 +933,7 @@ const WalletConnectTransactionModal = props => {
             </View>
             <View style={styles.box}>
               <TxCalldataView
-                review={evmReview}
+                review={checkedEvmReview}
                 styles={styles}
                 theme={theme}
               />
@@ -893,12 +942,18 @@ const WalletConnectTransactionModal = props => {
               {getTransactionRequestData?.feeUnknown ? (
                 <View style={styles.transferItemView}>
                   <Text style={styles.transferTitle}>{'Network Fee'}</Text>
-                  <Text style={styles.boxBalance}>{FEE_SET_WHEN_SIGNING}</Text>
+                  <Text style={styles.boxBalance}>
+                    {feeUnknownLabel({feeSetBySite, feeCheckPending})}
+                  </Text>
                 </View>
               ) : (
                 !!finalTransactionFee && (
                   <View style={styles.transferItemView}>
-                    <Text style={styles.transferTitle}>{'Network Fee'}</Text>
+                    <Text style={styles.transferTitle}>
+                      {getTransactionRequestData?.feeEstimated
+                        ? 'Network Fee (estimated max)'
+                        : 'Network Fee'}
+                    </Text>
                     <Text
                       style={
                         styles.boxBalance
