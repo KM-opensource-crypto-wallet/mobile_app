@@ -37,7 +37,15 @@ if (isIpad) {
   ITEM_WIDTH = Math.round(WIDTH * 0.7);
 }
 
-const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
+const DEFAULT_TITLE =
+  'Please enter your password or fingerprint for confirm the transfer';
+
+const ModalConfirmTransaction = ({
+  visible,
+  hideModal,
+  onSuccess,
+  title = DEFAULT_TITLE,
+}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 
@@ -124,11 +132,7 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
         dismissable={false}>
         <View style={styles.infoList}>
           <View style={styles.infoHeader}>
-            <Text style={styles.titleInfo}>
-              {
-                'Please enter your password or fingerprint for confirm the transfer'
-              }
-            </Text>
+            <Text style={styles.titleInfo}>{title}</Text>
             <TouchableOpacity
               style={styles.infoIcon}
               onPress={() => {

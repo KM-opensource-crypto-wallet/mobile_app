@@ -5,6 +5,7 @@ import React, {
   useLayoutEffect,
   useEffect,
   useMemo,
+  useRef,
 } from 'react';
 import {View, Text, FlatList, TouchableOpacity, Pressable} from 'react-native';
 import {useSelector} from 'react-redux';
@@ -33,6 +34,7 @@ import {showToast} from 'utils/toast';
 import WalletSelectionCard from 'components/BackupRestore/WalletSelectionCard';
 import ModalDeleteBackup from 'components/ModalDeleteBackup';
 import ModalBackupPassword from 'components/ModalBackupPassword';
+import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import myStyles from './styles';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
@@ -58,6 +60,10 @@ const BackupWallets = ({navigation}) => {
   const [passwordMode, setPasswordMode] = useState('create');
   const [passwordError, setPasswordError] = useState('');
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [showAppPasswordModal, setShowAppPasswordModal] = useState(false);
+  const [showLegacyModal, setShowLegacyModal] = useState(false);
+  // The backup password while the user decides about an older backup.
+  const pendingPasswordRef = useRef(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
@@ -167,8 +173,15 @@ const BackupWallets = ({navigation}) => {
     setShowWarningModal(true);
   };
 
+  // Every phrase and key is about to leave the device: the app password
+  // (or the vault's fingerprint check) comes first.
   const performBackup = () => {
     setShowWarningModal(false);
+    setShowAppPasswordModal(true);
+  };
+
+  const handleAppPasswordSuccess = () => {
+    setShowAppPasswordModal(false);
     setShowDriveGuideModal(true);
   };
 
@@ -201,7 +214,25 @@ const BackupWallets = ({navigation}) => {
     }
   };
 
-  const handleBackupPasswordSuccess = async password => {
+  const handleBackupPasswordSuccess = password => runBackup(password);
+
+  // The user agreed that this backup replaces the older one without a
+  // password; its wallets are not carried over.
+  const handleReplaceLegacy = () => {
+    setShowLegacyModal(false);
+    const password = pendingPasswordRef.current;
+    pendingPasswordRef.current = null;
+    if (password) {
+      runBackup(password, {replaceLegacy: true});
+    }
+  };
+
+  const handleKeepLegacy = () => {
+    setShowLegacyModal(false);
+    pendingPasswordRef.current = null;
+  };
+
+  const runBackup = async (password, options) => {
     setShowPasswordModal(false);
     setIsBackingUp(true);
 
@@ -225,7 +256,7 @@ const BackupWallets = ({navigation}) => {
         masterClientId: masterClientId || '',
       };
 
-      await backupWalletsToDrive(backupData, password);
+      await backupWalletsToDrive(backupData, password, options);
 
       showToast({
         type: 'successToast',
@@ -238,6 +269,11 @@ const BackupWallets = ({navigation}) => {
         setPasswordMode('enter');
         setPasswordError(err?.message || 'Incorrect backup password.');
         setShowPasswordModal(true);
+        return;
+      }
+      if (err?.code === BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS) {
+        pendingPasswordRef.current = password;
+        setShowLegacyModal(true);
         return;
       }
       if (err?.message?.includes('insufficient authentication scopes')) {
@@ -320,6 +356,23 @@ const BackupWallets = ({navigation}) => {
         noButtonTitle="Cancel"
         onPressYes={performBackup}
         onPressNo={() => setShowWarningModal(false)}
+      />
+
+      <ModalConfirmTransaction
+        visible={showAppPasswordModal}
+        hideModal={() => setShowAppPasswordModal(false)}
+        onSuccess={handleAppPasswordSuccess}
+        title="Enter your app password to back up your recovery phrases"
+      />
+
+      <ModalConfirm
+        visible={showLegacyModal}
+        title="Replace the older backup?"
+        description="Your Google Drive has an older backup made without a backup password. It cannot be checked, so its wallets are not added to this backup. Replace it with this backup? Wallets that are only in the older backup will not be kept; restore them first if you still need them."
+        yesButtonTitle="Replace"
+        noButtonTitle="Cancel"
+        onPressYes={handleReplaceLegacy}
+        onPressNo={handleKeepLegacy}
       />
 
       <DriveGuideModal

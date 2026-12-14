@@ -140,6 +140,10 @@ export const googleDrive = {
                 'parents',
               ),
               spaces: 'appDataFolder',
+              // Newest first: if an earlier run left two copies, the newest
+              // one is the backup.
+              fields: 'files(id,name,trashed,modifiedTime)',
+              orderBy: 'modifiedTime desc',
             })
             .then(resolve)
             .catch(reject);
@@ -203,6 +207,33 @@ export const googleDrive = {
         });
     }),
 
+  // Replaces the content of an existing file in one request: if it fails,
+  // the file keeps its previous content.
+  updateGDriveFile: (fileId, fileBase64) =>
+    new Promise((resolve, reject) => {
+      googleDrive
+        .getGoogleDriveInstance()
+        .then(GD => {
+          GD.files
+            .newMultipartUploader()
+            .setData(fileBase64, 'application/json')
+            .setIsBase64(true)
+            .setIdOfFileToUpdate(fileId)
+            .setRequestBody({})
+            .execute()
+            .then(resolve)
+            .catch(error => {
+              reject({
+                message: 'GDrive: Error while updating file',
+                error,
+              });
+            });
+        })
+        .catch(error => {
+          reject({message: 'GDrive: Instance not created', error});
+        });
+    }),
+
   deleteGDriveFile: fileId =>
     new Promise((resolve, reject) => {
       googleDrive
@@ -248,14 +279,43 @@ export const googleDrive = {
 // Version prefixes for encrypted payloads
 // v1-gcm: key derived from the app-wide WALLET_BACKUP_SECRET only (legacy)
 // v2-gcm: key derived from a user-supplied backup password + WALLET_BACKUP_SECRET
+// v3-gcm: as v2, with 600,000 PBKDF2 rounds (the vault's setting). Read
+//         here; written once every installed app can read it.
 const VERSION_V1_GCM = 'v1-gcm:';
 const VERSION_V2_GCM = 'v2-gcm:';
+const VERSION_V3_GCM = 'v3-gcm:';
+const KDF_ROUNDS = {
+  [VERSION_V1_GCM]: 100000,
+  [VERSION_V2_GCM]: 100000,
+  [VERSION_V3_GCM]: 600000,
+};
+
+const backupVersionOf = ciphertext =>
+  typeof ciphertext === 'string'
+    ? [VERSION_V3_GCM, VERSION_V2_GCM, VERSION_V1_GCM].find(prefix =>
+        ciphertext.startsWith(prefix),
+      ) || null
+    : null;
+
+/** True for a backup that opens with a backup password (v2, v3). */
+export const isPasswordBackup = ciphertext =>
+  [VERSION_V2_GCM, VERSION_V3_GCM].includes(backupVersionOf(ciphertext));
+
+/**
+ * True for an old backup without a backup password (v1): anyone who could
+ * write the backup file could also have changed it.
+ */
+export const isLegacyBackup = ciphertext =>
+  backupVersionOf(ciphertext) === VERSION_V1_GCM;
 
 export const BACKUP_ERROR_CODES = {
   PASSWORD_REQUIRED: 'BACKUP_PASSWORD_REQUIRED',
   WRONG_PASSWORD: 'BACKUP_WRONG_PASSWORD',
   CORRUPTED: 'BACKUP_CORRUPTED',
   NO_BACKUP: 'BACKUP_NOT_FOUND',
+  // An old backup without a password is on Drive: it is never merged into a
+  // new backup; the user decides whether the new one replaces it.
+  LEGACY_BACKUP_EXISTS: 'BACKUP_LEGACY_EXISTS',
 };
 
 const createBackupError = (code, message) => {
@@ -271,12 +331,12 @@ if (!process.env.WALLET_BACKUP_SECRET) {
 }
 
 // Key derivation using PBKDF2-SHA256
-const deriveKey = (password, salt) => {
+const deriveKey = (password, salt, rounds = 100000) => {
   if (!password) {
     throw new Error('Encryption password is not configured');
   }
   const passwordBuffer = Buffer.from(password, 'utf8');
-  return crypto.pbkdf2Sync(passwordBuffer, salt, 100000, 32, 'sha256');
+  return crypto.pbkdf2Sync(passwordBuffer, salt, rounds, 32, 'sha256');
 };
 
 // The user's backup password is the load-bearing secret; the app secret only
@@ -345,10 +405,10 @@ const encryptData = (data, userPassword) => {
 // Decryption with AES-256-GCM (authenticated decryption)
 // v1 backups decrypt with the app secret (no password), v2 with the user's password
 const decryptData = (ciphertext, userPassword) => {
-  const isV2 =
-    typeof ciphertext === 'string' && ciphertext.startsWith(VERSION_V2_GCM);
-  const isV1 =
-    typeof ciphertext === 'string' && ciphertext.startsWith(VERSION_V1_GCM);
+  const version = backupVersionOf(ciphertext);
+  // v2 and v3 both need the backup password.
+  const isV2 = isPasswordBackup(ciphertext);
+  const isV1 = version === VERSION_V1_GCM;
 
   if (!isV1 && !isV2) {
     throw createBackupError(
@@ -364,14 +424,12 @@ const decryptData = (ciphertext, userPassword) => {
   }
 
   try {
-    const {salt, nonce, authTag, encrypted} = parsePayload(
-      ciphertext,
-      isV2 ? VERSION_V2_GCM : VERSION_V1_GCM,
-    );
+    const {salt, nonce, authTag, encrypted} = parsePayload(ciphertext, version);
 
     const key = deriveKey(
       isV2 ? getV2KeyMaterial(userPassword) : process.env.WALLET_BACKUP_SECRET,
       salt,
+      KDF_ROUNDS[version],
     );
 
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
@@ -413,7 +471,15 @@ export const initGoogleDrive = () => {
   googleDrive.configure();
 };
 
-export const backupWalletsToDrive = async (payload, userPassword) => {
+/**
+ * `replaceLegacy`: the user agreed that this backup replaces an old backup
+ * without a password (BACKUP_LEGACY_EXISTS). Such a backup is never merged.
+ */
+export const backupWalletsToDrive = async (
+  payload,
+  userPassword,
+  {replaceLegacy = false} = {},
+) => {
   if (!userPassword) {
     throw createBackupError(
       BACKUP_ERROR_CODES.PASSWORD_REQUIRED,
@@ -427,7 +493,18 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
     // 1. Try to fetch existing backup to merge
     try {
       const {encryptedData} = await fetchEncryptedBackup();
-      const existingData = decryptData(encryptedData, userPassword);
+      // An old backup without a password may have been changed by someone
+      // else: its wallets are never merged. It is only ever replaced, and
+      // only when the user agreed to that.
+      if (isLegacyBackup(encryptedData) && !replaceLegacy) {
+        throw createBackupError(
+          BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS,
+          'An older backup without a backup password is on your Google Drive.',
+        );
+      }
+      const existingData = isLegacyBackup(encryptedData)
+        ? null
+        : decryptData(encryptedData, userPassword);
       if (existingData && Array.isArray(existingData.wallets)) {
         finalWallets = existingData.wallets;
         // Keep existing masterClientId if not provided in new payload (though usually it is)
@@ -441,6 +518,9 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
           BACKUP_ERROR_CODES.WRONG_PASSWORD,
           "This password doesn't match your existing backup. Enter the same password you used before, or delete the existing backup first.",
         );
+      }
+      if (e?.code === BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS) {
+        throw e;
       }
       const msg = e?.message || e?.json?.error?.message;
       if (
@@ -471,24 +551,27 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
 
     const fileBase64 = Buffer.from(fileContent).toString('base64');
 
-    // 4. Check for existing file ID to delete (clean replacement)
-    // We already likely fetched lists in restoreWalletsFromDrive but let's be safe and simple
+    // 4. Write: the newest existing file is updated in place, so a failed
+    // upload leaves the previous backup as it was. Older copies (left by an
+    // earlier run) are deleted only after the write succeeded.
     const filesList = await googleDrive.getFileList('appDataFolder');
-    const files = filesList.files || [];
-    const existingFile = files.find(
+    const backupFiles = (filesList.files || []).filter(
       f => f.name === BACKUP_FILE_NAME && !f.trashed,
     );
+    const [newestFile, ...olderFiles] = backupFiles;
 
-    if (existingFile) {
-      await googleDrive.deleteGDriveFile(existingFile.id);
+    if (newestFile) {
+      await googleDrive.updateGDriveFile(newestFile.id, fileBase64);
+    } else {
+      await googleDrive.moveToGDrive(
+        fileBase64,
+        BACKUP_FILE_NAME,
+        'appDataFolder',
+      );
     }
-
-    // 5. Upload
-    await googleDrive.moveToGDrive(
-      fileBase64,
-      BACKUP_FILE_NAME,
-      'appDataFolder',
-    );
+    for (const file of olderFiles) {
+      await googleDrive.deleteGDriveFile(file.id).catch(() => {});
+    }
     return true;
   } catch (error) {
     console.error('Drive Backup Failed:', error);
@@ -532,9 +615,8 @@ export const fetchEncryptedBackup = async () => {
 
     return {
       encryptedData: parsedContent.data,
-      needsPassword:
-        typeof parsedContent.data === 'string' &&
-        parsedContent.data.startsWith(VERSION_V2_GCM),
+      needsPassword: isPasswordBackup(parsedContent.data),
+      isLegacy: isLegacyBackup(parsedContent.data),
     };
   } catch (error) {
     console.error('Fetch Backup Failed:', error);
@@ -558,16 +640,18 @@ export const restoreWalletsFromDrive = async userPassword => {
 export const deleteWalletBackup = async () => {
   try {
     const filesList = await googleDrive.getFileList('appDataFolder');
-    const files = filesList.files || [];
-    const existingFile = files.find(
+    const backupFiles = (filesList.files || []).filter(
       f => f.name === BACKUP_FILE_NAME && !f.trashed,
     );
 
-    if (!existingFile) {
+    if (!backupFiles.length) {
       throw new Error('No backup file found to delete.');
     }
 
-    await googleDrive.deleteGDriveFile(existingFile.id);
+    // Every copy, so no older one is left to be restored later.
+    for (const file of backupFiles) {
+      await googleDrive.deleteGDriveFile(file.id);
+    }
     return true;
   } catch (error) {
     console.error('Delete Backup Failed:', error);
