@@ -14,6 +14,7 @@ import {
   reassignCurrentWalletIfHidden,
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
+  recoverVaultOnlyWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   resetAttempts,
@@ -32,6 +33,10 @@ import {
 } from 'redux/storage/migrateLegacyRoot2';
 import {vaultSync} from 'redux/store';
 import {BIOMETRIC_PROMPT} from './biometricPrompt';
+import {
+  findVaultOnlyWallets,
+  withoutVaultWallets,
+} from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
   ...VAULT_ERROR_CODES,
@@ -148,6 +153,23 @@ const rollbackUnlock = dispatch => {
   }
 };
 
+// Rebuilds, in the background, the wallets the saved list lost. Counts only
+// in the report: the entries carry the phrases and keys.
+const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+  const kept = Object.keys(carry).length;
+  if (kept || deleted.length) {
+    captureError(new Error('Vault holds wallets the wallet list does not'), {
+      level: 'warning',
+      tags: {area: 'vault', op: 'vault_only_wallets'},
+      extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
+    });
+  }
+  if (rebuild.length) {
+    const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
+    dispatch(recoverVaultOnlyWallets({entries}));
+  }
+};
+
 const completeUnlock = async (dispatch, getState, payload, via) => {
   try {
     dispatch(hydrateWalletSecrets(payload));
@@ -168,7 +190,17 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
     rollbackUnlock(dispatch);
     throw error;
   }
-  vaultSync.markSynced(payload);
+  // Wallets the vault holds but the saved list lost (a failed save): kept in
+  // every vault write and rebuilt below. A deleted or re-imported one is
+  // dropped instead.
+  const vaultOnly = findVaultOnlyWallets(
+    payload,
+    getState().wallets?.allWallets,
+    getState().wallets?.deletedWalletIds,
+  );
+  vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
+    carryForward: vaultOnly.carry,
+  });
   // Wallet housekeeping that needs the keys in place (was pre-unlock in main.js):
   // privacy mode re-points each coin to its default derive address AND that
   // address's key; hidden-wallet reassignment follows in the same tick.
@@ -182,6 +214,7 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
   // opt-in "too many attempts" wipe on a later typo.
   dispatch(resetAttempts());
   addBreadcrumb('auth', 'vault.unlocked', {via});
+  recoverLostWallets(dispatch, vaultOnly);
   try {
     const mmkv = await bootstrapStorage();
     await finalizeLegacyMigration({mmkv, getState});

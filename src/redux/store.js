@@ -91,6 +91,13 @@ const makePersistConfig = (slice, {blacklist, transforms} = {}) => ({
   version: PERSIST_VERSION,
   migrate: createMigrate({}, {debug: false}),
   timeout: 0,
+  // redux-persist drops a failed write silently; report it. A wallet list
+  // that failed to save is recovered from the vault at the next sign-in
+  // (security/vaultOnlyWallets).
+  writeFailHandler: error =>
+    captureError(error, {
+      tags: {area: 'storage', op: 'persist_write_failed', slice: slice.name},
+    }),
   ...(blacklist ? {blacklist} : {}),
   ...(transforms ? {transforms} : {}),
   // Dev only: per-slice serialize timing (R9a evidence); read with

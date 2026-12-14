@@ -48,6 +48,10 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
     type: 'wallets/resetCoinsToDefaultAddressForPrivacyMode',
   }),
   repairWalletContracts: () => ({type: 'wallets/repairWalletContracts'}),
+  recoverVaultOnlyWallets: payload => ({
+    type: 'wallets/recoverVaultOnlyWallets',
+    payload,
+  }),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
   resetAttempts: () => ({type: 'auth/resetAttempts'}),
@@ -308,5 +312,92 @@ describe('unlockWithPassword (keyless wallets)', () => {
         },
       },
     );
+  });
+});
+
+// The saved wallet list lost a wallet (its save failed) while the vault kept
+// it: it is carried forward in every vault write and rebuilt in the
+// background; a deleted one is dropped instead.
+describe('unlockWithPassword (wallets the list lost)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const unlock = wallets => {
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      return action;
+    };
+    const getState = () => ({
+      auth: {hasAccount: true},
+      wallets,
+      settings: {},
+    });
+    return {
+      dispatched,
+      result: unlockWithPassword('pw')(dispatch, getState),
+    };
+  };
+
+  it('carries the lost wallet forward and rebuilds it', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, lost: {phrase: 'b'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+      deletedWalletIds: [],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}, lost: {phrase: 'b'}}},
+      {carryForward: {lost: {phrase: 'b'}}},
+    );
+    const recover = dispatched.find(
+      action => action.type === 'wallets/recoverVaultOnlyWallets',
+    );
+    expect(recover.payload).toEqual({entries: {lost: {phrase: 'b'}}});
+    expect(captureError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({op: 'vault_only_wallets'}),
+        extra: {kept: 1, rebuild: 1, dropped: 0},
+      }),
+    );
+  });
+
+  it('drops the keys of a wallet the user deleted and rebuilds nothing', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, gone: {phrase: 'g'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+      deletedWalletIds: ['gone'],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}}},
+      {carryForward: {}},
+    );
+    expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
+  });
+
+  it('changes nothing when the list has every wallet', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}}},
+      {carryForward: {}},
+    );
+    expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
+    expect(captureError).not.toHaveBeenCalled();
   });
 });
