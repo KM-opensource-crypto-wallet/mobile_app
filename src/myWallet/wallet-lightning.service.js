@@ -21,8 +21,10 @@ import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
+import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
 
-let prepareSendResponse;
+// Prepared (priced) payments, per wallet connection, recipient and amount.
+const preparedPayments = createPreparedPayments();
 // Connected instances, keyed by mnemonic. This is the single source of truth:
 // never gate a lookup on a mutable "current instance" global, or a failed
 // connect for one wallet makes the next call re-connect an already-live one.
@@ -114,7 +116,7 @@ async function prepareAndSendPayment(phrase, paymentRequest, amount) {
       paymentRequest: new PaymentRequest.Input({input: paymentRequest}),
       amount: BigInt(convertToSmallAmount(amount, 8)),
     });
-    prepareSendResponse = prepareResponse;
+    preparedPayments.remember(sdk, paymentRequest, amount, prepareResponse);
     if (
       prepareResponse.paymentMethod instanceof SendPaymentMethod.Bolt11Invoice
     ) {
@@ -275,14 +277,28 @@ export const prepareLightning = async (phrase, toAddress, amount) => {
   }
 };
 
-export const sendLightning = async phrase => {
+// Sends the payment prepared for exactly this wallet, recipient and amount.
+// When the estimate on file is for something else (the fee is re-estimated on
+// a timer, and another wallet or amount may have been priced meanwhile) it is
+// prepared again for what the user confirmed.
+export const sendLightning = async (phrase, toAddress, amount) => {
   try {
     let options;
     const sdk = await connectToSdk(phrase);
-    if (!sdk || !prepareSendResponse) {
+    if (!sdk || !toAddress) {
       console.log('Error', 'SDK not connected or no payment request');
       return;
     }
+    let prepared = preparedPayments.find(sdk, toAddress, amount);
+    if (!prepared) {
+      await prepareAndSendPayment(phrase, toAddress, amount);
+      prepared = preparedPayments.find(sdk, toAddress, amount);
+    }
+    if (!prepared) {
+      console.log('Error', 'SDK not connected or no payment request');
+      return;
+    }
+    const prepareSendResponse = prepared.response;
 
     if (
       prepareSendResponse.paymentMethod?.tag ===
@@ -309,12 +325,15 @@ export const sendLightning = async phrase => {
       });
     }
 
-    // Send the token payment
+    // Send the token payment. The key is the same for every attempt at this
+    // payment, so a repeat after an attempt that got no answer is the same
+    // payment to the SDK, not a second one.
     const sendResponse = await sdk.sendPayment({
       prepareResponse: prepareSendResponse,
       options: options,
-      idempotencyKey: undefined,
+      idempotencyKey: prepared.idempotencyKey,
     });
+    preparedPayments.forget(sdk, toAddress, amount);
     const payment = sendResponse.payment;
     return payment.id;
   } catch (error) {
