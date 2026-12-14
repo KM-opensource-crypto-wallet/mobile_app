@@ -24,8 +24,11 @@ import {SCREEN_HEIGHT} from '@gorhom/bottom-sheet';
 import {useDispatch} from 'react-redux';
 import {setIsAskedBackupModal} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
 import {setBackedUp} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 export const Verify = ({route, navigation}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const {random} = route.params;

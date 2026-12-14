@@ -17,8 +17,11 @@ import myStyles from './RegistrationScreenStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import {useDispatch} from 'react-redux';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 export const RegistrationScreen = ({navigation}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 

@@ -54,6 +54,8 @@ import {
   SECRET_CODE_MIN_LENGTH,
 } from 'utils/hideWallet';
 import myStyles from './HideWalletStyles';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
+import {IS_ANDROID} from 'utils/dimensions';
 
 const RELOCK_OPTIONS_UI = [
   {label: 'On app relaunch (default)', value: RELOCK_OPTIONS.RELAUNCH},
@@ -62,6 +64,8 @@ const RELOCK_OPTIONS_UI = [
 ];
 
 const HideWallet = ({navigation, route}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
@@ -522,6 +526,11 @@ const HideWallet = ({navigation, route}) => {
                     secretCodeError ? 'red' : theme.borderActiveColor
                   }
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  spellCheck={false}
+                  importantForAutofill="no"
+                  {...(IS_ANDROID ? {keyboardType: 'visible-password'} : {})}
                   mode="outlined"
                   value={secretCode}
                   onChangeText={handleSecretCodeChange}

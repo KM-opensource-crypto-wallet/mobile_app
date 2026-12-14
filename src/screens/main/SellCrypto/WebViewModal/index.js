@@ -79,7 +79,9 @@ export const WebViewModal = props => {
 
   const onWebViewError = syntheticEvent => {
     const {nativeEvent} = syntheticEvent;
-    console.warn('WebView error:', nativeEvent);
+    // The page address can carry the wallet address, so only the code and
+    // text of the error are logged.
+    console.warn('WebView error:', nativeEvent?.code, nativeEvent?.description);
     closeModal(false);
   };
 

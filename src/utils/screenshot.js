@@ -33,3 +33,28 @@ export const disabledPreventScreenshot = async () => {
     console.error('error in disabledPreventScreenshot', error);
   }
 };
+
+// Several screens and dialogs can ask for the guard at the same time (a
+// protected screen with the lock dialog over it). Each one holds it with its
+// own token; the guard goes on with the first holder and off with the last,
+// so one of them closing never switches it off for the others.
+const holders = new Set();
+
+export const holdScreenshotGuard = holder => {
+  if (holders.has(holder)) {
+    return;
+  }
+  holders.add(holder);
+  if (holders.size === 1) {
+    enablePreventScreenshot().then(() => {});
+  }
+};
+
+export const releaseScreenshotGuard = holder => {
+  if (!holders.delete(holder)) {
+    return;
+  }
+  if (holders.size === 0) {
+    disabledPreventScreenshot().then(() => {});
+  }
+};

@@ -66,6 +66,7 @@ import {
 import {IS_ANDROID, IS_IOS} from 'utils/dimensions';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {isInAppBrowserSessionActive} from 'utils/inAppBrowser';
+import {openPushLink} from 'utils/pushLink';
 import {getCountry} from 'react-native-localize';
 import {MenuProvider} from 'react-native-popup-menu';
 import {parsePaymentUrl, parseUrlQS, validateWCUrl} from 'utils/common';
@@ -467,6 +468,9 @@ const Main = () => {
   }, []);
   const onNotificationClick = useCallback(
     event => {
+      // The SDK no longer opens a push's link by itself: a web link is
+      // opened here as a web page, anything else is ignored.
+      openPushLink(event?.notification?.launchURL);
       const data = event?.notification?.additionalData;
       if (!data?.chainName || !data?.coin) {
         return;

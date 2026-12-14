@@ -12,6 +12,7 @@ import {
 } from 'utils/validationSchema';
 import {useKeyboardHeight} from 'hooks/useKeyboardHeight';
 import {ThemeContext} from 'theme/ThemeContext';
+import {usePreventScreenshotWhile} from 'hooks/usePreventScreenshot';
 
 const WIDTH = Dimensions.get('window').width + 80;
 
@@ -43,6 +44,8 @@ const ModalBackupPassword = ({
   const [hideConfirm, setHideConfirm] = useState(true);
 
   const isCreate = mode === 'create';
+  // The backup password is typed here: no screenshots while it is open.
+  usePreventScreenshotWhile(visible);
 
   useEffect(() => {
     if (visible) {
