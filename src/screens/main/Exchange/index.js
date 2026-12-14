@@ -82,6 +82,8 @@ import {currencySymbol} from 'data/currency';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {getExchangeProviders} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import {useKeyboardHeight} from 'hooks/useKeyboardHeight';
+import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
+import useAddressPoisoningCheck from 'hooks/useAddressPoisoningCheck';
 
 const QUOTE_DEBOUNCE_MS = 700;
 
@@ -561,6 +563,13 @@ const Exchange = ({navigation}) => {
     [dispatch, finishToTransfer],
   );
 
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(selectedToAsset?.chain_name);
+
   const handleSubmit = async () => {
     setIsQuoteLocked(true);
     dispatch(setCurrentTransferSuccess(false));
@@ -613,6 +622,15 @@ const Exchange = ({navigation}) => {
     } finally {
       setIsPreparingAllowance(false);
     }
+  };
+
+  // A custom receiving address gets the same look-alike check as a send.
+  const onPressSubmit = () => {
+    if (customOption === 'Custom' && customAddress) {
+      checkPoisoningThenProceed(customAddress, handleSubmit);
+      return;
+    }
+    handleSubmit();
   };
 
   // Both sheets emit the same {type, gasFee, maxPriorityFeePerGas, nonce,
@@ -826,7 +844,7 @@ const Exchange = ({navigation}) => {
                     (isButtonDisabled || isPreparingAllowance) &&
                       styles.buttonDisabled,
                   ]}
-                  onPress={handleSubmit}
+                  onPress={onPressSubmit}
                   disabled={isButtonDisabled || isPreparingAllowance}>
                   {isPreparingAllowance ? (
                     <ActivityIndicator size="small" color={theme.title} />
@@ -875,6 +893,13 @@ const Exchange = ({navigation}) => {
             onContinue={onPermitAllowanceContinue}
           />
         )}
+        <ModalAddressPoisoningWarning
+          visible={!!poisonWarning}
+          suspiciousAddress={poisonWarning?.suspiciousAddress}
+          matchedAddress={poisonWarning?.matchedAddress}
+          onCancel={cancelPoisonWarning}
+          onContinue={confirmPoisonWarning}
+        />
       </View>
     </DokSafeAreaView>
   );

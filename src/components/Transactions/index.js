@@ -123,6 +123,8 @@ const Transactions = ({renderList, selectedAddress}) => {
 
   const [list, setList] = useState([]);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // The transaction the dialog is about (rendered there, so it is state).
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
   const currentCoin = useSelector(selectCurrentCoin);
   const localCurrency = useSelector(getLocalCurrency);
   const isTransactionNotSuppoted = useMemo(
@@ -149,6 +151,7 @@ const Transactions = ({renderList, selectedAddress}) => {
         }),
       );
       selectedTransactionRef.current = tx;
+      setSelectedTransaction(tx);
     },
     [dispatch],
   );
@@ -335,6 +338,7 @@ const Transactions = ({renderList, selectedAddress}) => {
         currentCoin={currentCoin}
         localCurrency={localCurrency}
         isCancelTransaction={isCancelTransactionRef.current}
+        transaction={selectedTransaction}
       />
     </>
   );

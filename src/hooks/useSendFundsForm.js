@@ -11,9 +11,6 @@ import {
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
-import {getSentAddressHistory} from 'dok-wallet-blockchain-networks/redux/sentAddressHistory/sentAddressHistorySelectors';
-import {getAddressBook} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSelector';
-import {findLookalikeAddress} from 'dok-wallet-blockchain-networks/helper/addressPoisoning';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
 import {resolveRecipientAddress} from 'dok-wallet-blockchain-networks/helper/recipientAddress';
 import {useAvailableAmount} from 'hooks/useAvailableAmount';
@@ -21,6 +18,7 @@ import {validateChainRules} from 'utils/sendFormRules';
 import {validationSchemaSendFunds} from 'utils/validationSchema';
 import {setSendFormFields} from 'utils/sendFormFields';
 import {showToast} from 'utils/toast';
+import useAddressPoisoningCheck from 'hooks/useAddressPoisoningCheck';
 
 /**
  * Everything a "send" form needs that isn't rendering: spendable balance,
@@ -32,8 +30,6 @@ import {showToast} from 'utils/toast';
 const useSendFundsForm = ({coin, wallet}) => {
   const allCustomRPC = useSelector(selectAllCustomRpc);
   const transferData = useSelector(getTransferData);
-  const sentAddressHistory = useSelector(getSentAddressHistory);
-  const addressBook = useSelector(getAddressBook);
 
   const chain_name = coin?.chain_name;
   const currencyRate = coin?.currencyRate;
@@ -79,33 +75,12 @@ const useSendFundsForm = ({coin, wallet}) => {
   // Address-poisoning detection on the resolved recipient. If a lookalike is
   // found, hold the action and expose the warning (proceed runs only after the
   // user confirms); otherwise proceed immediately.
-  const [poisonWarning, setPoisonWarning] = useState(null);
-  const checkPoisoningThenProceed = useCallback(
-    (resolvedToAddress, proceed) => {
-      const lookalikeAddress = findLookalikeAddress({
-        inputAddress: resolvedToAddress,
-        chain_name,
-        sentHistory: sentAddressHistory,
-        addressBook,
-      });
-      if (lookalikeAddress) {
-        setPoisonWarning({
-          suspiciousAddress: resolvedToAddress,
-          matchedAddress: lookalikeAddress,
-          onConfirm: proceed,
-        });
-        return;
-      }
-      proceed();
-    },
-    [chain_name, sentAddressHistory, addressBook],
-  );
-  const cancelPoisonWarning = useCallback(() => setPoisonWarning(null), []);
-  const confirmPoisonWarning = useCallback(() => {
-    const pending = poisonWarning;
-    setPoisonWarning(null);
-    pending?.onConfirm?.();
-  }, [poisonWarning]);
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(chain_name);
 
   // Chain-specific submit rules (polkadot reserve, cardano minimums, ripple
   // numeric memo). Returns true when the submit must stop; the message has

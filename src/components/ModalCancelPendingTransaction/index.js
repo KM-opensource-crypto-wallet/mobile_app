@@ -1,4 +1,4 @@
-import React, {useContext} from 'react';
+import React, {useContext, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -9,6 +9,12 @@ import {Modal, Portal, Text} from 'react-native-paper';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalConfirmEnableChatModalStyles';
 import {currencySymbol} from 'data/currency';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import {
+  needsSpeedUpCheck,
+  SPEED_UP_CHECK_LABEL,
+  SPEED_UP_CHECK_NOTICE,
+} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 
 const WIDTH = Dimensions.get('window').width + 80;
 
@@ -30,12 +36,21 @@ const ModalCancelPendingTransactions = ({
   currentCoin,
   localCurrency,
   isCancelTransaction,
+  transaction,
 }) => {
   const {isLoading, fiatEstimateFee, transactionFee, success} =
     pendingTransferData;
 
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
+  // A Speed up of a payment the app has no copy of its own for: the user
+  // confirms the receiver first.
+  const needsCheck = needsSpeedUpCheck(transaction, isCancelTransaction);
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    setChecked(false);
+  }, [visible, transaction]);
+  const isYesDisabled = needsCheck && !checked;
 
   return (
     <Portal>
@@ -74,6 +89,28 @@ const ModalCancelPendingTransactions = ({
               </View>
             ) : null}
           </View>
+          {needsCheck && (
+            <View style={styles.checkView}>
+              <Text style={styles.checkNotice}>{SPEED_UP_CHECK_NOTICE}</Text>
+              <Text style={styles.feeTitle}>{'Receiver:'}</Text>
+              <Text style={styles.checkAddress} selectable>
+                {transaction?.to}
+              </Text>
+              <TouchableOpacity
+                style={styles.checkRow}
+                onPress={() => setChecked(value => !value)}
+                accessibilityRole="checkbox"
+                accessibilityState={{checked}}
+                activeOpacity={0.7}>
+                <MaterialCommunityIcons
+                  name={checked ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                  size={24}
+                  color={checked ? theme.background : theme.gray}
+                />
+                <Text style={styles.checkLabel}>{SPEED_UP_CHECK_LABEL}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
         <View style={styles.btnList}>
           <View style={styles.learnBorder}>
@@ -82,7 +119,10 @@ const ModalCancelPendingTransactions = ({
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.learnBox} onPress={onPressYes}>
+          <TouchableOpacity
+            style={[styles.learnBox, isYesDisabled && styles.disabledBox]}
+            disabled={isYesDisabled}
+            onPress={onPressYes}>
             <Text style={styles.learnText}>Yes</Text>
           </TouchableOpacity>
         </View>

@@ -39,6 +39,11 @@ import Loading from 'components/Loading';
 import {APP_VERSION, inAppBrowserOptions} from 'utils/common';
 import {getBuyCryptoUrl} from 'dok-wallet-blockchain-networks/service/dokApi';
 import {
+  BUY_LINK_MESSAGES,
+  getBuyLinkProblem,
+} from 'dok-wallet-blockchain-networks/helper/buyLink';
+import {showToast} from 'utils/toast';
+import {
   validateNumber,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
@@ -113,9 +118,27 @@ const CryptoProviders = () => {
       }
       const isAvailable = await isInAppBrowserAvailable();
       if (isAvailable) {
+        // A provider link is opened only when it is https and, if it names
+        // a delivery address, that address is this wallet's own.
+        const openChecked = async (link, deliveryAddress) => {
+          const problem = getBuyLinkProblem(
+            link,
+            selectedCoin?.walletAddress,
+            deliveryAddress,
+          );
+          if (problem) {
+            showToast({
+              type: 'errorToast',
+              title: 'Link not opened',
+              message: BUY_LINK_MESSAGES[problem],
+            });
+            return;
+          }
+          await openInAppBrowser(link, inAppBrowserOptions);
+        };
         const url = item?.extraData?.url;
         if (item?.extraData?.url) {
-          await openInAppBrowser(url, inAppBrowserOptions);
+          await openChecked(url);
         } else {
           const resp = await getBuyCryptoUrl({
             ...item,
@@ -126,7 +149,7 @@ const CryptoProviders = () => {
             appVersion: APP_VERSION,
             from_device: Platform.OS,
           });
-          await openInAppBrowser(resp?.data, inAppBrowserOptions);
+          await openChecked(resp?.data, resp?.deliveryAddress);
         }
       } else {
         console.error('Provider not found');

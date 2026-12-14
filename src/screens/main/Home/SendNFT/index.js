@@ -41,6 +41,8 @@ import {
   getCustomRPCWithData,
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
+import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
+import useAddressPoisoningCheck from 'hooks/useAddressPoisoningCheck';
 
 const SendNFT = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
@@ -92,6 +94,13 @@ const SendNFT = ({navigation, route}) => {
       : route?.params?.data;
   }, [route]);
 
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(selectedNft?.coin?.chain_name);
+
   const handleSubmitForm = async values => {
     // setAmountInput(values.amount);
     const customRPC = getCustomRPCWithData(
@@ -110,35 +119,39 @@ const SendNFT = ({navigation, route}) => {
       validAddress = await currentChain?.isValidName({name: values?.send});
     }
     if (isValid || validAddress) {
-      dispatch(
-        updateCurrentTransferData({
-          toAddress: validAddress || values?.send,
-          currentCoin: selectedNft?.coin,
-          selectedNFT: selectedNft,
-          isSendFunds: false,
-          validAddress,
-          validName: validAddress ? values?.send : null,
-        }),
-      );
+      const proceed = () => {
+        dispatch(
+          updateCurrentTransferData({
+            toAddress: validAddress || values?.send,
+            currentCoin: selectedNft?.coin,
+            selectedNFT: selectedNft,
+            isSendFunds: false,
+            validAddress,
+            validName: validAddress ? values?.send : null,
+          }),
+        );
 
-      dispatch(
-        calculateEstimateFee({
-          isFetchNonce: true,
-          selectedCoin: selectedNft?.coin,
-          selectedWallet,
-          fromAddress: selectedNft?.coin?.address,
-          toAddress: validAddress || values?.send,
-          contract_type: selectedNft?.contract_type,
-          tokenId: selectedNft?.token_id,
-          tokenAmount: selectedNft?.amount || 1,
-          contractAddress:
-            selectedNft?.token_address || selectedNft?.associatedTokenAddress,
-          mint: selectedNft?.mint,
-          isNFT: true,
-        }),
-      );
-      dispatch(setExchangeSuccess(false));
-      navigation.navigate('Transfer', {fromScreen: 'SendNFT'});
+        dispatch(
+          calculateEstimateFee({
+            isFetchNonce: true,
+            selectedCoin: selectedNft?.coin,
+            selectedWallet,
+            fromAddress: selectedNft?.coin?.address,
+            toAddress: validAddress || values?.send,
+            contract_type: selectedNft?.contract_type,
+            tokenId: selectedNft?.token_id,
+            tokenAmount: selectedNft?.amount || 1,
+            contractAddress:
+              selectedNft?.token_address || selectedNft?.associatedTokenAddress,
+            mint: selectedNft?.mint,
+            isNFT: true,
+          }),
+        );
+        dispatch(setExchangeSuccess(false));
+        navigation.navigate('Transfer', {fromScreen: 'SendNFT'});
+      };
+      // The same look-alike address check as a coin send.
+      checkPoisoningThenProceed(validAddress || values?.send, proceed);
     } else {
       formikRef?.current?.setFieldError('send', 'address is not valid');
     }
@@ -270,6 +283,13 @@ const SendNFT = ({navigation, route}) => {
             )}
           </Formik>
         </KeyboardAwareScrollView>
+        <ModalAddressPoisoningWarning
+          visible={!!poisonWarning}
+          suspiciousAddress={poisonWarning?.suspiciousAddress}
+          matchedAddress={poisonWarning?.matchedAddress}
+          onCancel={cancelPoisonWarning}
+          onContinue={confirmPoisonWarning}
+        />
       </Portal>
     </Provider>
   );
