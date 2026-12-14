@@ -3,7 +3,7 @@
 // items (defect D4) and would leave an encrypted MMKV file whose key is gone.
 //
 // Order: purge (stop the persistoid writing) → vault → MMKV file → its key →
-// legacy blob → error-report choice. Each step is independent so a failure in one still lets the
+// legacy blob → WalletConnect storage → error-report choice. Each step is independent so a failure in one still lets the
 // rest run; errors are collected and the first is rethrown at the end.
 import {deleteMMKV, existsMMKV} from 'react-native-mmkv';
 import {deleteItem} from 'react-native-sensitive-info';
@@ -17,6 +17,21 @@ import {
 import {Platform} from 'react-native';
 import {clearLegacySecureStorage} from 'myWallet/wallet.service';
 import {STATE_MMKV_ID, STORAGE_KEYS, resetBootstrap} from './bootstrap';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// WalletConnect keeps its sessions and pairings in AsyncStorage under this
+// prefix; left behind they would come back for the next account.
+const WALLET_CONNECT_STORAGE_PREFIX = 'wc@2';
+
+export const removeWalletConnectStorage = async () => {
+  const keys = await AsyncStorage.getAllKeys();
+  const ours = (keys || []).filter(key =>
+    key.startsWith(WALLET_CONNECT_STORAGE_PREFIX),
+  );
+  if (ours.length) {
+    await AsyncStorage.multiRemove(ours);
+  }
+};
 
 // The pre-vault single blob written by redux-persist-sensitive-storage.
 export const LEGACY_ROOT_KEY = `persist:${process.env.REDUX_KEY}`;
@@ -68,6 +83,7 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   });
   await attempt('mmkvKey', () => secureStore.remove(STORAGE_KEYS.mmkvKey));
   await attempt('legacy', removeLegacyRootBlob);
+  await attempt('walletConnect', removeWalletConnectStorage);
   // The plain copy index.js reads to start Sentry before the store opens.
   await attempt('errorReporting', clearErrorReportingChoice);
 

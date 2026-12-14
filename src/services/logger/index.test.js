@@ -1,3 +1,4 @@
+import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/react-native';
 
 jest.mock('utils/wlData', () => ({
@@ -62,7 +63,11 @@ describe('setSentryEnabled', () => {
     logger.setUserContext('install-id-1');
     await logger.setSentryEnabled(true);
     expect(Sentry.init).toHaveBeenCalledTimes(1);
-    expect(Sentry.setUser).toHaveBeenLastCalledWith({id: 'install-id-1'});
+    // The one-way Support ID, never the install id itself.
+    expect(Sentry.setUser).toHaveBeenLastCalledWith({
+      id: supportIdOf('install-id-1'),
+    });
+    expect(logger.getSupportId()).toBe(supportIdOf('install-id-1'));
   });
 
   it('closes a running client when reports are turned off', async () => {

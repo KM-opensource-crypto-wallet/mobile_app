@@ -12,6 +12,7 @@
 // What never leaves the device: mnemonics, private keys, passwords, request
 // bodies/headers. `scrub.js` enforces this in beforeSend / beforeBreadcrumb /
 // beforeSendLog, and call sites must still not pass addresses or amounts.
+import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/react-native';
 import DeviceInfo from 'react-native-device-info';
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
@@ -293,18 +294,20 @@ export const addBreadcrumb = (category, message, data, level = 'info') => {
 // The wallet's persisted masterClientId: stable per install, not tied to any
 // address. Support can look up a user's events once they share it.
 export const setUserContext = masterClientId => {
-  supportUserId = masterClientId ? String(masterClientId) : '';
+  // A one-way id from the install id: the install id is also the key for the
+  // user's alerts, so it is never shown or reported itself.
+  supportUserId = supportIdOf(masterClientId);
   try {
     // Reaches both events and logs as `user.id`.
-    Sentry.setUser(masterClientId ? {id: String(masterClientId)} : null);
+    Sentry.setUser(supportUserId ? {id: supportUserId} : null);
   } catch (e) {
     // Never let observability break the app.
   }
 };
 
 // What the user gives support: the full `user.id`, found in Sentry with
-// `user.id:<id>`. It is a random per-install id the backend only stores, never
-// looks anything up by. Kept here rather than read from the store because the
+// `user.id:<id>`. Worked out one way from the install id (helper/supportId),
+// so it reveals nothing the backend accepts. Kept here rather than read from the store because the
 // crash screen renders outside the redux Provider.
 export const getSupportId = () => supportUserId;
 
