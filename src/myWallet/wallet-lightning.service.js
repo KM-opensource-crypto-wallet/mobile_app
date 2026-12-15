@@ -335,6 +335,11 @@ export const sendLightning = async (phrase, toAddress, amount) => {
     });
     preparedPayments.forget(sdk, toAddress, amount);
     const payment = sendResponse.payment;
+    // An answer, not a lost one: the SDK says this payment failed. Reported
+    // now rather than as sent; a retry is a new payment (new key).
+    if (payment?.status === PaymentStatus.Failed) {
+      throw new Error('The Lightning payment failed. Please try again.');
+    }
     return payment.id;
   } catch (error) {
     console.error('Error:  ', error);

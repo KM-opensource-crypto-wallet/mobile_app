@@ -37,7 +37,7 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
   OnchainConfirmationSpeed: {},
   MaxFee: {},
   Fee: {},
-  PaymentStatus: {},
+  PaymentStatus: {Completed: 0, Pending: 1, Failed: 2},
 }));
 
 jest.mock('react-native-fs', () => ({
@@ -331,6 +331,25 @@ describe('sendLightning', () => {
     expect(
       sdks['wallet-a'].sendPayment.mock.calls[2][0].idempotencyKey,
     ).not.toBe(first);
+  });
+
+  it('reports a payment the SDK returns as failed, and a retry is a new payment', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sdks['wallet-a'].sendPayment.mockResolvedValueOnce({
+      payment: {id: 'failed-1', status: 2},
+    });
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toThrow('The Lightning payment failed');
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await expect(sendLightning('wallet-a', 'invoice-1', '0.001')).resolves.toBe(
+      'paid-wallet-a',
+    );
+    const [first, second] = sdks['wallet-a'].sendPayment.mock.calls.map(
+      call => call[0].idempotencyKey,
+    );
+    expect(second).not.toBe(first);
   });
 
   it('sends nothing without a recipient', async () => {
