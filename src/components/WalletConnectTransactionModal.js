@@ -66,6 +66,8 @@ import {
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/service/walletConnectDecode';
 import WalletConnectVerifyBadge from 'components/WalletConnectVerifyBadge';
+import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
+import useWalletConnectFeeSettings from 'components/WalletConnectRequest/useWalletConnectFeeSettings';
 import {
   AcknowledgeRow,
   AssetsCard,
@@ -469,6 +471,15 @@ const WalletConnectTransactionModal = props => {
         : evmReview,
     [evmReview, feeSetBySite, feeCheckPending, feeEstimate],
   );
+  // Advanced (⚙): fee, nonce and gas limit for a single EVM transaction
+  // (the view's canEditFees). Sent as feeOverrides; the thunk checks them
+  // after its review check and applies them to the dApp's request.
+  const advanced = useWalletConnectFeeSettings({
+    requestId: id,
+    tx: evmReview?.tx,
+    chainName: walletData?.chain_name,
+    enabled: !!evmReview?.tx && !evmReview?.error,
+  });
   // wallet_sendCalls: the canonical batch, each call reviewed like a single tx.
   const batchReview = useMemo(
     () =>
@@ -683,6 +694,8 @@ const WalletConnectTransactionModal = props => {
           // the tx from the store and refuses if id or digest differ.
           reviewedTxDigest: evmReview?.digest ?? batchReview?.digest,
           reviewedRequestId: id,
+          // Only what the user saved under Advanced; checked again there.
+          feeOverrides: advanced.saved?.overrides,
           chain_name: walletData?.chain_name?.toLowerCase(),
           // CAIP-2 id of the request; picks the executor for chains that
           // serve more than one namespace (Hedera native vs eip155).
@@ -793,17 +806,28 @@ const WalletConnectTransactionModal = props => {
   const showMessage =
     !evmReview && !batchReview && view.assets.state === 'none';
   const feeUnknown = !!getTransactionRequestData?.feeUnknown;
-  const showFee = !!evmReview?.tx && (feeUnknown || !!finalTransactionFee);
-  const feeFiatBN = BigNumber(
-    getTransactionRequestData?.fiatTransactionFees || '0',
-  );
+  // After a Save under Advanced: the fee from the user's settings.
+  const customFee = advanced.saved;
+  const customFeeNative =
+    customFee?.maxFeeWei != null ? parseBalance(customFee.maxFeeWei, 18) : null;
+  const showFee =
+    !!evmReview?.tx && (!!customFee || feeUnknown || !!finalTransactionFee);
+  const feeFiatBN = customFee
+    ? BigNumber(customFeeNative || '0').multipliedBy(
+        BigNumber(walletData?.currencyRate || '0'),
+      )
+    : BigNumber(getTransactionRequestData?.fiatTransactionFees || '0');
   const feeFiat =
     !feeFiatBN.isFinite() || feeFiatBN.lte(0)
       ? null
       : feeFiatBN.lt(0.01)
       ? `< ${fiatSymbol}0.01`
       : `${fiatSymbol}${feeFiatBN.toFixed(2)}`;
-  const feeNote = feeUnknown
+  const feeNote = customFee
+    ? customFee.high
+      ? 'Custom · well above the network fee'
+      : 'Custom'
+    : feeUnknown
     ? feeUnknownLabel({feeSetBySite, feeCheckPending})
     : getTransactionRequestData?.feeEstimated
     ? 'Estimated max'
@@ -815,7 +839,11 @@ const WalletConnectTransactionModal = props => {
         <RawTransactionView raw={view.raw} onBack={() => setShowRaw(false)} />
       ) : (
         <View style={styles.mainView}>
-          <RequestHeader title={view.title} onClose={onPressReject} />
+          <RequestHeader
+            title={view.title}
+            onClose={onPressReject}
+            onAdvanced={view.canEditFees ? advanced.open : undefined}
+          />
           <ScrollView
             style={styles.formScroll}
             contentContainerStyle={styles.formInputContent}>
@@ -845,7 +873,13 @@ const WalletConnectTransactionModal = props => {
             )}
             {showFee && (
               <FeeCard
-                native={feeUnknown ? null : String(finalTransactionFee)}
+                native={
+                  customFee
+                    ? customFeeNative
+                    : feeUnknown
+                    ? null
+                    : String(finalTransactionFee)
+                }
                 symbol={walletData?.chain_symbol}
                 icon={walletData?.icon}
                 fiat={feeFiat}
@@ -869,6 +903,9 @@ const WalletConnectTransactionModal = props => {
             />
           </View>
         </View>
+      )}
+      {view.canEditFees && (
+        <AdvancedFeesSheet ref={advanced.sheetRef} {...advanced.sheetProps} />
       )}
       <ModalConfirmTransaction
         visible={confirmVisible}
