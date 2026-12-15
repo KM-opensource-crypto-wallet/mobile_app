@@ -117,6 +117,26 @@ describe('DetailsCard', () => {
     expect(texts(card).join(' ')).not.toContain('app.uniswap.org');
   });
 
+  it('says Not verified for a site WalletConnect Verify did not confirm', () => {
+    const site = status => ({
+      key: 'site',
+      label: 'Site',
+      kind: 'site',
+      value: 'Uniswap',
+      copy: 'https://app.uniswap.org',
+      host: 'app.uniswap.org',
+      status,
+    });
+    const shown = status =>
+      texts(
+        render(<DetailsCard details={{first: [site(status)], more: []}} />),
+      );
+    expect(shown('unknown')).toContain('Not verified');
+    expect(shown('mismatch')).toContain('Not verified');
+    expect(shown('scam')).toContain('Not verified');
+    expect(shown('verified')).not.toContain('Not verified');
+  });
+
   it('names the card', () => {
     expect(texts(render(<DetailsCard details={details} />))).toContain(
       'Details',
