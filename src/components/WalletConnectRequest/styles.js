@@ -92,6 +92,18 @@ export const cardStyles = theme =>
       fontWeight: '600',
       paddingVertical: 12,
     },
+    editLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginLeft: 4,
+    },
+    editText: {
+      fontSize: 14,
+      color: theme.background,
+      fontFamily: 'Roboto-Regular',
+      fontWeight: '600',
+    },
     centerLink: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -143,6 +155,17 @@ export const cardStyles = theme =>
       color: theme.warning,
       borderWidth: 1,
       borderColor: theme.warning,
+      borderRadius: 4,
+      paddingHorizontal: 4,
+      overflow: 'hidden',
+      alignSelf: 'flex-start',
+    },
+    // The user's own change (an edited approval amount): not a warning.
+    editedTag: {
+      fontSize: 11,
+      color: theme.background,
+      borderWidth: 1,
+      borderColor: theme.background,
       borderRadius: 4,
       paddingHorizontal: 4,
       overflow: 'hidden',

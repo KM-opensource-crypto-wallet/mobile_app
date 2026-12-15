@@ -18,8 +18,11 @@ const copy = text => {
 // One row: the label, and the value under it. Addresses are shown in full
 // (the screen is where they are checked) and copy on tap, like tokens and
 // the signing wallet.
-const Row = ({row, site, styles, theme}) => {
+const Row = ({row, site, styles, theme, onEditApproval}) => {
   const copyable = !!row.copy && row.kind !== 'site';
+  // The approval amount the user may change (the view model's edit flag).
+  const editable =
+    row.edit === 'approval' && typeof onEditApproval === 'function';
   const shown = row.kind === 'address' ? row.copy : row.value;
   let value;
   if (row.kind === 'site') {
@@ -62,18 +65,35 @@ const Row = ({row, site, styles, theme}) => {
         {row.kind === 'token' && !row.verified && (
           <Text style={styles.tag}>{'Unverified'}</Text>
         )}
+        {row.edited && <Text style={styles.editedTag}>{'Edited'}</Text>}
         {copyable && (
           <IoniconIcon name="copy-outline" size={14} color={theme.gray} />
+        )}
+        {editable && (
+          <View style={styles.editLink}>
+            <MaterialCommunityIcons
+              name="pencil-outline"
+              size={14}
+              color={theme.background}
+            />
+            <Text style={styles.editText}>{'Edit'}</Text>
+          </View>
         )}
       </View>
     );
   }
+  const onPress = editable
+    ? onEditApproval
+    : copyable
+    ? () => copy(row.copy)
+    : undefined;
   return (
     <TouchableOpacity
       style={styles.stackedRow}
-      activeOpacity={copyable ? 0.6 : 1}
-      disabled={!copyable}
-      onPress={copyable ? () => copy(row.copy) : undefined}>
+      activeOpacity={onPress ? 0.6 : 1}
+      disabled={!onPress}
+      accessibilityLabel={editable ? 'Edit approval amount' : undefined}
+      onPress={onPress}>
       <Text style={styles.label}>{row.label}</Text>
       {value}
     </TouchableOpacity>
@@ -83,9 +103,10 @@ const Row = ({row, site, styles, theme}) => {
 /**
  * The request's details: `details.first` always, `details.more` behind Show
  * more. `site`: {icon} of the requesting site. `title` names the card
- * (default "Details").
+ * (default "Details"). `onEditApproval` opens the approval amount editor
+ * from an Amount row the view model flagged.
  */
-const DetailsCard = ({details, site, title = 'Details'}) => {
+const DetailsCard = ({details, site, title = 'Details', onEditApproval}) => {
   const {theme} = useContext(ThemeContext);
   const styles = cardStyles(theme);
   const [expanded, setExpanded] = useState(false);
@@ -103,6 +124,7 @@ const DetailsCard = ({details, site, title = 'Details'}) => {
             site={site}
             styles={styles}
             theme={theme}
+            onEditApproval={onEditApproval}
           />
         ))}
         {more.length > 0 && (

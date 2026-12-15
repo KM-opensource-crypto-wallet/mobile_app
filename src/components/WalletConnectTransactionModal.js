@@ -68,6 +68,8 @@ import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/s
 import WalletConnectVerifyBadge from 'components/WalletConnectVerifyBadge';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
 import useWalletConnectFeeSettings from 'components/WalletConnectRequest/useWalletConnectFeeSettings';
+import useWalletConnectApprovalEdit from 'components/WalletConnectRequest/useWalletConnectApprovalEdit';
+import ApprovalAmountSheet from 'components/WalletConnectRequest/ApprovalAmountSheet';
 import {
   AcknowledgeRow,
   AssetsCard,
@@ -583,6 +585,45 @@ const WalletConnectTransactionModal = props => {
   // chain's metadata): read-only and time-limited. Until it answers, the
   // review shows the request as unreadable, which is the stricter state.
   const requestSignTypeData = getTransactionRequestData?.signTypeData;
+  // The approval amount (approve, Permit / Permit2, Tron approve): offered
+  // for a fungible token, kept on Save. `approval.edited` is the request as
+  // it will be signed; what is shown and the gate below follow it, the
+  // review digest stays the dApp's own, and the thunk applies the amount
+  // again to the store's copy.
+  const approvalRequest = useMemo(
+    () => ({
+      method,
+      tx: evmReview ? transactionData?.params?.[0] : undefined,
+      signTypeData: requestSignTypeData,
+      tronTx: requestSignTypeData,
+    }),
+    [method, evmReview, transactionData, requestSignTypeData],
+  );
+  const approval = useWalletConnectApprovalEdit({
+    requestId: id,
+    request: approvalRequest,
+    chainName: walletData?.chain_name?.toLowerCase(),
+    coins: signerCoins,
+  });
+  const editedSignTypeData = evmReview ? null : approval.edited;
+  const shownSignTypeData = editedSignTypeData ?? requestSignTypeData;
+  const shownEvmReview = useMemo(() => {
+    if (!evmReview || !approval.edited) {
+      return checkedEvmReview;
+    }
+    const edited = reviewEvmWalletConnectTx(approval.edited, {chainId});
+    return feeSetBySite && !feeCheckPending
+      ? withEvmFeeEstimate(edited, feeEstimate)
+      : edited;
+  }, [
+    evmReview,
+    approval.edited,
+    checkedEvmReview,
+    chainId,
+    feeSetBySite,
+    feeCheckPending,
+    feeEstimate,
+  ]);
   const [decodedRequest, setDecodedRequest] = useState(undefined);
   useEffect(() => {
     let active = true;
@@ -603,7 +644,7 @@ const WalletConnectTransactionModal = props => {
       reviewWalletConnectRequest({
         method,
         chainId,
-        signTypeData: requestSignTypeData,
+        signTypeData: shownSignTypeData,
         walletAddress: walletData?.address,
         // The site a signature is bound to (ton_signData).
         verifyContext: transactionData?.verifyContext,
@@ -613,7 +654,7 @@ const WalletConnectTransactionModal = props => {
     [
       method,
       chainId,
-      requestSignTypeData,
+      shownSignTypeData,
       walletData?.address,
       transactionData,
       url,
@@ -696,6 +737,9 @@ const WalletConnectTransactionModal = props => {
           reviewedRequestId: id,
           // Only what the user saved under Advanced; checked again there.
           feeOverrides: advanced.saved?.overrides,
+          // Only an approval amount the user saved; the thunk applies it to
+          // the store's copy of the request after its own checks.
+          approvalAmount: approval.approvalAmount,
           chain_name: walletData?.chain_name?.toLowerCase(),
           // CAIP-2 id of the request; picks the executor for chains that
           // serve more than one namespace (Hedera native vs eip155).
@@ -738,7 +782,7 @@ const WalletConnectTransactionModal = props => {
   ).status;
   const isVerifyRisky = isRiskyVerifyStatus(verifyStatus);
   const needsAcknowledgement =
-    checkedEvmReview?.risk?.level === 'danger' ||
+    shownEvmReview?.risk?.level === 'danger' ||
     batchReview?.level === 'danger' ||
     isVerifyRisky ||
     isOpaqueSign ||
@@ -764,15 +808,16 @@ const WalletConnectTransactionModal = props => {
         coins: signerCoins,
         signerName,
         peer: {name: title, url, icon: image},
-        evmReview: checkedEvmReview,
+        evmReview: shownEvmReview,
         batchReview,
         signReview,
         signState: isSignBlocked ? 'blocked' : isOpaqueSign ? 'opaque' : null,
         requestReview,
-        signTypeData: requestSignTypeData,
+        signTypeData: shownSignTypeData,
         transactionData,
         simulation,
         fiatSymbol,
+        approvalEdit: approval.viewInput,
         gate: {
           needsAcknowledgement,
           blocked: isSignBlocked || !!requestReview?.blocked,
@@ -788,16 +833,17 @@ const WalletConnectTransactionModal = props => {
       title,
       url,
       image,
-      checkedEvmReview,
+      shownEvmReview,
       batchReview,
       signReview,
       isSignBlocked,
       isOpaqueSign,
       requestReview,
-      requestSignTypeData,
+      shownSignTypeData,
       transactionData,
       simulation,
       fiatSymbol,
+      approval.viewInput,
       needsAcknowledgement,
     ],
   );
@@ -855,7 +901,11 @@ const WalletConnectTransactionModal = props => {
             )}
             <RiskBanner warning={view.warning} />
             <AssetsCard assets={view.assets} onRetry={onRetrySimulation} />
-            <DetailsCard details={view.details} site={{icon: image}} />
+            <DetailsCard
+              details={view.details}
+              site={{icon: image}}
+              onEditApproval={approval.offered ? approval.open : undefined}
+            />
             {view.calls.map((call, index) => (
               <DetailsCard
                 key={`call-${index}`}
@@ -866,7 +916,9 @@ const WalletConnectTransactionModal = props => {
             {showMessage && (
               <MessageCard
                 method={method}
-                signTypeData={getTransactionRequestData?.signTypeData}
+                signTypeData={
+                  editedSignTypeData ?? getTransactionRequestData?.signTypeData
+                }
                 styles={styles}
                 theme={theme}
               />
@@ -906,6 +958,9 @@ const WalletConnectTransactionModal = props => {
       )}
       {view.canEditFees && (
         <AdvancedFeesSheet ref={advanced.sheetRef} {...advanced.sheetProps} />
+      )}
+      {approval.offered && (
+        <ApprovalAmountSheet ref={approval.sheetRef} {...approval.sheetProps} />
       )}
       <ModalConfirmTransaction
         visible={confirmVisible}

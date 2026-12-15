@@ -146,3 +146,43 @@ describe('DetailsCard', () => {
     ).toContain('Call 2');
   });
 });
+
+// The approval amount the user may change: Edit opens the editor; a saved
+// amount is tagged Edited.
+describe('DetailsCard approval amount', () => {
+  const amount = extra => ({
+    key: 'amount',
+    label: 'Amount',
+    kind: 'amount',
+    value: 'Unlimited',
+    danger: true,
+    edit: 'approval',
+    ...extra,
+  });
+  const card = (row, props) =>
+    render(<DetailsCard details={{first: [row], more: []}} {...props} />);
+
+  it('shows Edit on an amount the user may change and opens the editor', () => {
+    const onEditApproval = jest.fn();
+    const shown = card(amount(), {onEditApproval});
+    expect(texts(shown)).toContain('Edit');
+    press(shown, 'Edit');
+    expect(onEditApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it('tags an amount the user changed', () => {
+    const shown = card(amount({value: '5 USDT', danger: false, edited: true}), {
+      onEditApproval: jest.fn(),
+    });
+    expect(texts(shown)).toEqual(
+      expect.arrayContaining(['5 USDT', 'Edited', 'Edit']),
+    );
+  });
+
+  it('offers no Edit without a handler or on other rows', () => {
+    expect(texts(card(amount()))).not.toContain('Edit');
+    expect(
+      texts(card(amount({edit: undefined}), {onEditApproval: jest.fn()})),
+    ).not.toContain('Edit');
+  });
+});
