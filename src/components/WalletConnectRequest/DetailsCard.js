@@ -1,0 +1,134 @@
+import React, {useContext, useState} from 'react';
+import {Text, TouchableOpacity, View} from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
+import FastImage from '@d11/react-native-fast-image';
+import IoniconIcon from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import {ThemeContext} from 'theme/ThemeContext';
+import {showToast} from 'utils/toast';
+import {cardStyles} from 'components/WalletConnectRequest/styles';
+
+const VERIFIED_COLOR = '#2E9E5B';
+
+const copy = text => {
+  Clipboard.setString(String(text));
+  showToast({type: 'successToast', title: 'Copied to clipboard'});
+};
+
+const hostOf = url =>
+  String(url || '')
+    .replace(/^[a-z]+:\/\//i, '')
+    .replace(/\/.*$/, '');
+
+// One row: the label, and the value under it. Addresses are shown in full
+// (the screen is where they are checked) and copy on tap, like tokens and
+// the signing wallet.
+const Row = ({row, site, styles, theme}) => {
+  const copyable = !!row.copy && row.kind !== 'site';
+  const shown = row.kind === 'address' ? row.copy : row.value;
+  let value;
+  if (row.kind === 'site') {
+    const risky = site?.status === 'mismatch' || site?.status === 'scam';
+    value = (
+      <View style={styles.startWrap}>
+        {!!site?.icon && (
+          <FastImage source={{uri: site.icon}} style={styles.smallIcon} />
+        )}
+        <View style={styles.column}>
+          <Text style={styles.value} numberOfLines={1}>
+            {row.value}
+          </Text>
+          {!!hostOf(row.copy) && (
+            <Text style={styles.sub} numberOfLines={1}>
+              {hostOf(row.copy)}
+            </Text>
+          )}
+        </View>
+        {(site?.status === 'verified' || risky) && (
+          <MaterialCommunityIcons
+            name={risky ? 'shield-alert' : 'shield-check'}
+            size={16}
+            color={risky ? theme.error : VERIFIED_COLOR}
+          />
+        )}
+      </View>
+    );
+  } else {
+    value = (
+      <View style={styles.startWrap}>
+        {row.kind === 'token' && !!row.icon && (
+          <FastImage source={{uri: row.icon}} style={styles.smallIcon} />
+        )}
+        <Text style={[styles.value, row.danger && {color: theme.error}]}>
+          {shown}
+        </Text>
+        {row.kind === 'token' && !row.verified && (
+          <Text style={styles.tag}>{'Unverified'}</Text>
+        )}
+        {copyable && (
+          <IoniconIcon name="copy-outline" size={14} color={theme.gray} />
+        )}
+      </View>
+    );
+  }
+  return (
+    <TouchableOpacity
+      style={styles.stackedRow}
+      activeOpacity={copyable ? 0.6 : 1}
+      disabled={!copyable}
+      onPress={copyable ? () => copy(row.copy) : undefined}>
+      <Text style={styles.label}>{row.label}</Text>
+      {value}
+    </TouchableOpacity>
+  );
+};
+
+/**
+ * The request's details: `details.first` always, `details.more` behind Show
+ * more. `site`: {icon, status} of the requesting site (WalletConnect
+ * Verify). `title` names the card (default "Details").
+ */
+const DetailsCard = ({details, site, title = 'Details'}) => {
+  const {theme} = useContext(ThemeContext);
+  const styles = cardStyles(theme);
+  const [expanded, setExpanded] = useState(false);
+  const first = details?.first || [];
+  const more = details?.more || [];
+  const rows = expanded ? [...first, ...more] : first;
+  return (
+    <>
+      <Text style={styles.section}>{title}</Text>
+      <View style={styles.card}>
+        {rows.map((row, index) => (
+          <Row
+            key={`${row.key}-${index}`}
+            row={row}
+            site={site}
+            styles={styles}
+            theme={theme}
+          />
+        ))}
+        {more.length > 0 && (
+          <>
+            <View style={styles.divider} />
+            <TouchableOpacity
+              style={styles.centerLink}
+              onPress={() => setExpanded(value => !value)}
+              accessibilityRole="button">
+              <Text style={styles.link}>
+                {expanded ? 'Show less' : 'Show more'}
+              </Text>
+              <IoniconIcon
+                name={expanded ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={theme.background}
+              />
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+    </>
+  );
+};
+
+export default DetailsCard;
