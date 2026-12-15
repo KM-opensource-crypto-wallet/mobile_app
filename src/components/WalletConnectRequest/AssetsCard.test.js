@@ -152,6 +152,19 @@ describe('AssetsCard', () => {
     expect(texts(card)).toContain('Unverified');
   });
 
+  it('says a token from our coin list is not in this wallet', () => {
+    const card = render(
+      <AssetsCard
+        assets={assets({
+          items: [{...usdtOut, fiat: null, verified: false, listed: true}],
+        })}
+        onRetry={jest.fn()}
+      />,
+    );
+    expect(texts(card)).toContain('Not in this wallet');
+    expect(texts(card)).not.toContain('Unverified');
+  });
+
   it('draws nothing for a request with no assets', () => {
     const card = render(
       <AssetsCard assets={assets({state: 'none'})} onRetry={jest.fn()} />,
