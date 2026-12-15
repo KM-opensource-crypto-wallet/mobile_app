@@ -81,8 +81,12 @@ import {
   RequestHeader,
   RiskBanner,
 } from 'components/WalletConnectRequest';
-import {buildWalletConnectRequestView} from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
+import {
+  buildWalletConnectRequestView,
+  getWalletConnectNetworkFeeGate,
+} from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
+import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 import {
   EVM_MESSAGE_SIGN_METHODS,
   reviewEvmSignMessage,
@@ -703,6 +707,34 @@ const WalletConnectTransactionModal = props => {
     setSimulationRun(run => run + 1);
   }, []);
 
+  // Tron: the exact network fee and whether the wallet can pay it. A Tron
+  // transaction that runs out of TRX fails and still burns the TRX it used,
+  // so Confirm waits for the answer and is blocked when it cannot be paid.
+  const [networkFee, setNetworkFee] = useState(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchWalletConnectNetworkFee({
+      requestId: id,
+      method,
+      chainName: walletData?.chain_name,
+      transaction: requestSignTypeData,
+    }).then(answer => {
+      if (active) {
+        setNetworkFee(answer);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // The request is a snapshot: only a new request re-reads it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  const networkFeeGate = getWalletConnectNetworkFeeGate({
+    requestId: id,
+    method,
+    networkFee,
+  });
+
   const onPressReject = useCallback(() => {
     navigation.pop();
     // Fire and forget: it settles even when the request has already expired
@@ -793,6 +825,8 @@ const WalletConnectTransactionModal = props => {
     !!batchReview?.error ||
     isSignBlocked ||
     !!requestReview?.blocked ||
+    networkFeeGate.pending ||
+    networkFeeGate.blocked ||
     (needsAcknowledgement && !acknowledged);
 
   const fiatSymbol = currencySymbol[localCurrency] || '';
@@ -816,11 +850,13 @@ const WalletConnectTransactionModal = props => {
         signTypeData: shownSignTypeData,
         transactionData,
         simulation,
+        networkFee,
         fiatSymbol,
         approvalEdit: approval.viewInput,
         gate: {
           needsAcknowledgement,
-          blocked: isSignBlocked || !!requestReview?.blocked,
+          blocked:
+            isSignBlocked || !!requestReview?.blocked || networkFeeGate.blocked,
         },
       }),
     [
@@ -842,9 +878,11 @@ const WalletConnectTransactionModal = props => {
       shownSignTypeData,
       transactionData,
       simulation,
+      networkFee,
       fiatSymbol,
       approval.viewInput,
       needsAcknowledgement,
+      networkFeeGate.blocked,
     ],
   );
 
@@ -863,12 +901,22 @@ const WalletConnectTransactionModal = props => {
         BigNumber(walletData?.currencyRate || '0'),
       )
     : BigNumber(getTransactionRequestData?.fiatTransactionFees || '0');
-  const feeFiat =
-    !feeFiatBN.isFinite() || feeFiatBN.lte(0)
+  const toFeeFiat = amountBN =>
+    !amountBN.isFinite() || amountBN.lte(0)
       ? null
-      : feeFiatBN.lt(0.01)
+      : amountBN.lt(0.01)
       ? `< ${fiatSymbol}0.01`
-      : `${fiatSymbol}${feeFiatBN.toFixed(2)}`;
+      : `${fiatSymbol}${amountBN.toFixed(2)}`;
+  const feeFiat = toFeeFiat(feeFiatBN);
+  // Tron: the exact fee from the chain (view.networkFee).
+  const tronFee = view.networkFee;
+  const tronFeeFiat = tronFee?.native
+    ? toFeeFiat(
+        BigNumber(tronFee.native).multipliedBy(
+          BigNumber(walletData?.currencyRate || '0'),
+        ),
+      )
+    : null;
   const feeNote = customFee
     ? customFee.high
       ? 'Custom · well above the network fee'
@@ -936,6 +984,15 @@ const WalletConnectTransactionModal = props => {
                 icon={walletData?.icon}
                 fiat={feeFiat}
                 note={feeNote}
+              />
+            )}
+            {!!tronFee && (
+              <FeeCard
+                native={tronFee.native}
+                symbol={walletData?.chain_symbol}
+                icon={walletData?.icon}
+                fiat={tronFeeFiat}
+                note={tronFee.note}
               />
             )}
             {!showMessage && (
