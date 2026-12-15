@@ -41,6 +41,7 @@ import {getBuyCryptoUrl} from 'dok-wallet-blockchain-networks/service/dokApi';
 import {
   BUY_LINK_MESSAGES,
   getBuyLinkProblem,
+  getBuyLinkRequestError,
 } from 'dok-wallet-blockchain-networks/helper/buyLink';
 import {showToast} from 'utils/toast';
 import {
@@ -140,15 +141,26 @@ const CryptoProviders = () => {
         if (item?.extraData?.url) {
           await openChecked(url);
         } else {
-          const resp = await getBuyCryptoUrl({
-            ...item,
-            selectedCoin,
-            fiatCurrency,
-            amount,
-            payment_method: paymentMethod,
-            appVersion: APP_VERSION,
-            from_device: Platform.OS,
-          });
+          let resp;
+          try {
+            resp = await getBuyCryptoUrl({
+              ...item,
+              selectedCoin,
+              fiatCurrency,
+              amount,
+              payment_method: paymentMethod,
+              appVersion: APP_VERSION,
+              from_device: Platform.OS,
+            });
+          } catch (e) {
+            // Without this a failed request showed nothing at all.
+            showToast({
+              type: 'errorToast',
+              title: 'Link not opened',
+              message: getBuyLinkRequestError(e),
+            });
+            return;
+          }
           await openChecked(resp?.data, resp?.deliveryAddress);
         }
       } else {
