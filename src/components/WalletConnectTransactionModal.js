@@ -56,8 +56,6 @@ import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/wallet
 import {getSolanaFeePayer} from 'dok-wallet-blockchain-networks/helper/solanaTransaction';
 import {describeHederaRequest} from 'dok-wallet-blockchain-networks/helper/hederaWalletConnect';
 import {
-  FEE_SET_WHEN_SIGNING,
-  getEvmTxMaxFeeWei,
   isEvmFeeSetBySite,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
@@ -353,15 +351,6 @@ const SAFE_AREA_EDGES =
     ? ['left', 'right', 'bottom']
     : ['top', 'left', 'right', 'bottom'];
 
-// What the fee row says when no fee can be shown: the wallet sets it, or the
-// site set a price and the check is still running or got no answer.
-const feeUnknownLabel = ({feeSetBySite, feeCheckPending}) => {
-  if (!feeSetBySite) {
-    return FEE_SET_WHEN_SIGNING;
-  }
-  return feeCheckPending ? 'Checking…' : 'Could not be worked out';
-};
-
 const WalletConnectTransactionModal = props => {
   // Approving signs with the wallet key: the same password / biometric gate as
   // every other send applies (D2). approveRequest runs once the confirm modal
@@ -524,24 +513,10 @@ const WalletConnectTransactionModal = props => {
           return {finaltransactionData: {}, expectedSignerAddress: undefined};
         }
         const etherAmount = parseBalance(tx.value, 18);
-        // The site's own limit x price, else the node's gas estimate x the
-        // site's price (when the site set a price without a gas limit).
-        const maxFeeWei =
-          getEvmTxMaxFeeWei(tx) ?? checkedEvmReview?.fee?.maxFeeWei ?? null;
-        const transactionFees =
-          maxFeeWei == null ? '0' : parseBalance(maxFeeWei, 18);
-        const fiatTransactionFees = BigNumber(transactionFees)
-          .multipliedBy(BigNumber(walletData?.currencyRate || '0'))
-          .toString();
         return {
           finaltransactionData: tx,
           etherAmount,
           expectedSignerAddress: tx.from,
-          transactionFees,
-          fiatTransactionFees,
-          // No gas price or gas limit from the site: the signer fills them in.
-          feeUnknown: maxFeeWei == null,
-          feeEstimated: !!checkedEvmReview?.fee?.estimated,
           toAddress: tx.to,
         };
       }
@@ -558,7 +533,7 @@ const WalletConnectTransactionModal = props => {
         expectedSignerAddress,
       };
     }
-  }, [transactionData, walletData, evmReview, checkedEvmReview, batchReview]);
+  }, [transactionData, evmReview, batchReview]);
 
   // personal_sign / eth_sign and the Solana, Polkadot, Tezos and Aptos
   // sign-message methods: any unreadable message (blind signing) needs an
@@ -707,9 +682,10 @@ const WalletConnectTransactionModal = props => {
     setSimulationRun(run => run + 1);
   }, []);
 
-  // Tron: the exact network fee and whether the wallet can pay it. A Tron
-  // transaction that runs out of TRX fails and still burns the TRX it used,
-  // so Confirm waits for the answer and is blocked when it cannot be paid.
+  // The network fee (Tron, a single EVM transaction, Solana) and whether the
+  // wallet can pay it: Confirm waits for the answer (8 s at most) and is
+  // blocked when it cannot be paid. A Tron transaction that runs out of TRX
+  // fails and still burns the TRX it used.
   const [networkFee, setNetworkFee] = useState(undefined);
   useEffect(() => {
     let active = true;
@@ -718,6 +694,8 @@ const WalletConnectTransactionModal = props => {
       method,
       chainName: walletData?.chain_name,
       transaction: requestSignTypeData,
+      evmTx: evmReview?.tx,
+      account: simulationAccount,
     }).then(answer => {
       if (active) {
         setNetworkFee(answer);
@@ -733,6 +711,8 @@ const WalletConnectTransactionModal = props => {
     requestId: id,
     method,
     networkFee,
+    evmReview: shownEvmReview,
+    customFee: advanced.saved,
   });
 
   const onPressReject = useCallback(() => {
@@ -796,14 +776,6 @@ const WalletConnectTransactionModal = props => {
 
   const styles = myStyles(theme);
 
-  const transactionFee = getTransactionRequestData?.transactionFees;
-  const transactionFeeNumber = Number(
-    getTransactionRequestData?.transactionFees,
-  );
-  const finalTransactionFee =
-    isNaN(transactionFeeNumber) || BigNumber(transactionFeeNumber).lte(0)
-      ? 0
-      : transactionFee;
   // Danger-level calls (unlimited approvals, operator grants, opaque or
   // malformed calldata, contract creation) need an explicit acknowledgement;
   // a malformed request can never be approved.
@@ -851,6 +823,7 @@ const WalletConnectTransactionModal = props => {
         transactionData,
         simulation,
         networkFee,
+        customFee: advanced.saved,
         fiatSymbol,
         approvalEdit: approval.viewInput,
         gate: {
@@ -879,6 +852,7 @@ const WalletConnectTransactionModal = props => {
       transactionData,
       simulation,
       networkFee,
+      advanced.saved,
       fiatSymbol,
       approval.viewInput,
       needsAcknowledgement,
@@ -889,43 +863,17 @@ const WalletConnectTransactionModal = props => {
   // Transactions show the request in the raw view; signatures show it here.
   const showMessage =
     !evmReview && !batchReview && view.assets.state === 'none';
-  const feeUnknown = !!getTransactionRequestData?.feeUnknown;
-  // After a Save under Advanced: the fee from the user's settings.
-  const customFee = advanced.saved;
-  const customFeeNative =
-    customFee?.maxFeeWei != null ? parseBalance(customFee.maxFeeWei, 18) : null;
-  const showFee =
-    !!evmReview?.tx && (!!customFee || feeUnknown || !!finalTransactionFee);
-  const feeFiatBN = customFee
-    ? BigNumber(customFeeNative || '0').multipliedBy(
-        BigNumber(walletData?.currencyRate || '0'),
-      )
-    : BigNumber(getTransactionRequestData?.fiatTransactionFees || '0');
-  const toFeeFiat = amountBN =>
-    !amountBN.isFinite() || amountBN.lte(0)
+  // Network fee card (view.networkFee): the fee in the chain's coin and fiat.
+  const feeView = view.networkFee;
+  const feeFiatBN = BigNumber(feeView?.native || '0').multipliedBy(
+    BigNumber(walletData?.currencyRate || '0'),
+  );
+  const feeFiat =
+    !feeFiatBN.isFinite() || feeFiatBN.lte(0)
       ? null
-      : amountBN.lt(0.01)
+      : feeFiatBN.lt(0.01)
       ? `< ${fiatSymbol}0.01`
-      : `${fiatSymbol}${amountBN.toFixed(2)}`;
-  const feeFiat = toFeeFiat(feeFiatBN);
-  // Tron: the exact fee from the chain (view.networkFee).
-  const tronFee = view.networkFee;
-  const tronFeeFiat = tronFee?.native
-    ? toFeeFiat(
-        BigNumber(tronFee.native).multipliedBy(
-          BigNumber(walletData?.currencyRate || '0'),
-        ),
-      )
-    : null;
-  const feeNote = customFee
-    ? customFee.high
-      ? 'Custom · well above the network fee'
-      : 'Custom'
-    : feeUnknown
-    ? feeUnknownLabel({feeSetBySite, feeCheckPending})
-    : getTransactionRequestData?.feeEstimated
-    ? 'Estimated max'
-    : null;
+      : `${fiatSymbol}${feeFiatBN.toFixed(2)}`;
 
   return (
     <DokSafeAreaView style={styles.modalStyle} edges={SAFE_AREA_EDGES}>
@@ -971,28 +919,13 @@ const WalletConnectTransactionModal = props => {
                 theme={theme}
               />
             )}
-            {showFee && (
+            {!!feeView && (
               <FeeCard
-                native={
-                  customFee
-                    ? customFeeNative
-                    : feeUnknown
-                    ? null
-                    : String(finalTransactionFee)
-                }
+                native={feeView.native}
                 symbol={walletData?.chain_symbol}
                 icon={walletData?.icon}
                 fiat={feeFiat}
-                note={feeNote}
-              />
-            )}
-            {!!tronFee && (
-              <FeeCard
-                native={tronFee.native}
-                symbol={walletData?.chain_symbol}
-                icon={walletData?.icon}
-                fiat={tronFeeFiat}
-                note={tronFee.note}
+                note={feeView.note}
               />
             )}
             {!showMessage && (
