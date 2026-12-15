@@ -102,6 +102,21 @@ describe('DetailsCard', () => {
     expect(Clipboard.setString).toHaveBeenCalledWith(SPENDER);
   });
 
+  it('shows the host the view model read, never the URL the site gave', () => {
+    const site = {
+      key: 'site',
+      label: 'Site',
+      kind: 'site',
+      value: 'Uniswap',
+      copy: 'https://app.uniswap.org@evil.example/x',
+      host: 'evil.example',
+      status: 'unknown',
+    };
+    const card = render(<DetailsCard details={{first: [site], more: []}} />);
+    expect(texts(card)).toContain('evil.example');
+    expect(texts(card).join(' ')).not.toContain('app.uniswap.org');
+  });
+
   it('names the card', () => {
     expect(texts(render(<DetailsCard details={details} />))).toContain(
       'Details',

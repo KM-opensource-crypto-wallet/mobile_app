@@ -15,11 +15,6 @@ const copy = text => {
   showToast({type: 'successToast', title: 'Copied to clipboard'});
 };
 
-const hostOf = url =>
-  String(url || '')
-    .replace(/^[a-z]+:\/\//i, '')
-    .replace(/\/.*$/, '');
-
 // One row: the label, and the value under it. Addresses are shown in full
 // (the screen is where they are checked) and copy on tap, like tokens and
 // the signing wallet.
@@ -28,7 +23,9 @@ const Row = ({row, site, styles, theme}) => {
   const shown = row.kind === 'address' ? row.copy : row.value;
   let value;
   if (row.kind === 'site') {
-    const risky = site?.status === 'mismatch' || site?.status === 'scam';
+    // `host` and `status` come from the view model: the origin Verify
+    // confirmed, else the URL's host as a browser reads it. Shown in full.
+    const risky = row.status === 'mismatch' || row.status === 'scam';
     value = (
       <View style={styles.startWrap}>
         {!!site?.icon && (
@@ -38,13 +35,9 @@ const Row = ({row, site, styles, theme}) => {
           <Text style={styles.value} numberOfLines={1}>
             {row.value}
           </Text>
-          {!!hostOf(row.copy) && (
-            <Text style={styles.sub} numberOfLines={1}>
-              {hostOf(row.copy)}
-            </Text>
-          )}
+          {!!row.host && <Text style={styles.sub}>{row.host}</Text>}
         </View>
-        {(site?.status === 'verified' || risky) && (
+        {(row.status === 'verified' || risky) && (
           <MaterialCommunityIcons
             name={risky ? 'shield-alert' : 'shield-check'}
             size={16}
@@ -85,8 +78,8 @@ const Row = ({row, site, styles, theme}) => {
 
 /**
  * The request's details: `details.first` always, `details.more` behind Show
- * more. `site`: {icon, status} of the requesting site (WalletConnect
- * Verify). `title` names the card (default "Details").
+ * more. `site`: {icon} of the requesting site. `title` names the card
+ * (default "Details").
  */
 const DetailsCard = ({details, site, title = 'Details'}) => {
   const {theme} = useContext(ThemeContext);

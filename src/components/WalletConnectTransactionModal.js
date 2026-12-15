@@ -827,10 +827,7 @@ const WalletConnectTransactionModal = props => {
             )}
             <RiskBanner warning={view.warning} />
             <AssetsCard assets={view.assets} onRetry={onRetrySimulation} />
-            <DetailsCard
-              details={view.details}
-              site={{icon: image, status: verifyStatus}}
-            />
+            <DetailsCard details={view.details} site={{icon: image}} />
             {view.calls.map((call, index) => (
               <DetailsCard
                 key={`call-${index}`}
