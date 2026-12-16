@@ -1,0 +1,244 @@
+/**
+ * The WalletConnect request screen: what a Bitcoin request's reviews and fee
+ * reader are given, and when Confirm is available.
+ *
+ *   npx jest src/components/WalletConnectTransactionModal
+ */
+import React from 'react';
+import {act} from 'react-test-renderer';
+import {useSelector} from 'react-redux';
+import WalletConnectTransactionModal from 'components/WalletConnectTransactionModal';
+import {
+  findText,
+  press,
+  render,
+  texts,
+} from 'components/WalletConnectRequest/testUtils';
+import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
+
+// Ships untranspiled ESM; no Solana transaction is read here.
+jest.mock('@solana/web3.js', () => ({
+  PublicKey: class {},
+  VersionedTransaction: {deserialize: jest.fn()},
+}));
+jest.mock('react-redux', () => ({
+  useSelector: jest.fn(),
+  useDispatch: () => jest.fn(),
+  shallowEqual: (a, b) => a === b,
+}));
+jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
+  useNavigation: () => ({pop: jest.fn()}),
+}));
+jest.mock('utils/wlData', () => ({wlName: 'dokwallet'}));
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+jest.mock('@react-native-clipboard/clipboard', () => ({setString: jest.fn()}));
+jest.mock('react-native-vector-icons/Ionicons', () => 'Icon');
+jest.mock('@d11/react-native-fast-image', () => 'FastImage');
+jest.mock('components/ModalConfirmTransaction', () => 'ConfirmModal');
+jest.mock('components/AdvancedFeesSheet', () => 'AdvancedFeesSheet');
+jest.mock(
+  'components/WalletConnectRequest/ApprovalAmountSheet',
+  () => 'ApprovalAmountSheet',
+);
+jest.mock('components/DokSafeAreaView', () => ({DokSafeAreaView: 'View'}));
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  walletConnect: jest.fn(),
+}));
+jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
+  rejectSessionRequest: jest.fn(),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/service/walletConnectSimulation',
+  () => ({fetchWalletConnectSimulation: jest.fn(() => new Promise(() => {}))}),
+);
+jest.mock('dok-wallet-blockchain-networks/service/walletConnectDecode', () => ({
+  fetchWalletConnectDecodedRequest: jest.fn(() => new Promise(() => {})),
+}));
+jest.mock('dok-wallet-blockchain-networks/service/walletConnectFee', () => ({
+  fetchEvmWalletConnectFeeDefaults: jest.fn(() => new Promise(() => {})),
+  fetchEvmWalletConnectFeeEstimate: jest.fn(() => new Promise(() => {})),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/service/walletConnectNetworkFee',
+  () => ({fetchWalletConnectNetworkFee: jest.fn()}),
+);
+
+const CHAIN = 'bip122:000000000019d6689c085ae165831e93';
+const WALLET = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+const SECOND = 'bc1qp59yckz4ae5c4efgw2s5wfyvrz0ala7rgvuz8z';
+const STRANGER = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+
+const bitcoin = {
+  key: CHAIN,
+  chain_name: 'bitcoin',
+  chain_symbol: 'BTC',
+  chain_display_name: 'Bitcoin',
+  symbol: 'BTC',
+  name: 'Bitcoin',
+  type: 'coin',
+  decimal: 8,
+  currencyRate: '100000',
+  address: WALLET,
+};
+const bitcoinCoin = {
+  ...bitcoin,
+  privateKey: 'wif-0',
+  deriveAddresses: [
+    {address: WALLET, derivePath: 'm/0', balance: '900', privateKey: 'wif-0'},
+    {address: SECOND, derivePath: 'm/1', balance: '500', privateKey: 'wif-1'},
+  ],
+};
+const OWNER = '0x2222222222222222222222222222222222222222';
+const ethereum = {
+  key: 'eip155:1',
+  chain_name: 'ethereum',
+  chain_symbol: 'ETH',
+  symbol: 'ETH',
+  type: 'coin',
+  decimal: 18,
+  address: OWNER,
+};
+
+const open = async ({method, params, networkFee, walletData = bitcoin}) => {
+  fetchWalletConnectNetworkFee.mockResolvedValue({requestId: 7, ...networkFee});
+  const state = {
+    walletConnect: {
+      transactionRequestData: {
+        id: 7,
+        topic: 'topic',
+        sessionId: 'session',
+        chainId: walletData.key,
+        method,
+        params,
+        peerMeta: {name: 'Swap', url: 'https://swap.example', icons: []},
+      },
+    },
+    settings: {localCurrency: 'USD'},
+    wallets: {
+      allWallets: [
+        {
+          clientId: 'c1',
+          walletName: 'Main wallet',
+          coins: [walletData === bitcoin ? bitcoinCoin : walletData],
+          walletData: {session: [walletData]},
+        },
+      ],
+      currentWalletClientId: 'c1',
+    },
+  };
+  useSelector.mockImplementation(selector => selector(state));
+  let screen;
+  await act(async () => {
+    screen = render(<WalletConnectTransactionModal />);
+  });
+  return screen;
+};
+const isConfirmDisabled = screen => {
+  let node = findText(screen, 'Confirm');
+  while (node && node.props.disabled === undefined) {
+    node = node.parent;
+  }
+  return node.props.disabled;
+};
+
+describe('Bitcoin', () => {
+  const send = networkFee =>
+    open({
+      method: 'sendTransfer',
+      params: {account: WALLET, recipientAddress: STRANGER, amount: '1000'},
+      networkFee,
+    });
+  const fee = {
+    feeSats: '100',
+    amountSats: '1000',
+    totalSats: '1100',
+    availableSats: '1400',
+    problem: null,
+  };
+
+  it('works the fee out over every address of the account, without keys', async () => {
+    const screen = await send({state: 'ready', fee});
+    expect(fetchWalletConnectNetworkFee.mock.lastCall[0]).toMatchObject({
+      method: 'sendTransfer',
+      chainName: 'bitcoin',
+      transaction: {recipientAddress: STRANGER, amount: '1000'},
+    });
+    expect(
+      fetchWalletConnectNetworkFee.mock.lastCall[0].bitcoinAddresses,
+    ).toEqual([
+      {address: WALLET, derivePath: 'm/0', balance: '900'},
+      {address: SECOND, derivePath: 'm/1', balance: '500'},
+    ]);
+    expect(texts(screen)).toContain('Send');
+    expect(isConfirmDisabled(screen)).toBe(false);
+  });
+
+  it('blocks Confirm when the wallet cannot cover the payment', async () => {
+    const screen = await send({
+      state: 'ready',
+      fee: {...fee, availableSats: '1050', problem: 'balance'},
+    });
+    expect(isConfirmDisabled(screen)).toBe(true);
+  });
+
+  it('lists every address it shares', async () => {
+    const screen = await open({
+      method: 'getAccountAddresses',
+      params: {account: WALLET},
+      networkFee: {state: 'none', fee: null},
+    });
+    expect(texts(screen)).toEqual(expect.arrayContaining([WALLET, SECOND]));
+  });
+
+  it('knows another address of the wallet a message is signed with', async () => {
+    const sign = address =>
+      open({
+        method: 'signMessage',
+        params: {account: WALLET, message: 'hi', address},
+        networkFee: {state: 'none', fee: null},
+      });
+    expect(isConfirmDisabled(await sign(SECOND))).toBe(false);
+    expect(isConfirmDisabled(await sign(STRANGER))).toBe(true);
+  });
+});
+
+describe('an EVM transaction the wallet cannot pay for', () => {
+  const TICK = 'I understand the risk and want to continue';
+  const request = method =>
+    open({
+      method,
+      params: [
+        {
+          from: OWNER,
+          to: '0x1111111111111111111111111111111111111111',
+          value: '0x0',
+          gas: '0x5208',
+        },
+      ],
+      walletData: ethereum,
+      networkFee: {
+        state: 'ready',
+        fee: {
+          gasNeeded: '21000',
+          gasPrice: '3000000000',
+          maxFeePerGas: null,
+          maxPriorityFeePerGas: null,
+          balanceWei: '1',
+        },
+      },
+    });
+
+  it('can be signed after the tick when the site sends it', async () => {
+    const screen = await request('eth_signTransaction');
+    expect(isConfirmDisabled(screen)).toBe(true);
+    press(screen, TICK);
+    expect(isConfirmDisabled(screen)).toBe(false);
+  });
+
+  it('is blocked when the wallet sends it', async () => {
+    const screen = await request('eth_sendTransaction');
+    expect(isConfirmDisabled(screen)).toBe(true);
+    expect(findText(screen, TICK)).toBeUndefined();
+  });
+});

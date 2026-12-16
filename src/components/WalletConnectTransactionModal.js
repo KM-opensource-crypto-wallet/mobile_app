@@ -84,6 +84,7 @@ import {
   getWalletConnectNetworkFeeGate,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
+import {getBitcoinAccountAddresses} from 'dok-wallet-blockchain-networks/helper/bitcoinAccount';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 import {
   EVM_MESSAGE_SIGN_METHODS,
@@ -392,6 +393,17 @@ const WalletConnectTransactionModal = props => {
     const finalChains = Array.isArray(chains) ? chains : [];
     return finalChains.find(item => item.key === chainId);
   }, [chainId, sessionId, walletConnectData]);
+  // Bitcoin: every address of the connected type this wallet can sign for, the
+  // connected one first. No keys; the thunk finds the same ones for signing.
+  const bitcoinAddresses = useMemo(
+    () =>
+      getBitcoinAccountAddresses({
+        coins: signerCoins,
+        chain_name: walletData?.chain_name,
+        address: walletData?.address,
+      }),
+    [signerCoins, walletData?.chain_name, walletData?.address],
+  );
   // Per-session walletData is persisted without its private key; sign with
   // the live coin that owns the session's address.
   const selectSessionPrivateKey = useCallback(
@@ -625,6 +637,7 @@ const WalletConnectTransactionModal = props => {
         chainId,
         signTypeData: shownSignTypeData,
         walletAddress: walletData?.address,
+        bitcoinAddresses,
         // The site a signature is bound to (ton_signData).
         verifyContext: transactionData?.verifyContext,
         peerUrl: url,
@@ -635,6 +648,7 @@ const WalletConnectTransactionModal = props => {
       chainId,
       shownSignTypeData,
       walletData?.address,
+      bitcoinAddresses,
       transactionData,
       url,
       decodedRequest,
@@ -682,10 +696,11 @@ const WalletConnectTransactionModal = props => {
     setSimulationRun(run => run + 1);
   }, []);
 
-  // The network fee (Tron, a single EVM transaction, Solana) and whether the
-  // wallet can pay it: Confirm waits for the answer (8 s at most) and is
-  // blocked when it cannot be paid. A Tron transaction that runs out of TRX
-  // fails and still burns the TRX it used.
+  // The network fee (Tron, a single EVM transaction, Solana, a Bitcoin
+  // payment) and whether the wallet can pay it: Confirm waits for the answer
+  // (8 s at most) and is blocked when it cannot be paid, or needs the tick
+  // when the wallet only signs and the site decides whether to send. A Tron
+  // transaction that runs out of TRX fails and still burns the TRX it used.
   const [networkFee, setNetworkFee] = useState(undefined);
   useEffect(() => {
     let active = true;
@@ -696,6 +711,7 @@ const WalletConnectTransactionModal = props => {
       transaction: requestSignTypeData,
       evmTx: evmReview?.tx,
       account: simulationAccount,
+      bitcoinAddresses,
     }).then(answer => {
       if (active) {
         setNetworkFee(answer);
@@ -790,6 +806,7 @@ const WalletConnectTransactionModal = props => {
     batchReview?.level === 'danger' ||
     isVerifyRisky ||
     isOpaqueSign ||
+    !!networkFeeGate.needsAcknowledgement ||
     (requestReview?.level === 'danger' && !requestReview.blocked);
   const approveDisabled =
     !!evmReview?.error ||
