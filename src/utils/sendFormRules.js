@@ -1,5 +1,8 @@
 import BigNumber from 'bignumber.js';
-import {validateNumber} from 'dok-wallet-blockchain-networks/helper';
+import {
+  parseXrpDestinationTag,
+  XRP_TAG_ERROR,
+} from 'dok-wallet-blockchain-networks/helper/xrpTag';
 
 /**
  * Chain-specific rules that Yup can't express, checked at submit time by every
@@ -44,15 +47,16 @@ export const validateChainRules = ({chain_name, values, availableAmount}) => {
     }
   }
 
+  // XRP: the memo field is the destination tag. Anything that is not a tag
+  // is refused here (the send refuses it too) so it is never left out.
   if (
     chain_name === 'ripple' &&
-    values?.memo &&
-    validateNumber(values.memo) === null
+    parseXrpDestinationTag(values?.memo) === undefined
   ) {
     return {
       toast: {
         title: 'Invalid MEMO or TAG',
-        message: 'MEMO or TAG must be number',
+        message: XRP_TAG_ERROR,
       },
     };
   }

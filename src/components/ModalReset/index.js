@@ -8,22 +8,12 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import {Modal, Text, TextInput} from 'react-native-paper';
-import {
-  logOutSuccess,
-  fingerprintAuthOut,
-} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
+import {fingerprintAuthOut} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalResetStyles';
-import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {syncScheduledPaymentNotifications} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
 import {useDispatch} from 'react-redux';
-import {resetCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
-import {resetBatchTransactions} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
-import {deleteAlertsForUserThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {useKeyboardHeight} from 'hooks/useKeyboardHeight';
-import googleDrive from '../../utils/googleDriveBackup';
-import {logoutOneSignal} from 'utils/onesignal';
-import {addBreadcrumb, captureError, setUserContext} from 'services/logger';
+import {wipeAccountAndRestart} from 'utils/wipeAccount';
 
 const WIDTH = Dimensions.get('window').width + 80;
 
@@ -62,37 +52,11 @@ const ModalReset = ({visible, hideModal, navigation, page}) => {
 
   const handlerYes = async () => {
     if (list === 'Delete Account' || list === 'Forgot') {
-      // Remove every notification subscription for this user in one backend
-      // call. Fire-and-forget: the thunk reads the master client id from
-      // state synchronously (before resetWallet clears it), and account
-      // deletion must not be blocked by a network failure.
-      dispatch(deleteAlertsForUserThunk());
-      addBreadcrumb('wallet', 'reset', {reason: list});
-      // The masterClientId is about to be discarded; stop attributing events.
-      setUserContext(null);
-      dispatch(resetWallet());
-      // resetWallet wiped every scheduled payment; cancel every pending
-      // reminder that pointed at them.
-      await dispatch(syncScheduledPaymentNotifications());
-      dispatch(resetCurrentTransferData());
-      dispatch(resetBatchTransactions());
-      logoutOneSignal();
-      // Best-effort cleanup of the Drive session: it must never leave the
-      // account half-deleted (wallets gone, still logged in, modal stuck).
-      await googleDrive.googleSignOut().catch(error =>
-        captureError(error, {
-          level: 'warning',
-          tags: {area: 'backup', op: 'google_sign_out', from: 'reset'},
-        }),
-      );
+      // The same full wipe as "Delete all data": alerts, dApp sessions,
+      // scheduled reminders, Google and push sign-out, every stored item,
+      // then a restart on the start screen.
       hideModal(false);
-      dispatch(logOutSuccess());
-      setTimeout(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{name: 'CarouselCards'}],
-        });
-      }, 200);
+      await wipeAccountAndRestart({dispatch, reason: list});
     } else {
       hideModal(false);
       dispatch(fingerprintAuthOut());

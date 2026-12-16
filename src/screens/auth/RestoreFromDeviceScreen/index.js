@@ -13,10 +13,13 @@ import {showToast} from 'utils/toast';
 import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import myStyles from 'screens/auth/RegistrationScreen/RegistrationScreenStyles';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 // Onboarding found a vault without an account: the wallets' keys are still on
 // this device. The old password rebuilds the wallets (security/vaultRecovery).
 export const RestoreFromDeviceScreen = ({navigation}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();

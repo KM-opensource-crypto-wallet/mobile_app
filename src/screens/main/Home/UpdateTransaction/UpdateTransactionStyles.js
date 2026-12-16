@@ -50,6 +50,19 @@ const myStyles = theme =>
     formInput: {
       flex: 1,
     },
+    checkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 12,
+      paddingVertical: 4,
+    },
+    checkLabel: {
+      flex: 1,
+      color: theme.font,
+      fontSize: 14,
+      fontFamily: 'Roboto-Regular',
+    },
     box: {
       backgroundColor: theme.whiteOutline,
       paddingHorizontal: 16,

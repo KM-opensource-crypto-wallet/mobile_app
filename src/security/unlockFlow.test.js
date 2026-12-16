@@ -48,6 +48,18 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
     type: 'wallets/resetCoinsToDefaultAddressForPrivacyMode',
   }),
   repairWalletContracts: () => ({type: 'wallets/repairWalletContracts'}),
+  recoverVaultOnlyWallets: payload => ({
+    type: 'wallets/recoverVaultOnlyWallets',
+    payload,
+  }),
+  setWalletHideSettings: payload => ({
+    type: 'wallets/setWalletHideSettings',
+    payload,
+  }),
+  setWalletRevealed: payload => ({
+    type: 'wallets/setWalletRevealed',
+    payload,
+  }),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
   resetAttempts: () => ({type: 'auth/resetAttempts'}),
@@ -69,6 +81,7 @@ import {
 } from 'redux/storage/migrateLegacyRoot2';
 import {
   UNLOCK_ERROR_CODES,
+  __resetUnlockFlowForTests,
   createAccount,
   unlockWithPassword,
 } from 'security/unlockFlow';
@@ -93,6 +106,7 @@ const types = dispatched => dispatched.map(a => a.type);
 describe('createAccount (orphan legacy keys)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    __resetUnlockFlowForTests();
     peekOrphanVaultPayload.mockReturnValue(ORPHAN);
     vaultSync.flush.mockResolvedValue(true);
     commitOrphanLegacyMigration.mockImplementation(() => true);
@@ -173,8 +187,11 @@ describe('createAccount (orphan legacy keys)', () => {
 describe('createAccount (vault from earlier)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    __resetUnlockFlowForTests();
     peekOrphanVaultPayload.mockReturnValue(null);
     vault.hasVault.mockResolvedValue(true);
+    vaultSync.flush.mockResolvedValue(true);
+    commitOrphanLegacyMigration.mockImplementation(() => true);
   });
 
   afterAll(() => {
@@ -196,6 +213,64 @@ describe('createAccount (vault from earlier)', () => {
     await result;
     expect(vault.destroy).toHaveBeenCalledTimes(1);
     expect(vault.createVault).toHaveBeenCalledWith('pw');
+  });
+
+  // Parked legacy keys say nothing about the vault on the device: it may
+  // hold other wallets, so it is refused like any vault from earlier.
+  it('refuses with VAULT_EXISTS while legacy keys are parked, too', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    const {dispatched, result} = run();
+    await expect(result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_EXISTS,
+    });
+    expect(vault.destroy).not.toHaveBeenCalled();
+    expect(vault.createVault).not.toHaveBeenCalled();
+    expect(consumeOrphanVaultPayload).not.toHaveBeenCalled();
+    expect(types(dispatched)).toEqual([]);
+  });
+
+  it('starting over with parked legacy keys keeps those wallets', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    const {dispatched, result} = run({discardExistingVault: true});
+    await result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+    expect(types(dispatched)).toContain('wallets/hydrateWalletSecrets');
+    expect(commitOrphanLegacyMigration).toHaveBeenCalledTimes(1);
+    expect(consumeOrphanVaultPayload).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the vault of this session's own failed attempt on the retry, and no other", async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    // First submit: no vault yet; its write does not land.
+    vault.hasVault.mockResolvedValueOnce(false);
+    vaultSync.flush.mockResolvedValueOnce(false);
+    await expect(run().result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_WRITE_FAILED,
+    });
+    expect(vault.destroy).not.toHaveBeenCalled();
+
+    // Second submit: the vault found is the one the first attempt created.
+    await run().result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+    expect(vault.createVault).toHaveBeenCalledTimes(2);
+    expect(consumeOrphanVaultPayload).toHaveBeenCalledTimes(1);
+
+    // That allowance is used up: a vault found later is refused again.
+    await expect(run().result).rejects.toMatchObject({
+      code: UNLOCK_ERROR_CODES.VAULT_EXISTS,
+    });
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed commit also allows the retry to replace the attempt vault', async () => {
+    peekOrphanVaultPayload.mockReturnValue(ORPHAN);
+    vault.hasVault.mockResolvedValueOnce(false);
+    commitOrphanLegacyMigration.mockImplementationOnce(() => {
+      throw new Error('mmkv unavailable');
+    });
+    await expect(run().result).rejects.toThrow('mmkv unavailable');
+    await run().result;
+    expect(vault.destroy).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -245,5 +320,183 @@ describe('unlockWithPassword (keyless wallets)', () => {
         },
       },
     );
+  });
+});
+
+// The saved wallet list lost a wallet (its save failed) while the vault kept
+// it: it is carried forward in every vault write and rebuilt in the
+// background; a deleted one is dropped instead.
+describe('unlockWithPassword (wallets the list lost)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const unlock = wallets => {
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      return action;
+    };
+    const getState = () => ({
+      auth: {hasAccount: true},
+      wallets,
+      settings: {},
+    });
+    return {
+      dispatched,
+      result: unlockWithPassword('pw')(dispatch, getState),
+    };
+  };
+
+  it('carries the lost wallet forward and rebuilds it', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, lost: {phrase: 'b'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+      deletedWalletIds: [],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}, lost: {phrase: 'b'}}},
+      {carryForward: {lost: {phrase: 'b'}}},
+    );
+    const recover = dispatched.find(
+      action => action.type === 'wallets/recoverVaultOnlyWallets',
+    );
+    expect(recover.payload).toEqual({entries: {lost: {phrase: 'b'}}});
+    expect(captureError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({op: 'vault_only_wallets'}),
+        extra: {kept: 1, rebuild: 1, dropped: 0},
+      }),
+    );
+  });
+
+  it('drops the keys of a wallet the user deleted and rebuilds nothing', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, gone: {phrase: 'g'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+      deletedWalletIds: ['gone'],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}}},
+      {carryForward: {}},
+    );
+    expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
+  });
+
+  it('changes nothing when the list has every wallet', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+    });
+    await result;
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(
+      {v: 1, wallets: {listed: {phrase: 'a'}}},
+      {carryForward: {}},
+    );
+    expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
+    expect(captureError).not.toHaveBeenCalled();
+  });
+});
+
+describe('unlockWithPassword (hidden wallets sealed with their code)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('hides again a wallet left revealed whose wallet key cannot be reopened', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {
+        listed: {phrase: 'a'},
+        hid: {phrase: 'h', hideSettings: {secretCodeHash: 'x'}},
+      },
+      sealed: {hid: {wrap: {}, blob: {}}},
+    });
+    const wallets = {
+      allWallets: [
+        {clientId: 'listed', phrase: 'a'},
+        {clientId: 'hid', hideSettings: {isHidden: false}},
+      ],
+    };
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      if (action.type === 'wallets/setWalletRevealed') {
+        wallets.allWallets = wallets.allWallets.map(wallet =>
+          wallet.clientId === action.payload.clientId
+            ? {...wallet, hideSettings: {isHidden: action.payload.isHidden}}
+            : wallet,
+        );
+      }
+      return action;
+    };
+    const getState = () => ({auth: {hasAccount: true}, wallets, settings: {}});
+    await unlockWithPassword('pw')(dispatch, getState);
+
+    const hydrate = dispatched.find(
+      action => action.type === 'wallets/hydrateWalletSecrets',
+    );
+    expect(hydrate.payload.wallets.hid).toEqual({
+      hideSettings: {secretCodeHash: 'x'},
+    });
+    expect(hydrate.payload.wallets.listed).toEqual({phrase: 'a'});
+    expect(dispatched).toContainEqual({
+      type: 'wallets/setWalletRevealed',
+      payload: {clientId: 'hid', isHidden: true},
+    });
+    expect(types(dispatched)).toContain('auth/vaultUnlocked');
+  });
+
+  it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
+    const checkValues = {
+      secretCodeHash: 'x',
+      secretCodeSalt: 's',
+      secretCodeIterations: 1000,
+    };
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, hid: {hideSettings: checkValues}},
+      sealed: {hid: {wrap: {}, blob: {}}},
+    });
+    const wallets = {
+      allWallets: [
+        {clientId: 'listed', phrase: 'a'},
+        {clientId: 'hid', walletName: 'Savings'},
+      ],
+    };
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      if (action.type === 'wallets/setWalletHideSettings') {
+        const {clientId, ...settings} = action.payload;
+        wallets.allWallets = wallets.allWallets.map(wallet =>
+          wallet.clientId === clientId
+            ? {...wallet, hideSettings: {...settings, isHidden: true}}
+            : wallet,
+        );
+      }
+      return action;
+    };
+    const getState = () => ({auth: {hasAccount: true}, wallets, settings: {}});
+    await unlockWithPassword('pw')(dispatch, getState);
+
+    expect(dispatched).toContainEqual({
+      type: 'wallets/setWalletHideSettings',
+      payload: {clientId: 'hid', ...checkValues},
+    });
+    expect(types(dispatched)).toContain('auth/vaultUnlocked');
+    expect(captureError).not.toHaveBeenCalled();
   });
 });

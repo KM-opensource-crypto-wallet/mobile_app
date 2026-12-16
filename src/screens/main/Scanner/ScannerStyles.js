@@ -85,6 +85,46 @@ const myStyles = (theme, bottom) =>
     bottomStyle: {
       backgroundColor: overlayColor,
     },
+    networkChoice: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: theme.backgroundColor,
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      paddingBottom: bottom + 20,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+    },
+    networkChoiceTitle: {
+      color: theme.font,
+      fontSize: 18,
+      fontFamily: 'Roboto-Medium',
+      marginBottom: 6,
+    },
+    networkChoiceInfo: {
+      color: theme.font,
+      fontSize: 14,
+      fontFamily: 'Roboto-Regular',
+      marginBottom: 10,
+    },
+    networkChoiceItem: {
+      paddingVertical: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.gray,
+    },
+    networkChoiceItemText: {
+      color: theme.font,
+      fontSize: 16,
+      fontFamily: 'Roboto-Regular',
+    },
+    networkChoiceCancel: {
+      color: theme.background,
+      fontSize: 16,
+      fontFamily: 'Roboto-Medium',
+      textAlign: 'center',
+    },
   });
 
 export default myStyles;

@@ -1,9 +1,8 @@
 import {IS_ANDROID} from 'utils/dimensions';
 import {getBuildNumber, getVersion} from 'react-native-device-info';
 import crypto from 'react-native-quick-crypto';
-import {Linking} from 'react-native';
 import {Platform} from 'react-native';
-import {markExpectedBackground} from 'utils/expectedBackground';
+import {openRedirectLink} from 'utils/redirectLink';
 
 export const inAppBrowserOptions = IS_ANDROID
   ? {
@@ -206,8 +205,10 @@ export const handleTransferRedirect = async (
       url.searchParams.set('meta', safelyStringify(meta));
     }
 
-    markExpectedBackground();
-    await Linking.openURL(url.toString());
+    // Checked before it opens (https, a partner app, or another app after
+    // the user agrees). Leaving the wallet this way is a normal background:
+    // the re-lock is not skipped.
+    await openRedirectLink(url.toString());
   } catch (error) {
     console.error('Failed to open redirect URL:', error);
     throw error;

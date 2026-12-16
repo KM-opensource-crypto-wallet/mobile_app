@@ -70,6 +70,7 @@ import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTr
 import {isCustomDerivedChecked} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import UnclaimedBottomSheet from 'components/UnclaimedBottomSheet';
 import ModalDelegation from 'components/ModalDelegation';
+import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
 
 const SendScreen = ({navigation, route}) => {
   const currentCoin = useSelector(selectCurrentCoin);
@@ -165,12 +166,12 @@ const SendScreen = ({navigation, route}) => {
     setShowConfirmModal(false);
     if (isCustomDerivationClicked.current) {
       navigation.navigate('CustomDerivation');
-    } else if (currentCoin?.privateKey) {
-      Clipboard.setString(currentCoin?.privateKey);
+    } else if (copySecret(currentCoin?.privateKey)) {
       triggerHapticFeedbackLight();
       Toast.show({
         type: 'successToast',
         text1: 'Private key copied',
+        text2: `It is removed from the clipboard after ${SECRET_CLIPBOARD_SECONDS} seconds`,
       });
     }
   }, [currentCoin?.privateKey, navigation]);

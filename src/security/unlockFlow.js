@@ -14,6 +14,9 @@ import {
   reassignCurrentWalletIfHidden,
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
+  recoverVaultOnlyWallets,
+  setWalletHideSettings,
+  setWalletRevealed,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   resetAttempts,
@@ -32,6 +35,16 @@ import {
 } from 'redux/storage/migrateLegacyRoot2';
 import {vaultSync} from 'redux/store';
 import {BIOMETRIC_PROMPT} from './biometricPrompt';
+import {
+  findVaultOnlyWallets,
+  withoutVaultWallets,
+} from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
+import {
+  isWalletSealed,
+  loadSealedWallets,
+  prepareHiddenWalletsForUnlock,
+  resetHiddenWalletVault,
+} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
   ...VAULT_ERROR_CODES,
@@ -142,17 +155,60 @@ const ensureBiometricEnrolled = async getState => {
 const rollbackUnlock = dispatch => {
   try {
     dispatch(clearWalletSecrets());
+    resetHiddenWalletVault();
   } finally {
     vault.lock();
     dispatch(vaultLocked());
   }
 };
 
+// Rebuilds, in the background, the wallets the saved list lost. Counts only
+// in the report: the entries carry the phrases and keys.
+const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+  const kept = Object.keys(carry).length;
+  if (kept || deleted.length) {
+    captureError(new Error('Vault holds wallets the wallet list does not'), {
+      level: 'warning',
+      tags: {area: 'vault', op: 'vault_only_wallets'},
+      extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
+    });
+  }
+  if (rebuild.length) {
+    const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
+    dispatch(recoverVaultOnlyWallets({entries}));
+  }
+};
+
 const completeUnlock = async (dispatch, getState, payload, via) => {
   try {
-    dispatch(hydrateWalletSecrets(payload));
+    // Hidden wallets whose keys are sealed with their code stay sealed:
+    // only their code's check values go back into memory. A wallet left
+    // revealed gets its keys back only when its saved wallet key still opens
+    // its sealed copy; otherwise it is hidden again and its code reveals it.
+    loadSealedWallets(payload);
+    const hiddenWallets = await prepareHiddenWalletsForUnlock(
+      payload,
+      getState().wallets?.allWallets,
+    );
+    dispatch(hydrateWalletSecrets(hiddenWallets.payload));
+    for (const clientId of hiddenWallets.relock) {
+      dispatch(setWalletRevealed({clientId, isHidden: true}));
+    }
+    // The saved list is from before the wallet was hidden (another tab, or a
+    // failed save): hidden again with its own code, or this sign-in would
+    // fail for every wallet.
+    for (const settings of hiddenWallets.rehide) {
+      dispatch(setWalletHideSettings(settings));
+    }
     const allWallets = getState().wallets?.allWallets;
-    const missing = findWalletsWithoutKeys(allWallets);
+    const missing = findWalletsWithoutKeys(allWallets).filter(
+      clientId =>
+        !(
+          isWalletSealed(clientId) &&
+          allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
+            ?.isHidden
+        ),
+    );
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {
         tags: {area: 'vault', op: 'missing_secrets'},
@@ -168,7 +224,17 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
     rollbackUnlock(dispatch);
     throw error;
   }
-  vaultSync.markSynced(payload);
+  // Wallets the vault holds but the saved list lost (a failed save): kept in
+  // every vault write and rebuilt below. A deleted or re-imported one is
+  // dropped instead.
+  const vaultOnly = findVaultOnlyWallets(
+    payload,
+    getState().wallets?.allWallets,
+    getState().wallets?.deletedWalletIds,
+  );
+  vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
+    carryForward: vaultOnly.carry,
+  });
   // Wallet housekeeping that needs the keys in place (was pre-unlock in main.js):
   // privacy mode re-points each coin to its default derive address AND that
   // address's key; hidden-wallet reassignment follows in the same tick.
@@ -182,6 +248,7 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
   // opt-in "too many attempts" wipe on a later typo.
   dispatch(resetAttempts());
   addBreadcrumb('auth', 'vault.unlocked', {via});
+  recoverLostWallets(dispatch, vaultOnly);
   try {
     const mmkv = await bootstrapStorage();
     await finalizeLegacyMigration({mmkv, getState});
@@ -200,7 +267,13 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
  * an account (a reinstall, a state store that came back empty, or a wipe whose
  * destroy step failed) still holds wallet keys: it is refused with
  * VaultExistsError until the user picks Restore (vaultRecovery) or confirms
- * starting over (`discardExistingVault`). Legacy wallets that were migrated without a password have
+ * starting over (`discardExistingVault`). That also holds while legacy keys
+ * are parked: a parked payload says nothing about the vault on the device,
+ * which may hold other wallets. The one vault Registration replaces by itself
+ * is the one this session created for an attempt that then failed
+ * (`failedOrphanVault`): it holds nothing but that attempt. After a restart it
+ * can't be told apart from any other vault and is refused like one.
+ * Legacy wallets that were migrated without a password have
  * their keys parked in memory; they are hydrated and written into the new
  * vault here, and only then is the migration's schemaVersion advanced, so a
  * kill before that redoes it. The parked keys are released only once both the
@@ -208,6 +281,11 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
  * next Registration submit and closes the half-open session, exactly like a
  * failed unlock.
  */
+// The vault this session created for an orphan attempt that then failed: it
+// holds nothing but that attempt, so the next Registration submit may replace
+// it. Any other existing vault is replaced only when the user starts over.
+let failedOrphanVault = false;
+
 export const createAccount =
   (password, {discardExistingVault = false} = {}) =>
   async (dispatch, getState) => {
@@ -215,13 +293,16 @@ export const createAccount =
       throw new AccountExistsError();
     }
     if (await vault.hasVault()) {
-      // The orphan legacy path's keys are parked in memory, never in this vault.
-      if (!discardExistingVault && !peekOrphanVaultPayload()) {
+      // Parked legacy keys prove nothing about this vault: it may hold wallets
+      // of its own. Only the user's start-over, or the retry of this session's
+      // own failed attempt, replaces it.
+      if (!discardExistingVault && !failedOrphanVault) {
         throw new VaultExistsError();
       }
       addBreadcrumb('auth', 'vault.discarded', {by: 'registration'}, 'warning');
       logger.warn('vault.discarded', {by: 'registration'});
       await vault.destroy();
+      failedOrphanVault = false;
     }
     await vault.createVault(password);
     // Peek, never consume here: consuming before the write landed would make a
@@ -254,13 +335,20 @@ export const createAccount =
       } catch (error) {
         // Drop the dirty snapshot (its retry timer must not write into a vault
         // the next attempt destroys and recreates) and close the session; the
-        // orphan payload stays parked for the retry.
+        // orphan payload stays parked for the retry, which may replace the
+        // vault this attempt created.
+        failedOrphanVault = true;
         vaultSync.reset();
         rollbackUnlock(dispatch);
         throw error;
       }
     }
   };
+
+// Test hook only.
+export const __resetUnlockFlowForTests = () => {
+  failedOrphanVault = false;
+};
 
 export const unlockWithPassword = password => async (dispatch, getState) => {
   const payload = await vault.unlockWithPassword(password);

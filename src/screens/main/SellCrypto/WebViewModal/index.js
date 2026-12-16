@@ -70,7 +70,10 @@ export const WebViewModal = props => {
       closeModal(true, queryParams);
       return false;
     }
-    return true;
+    // The provider page may only open web pages inside this view. Any other
+    // link type (the wallet's own links, other apps, phone numbers) is
+    // neither loaded nor handed to the phone.
+    return /^https:\/\//i.test(request.url) || request.url === 'about:blank';
   };
 
   const onNavigationStateChange = navState => {
@@ -79,7 +82,9 @@ export const WebViewModal = props => {
 
   const onWebViewError = syntheticEvent => {
     const {nativeEvent} = syntheticEvent;
-    console.warn('WebView error:', nativeEvent);
+    // The page address can carry the wallet address, so only the code and
+    // text of the error are logged.
+    console.warn('WebView error:', nativeEvent?.code, nativeEvent?.description);
     closeModal(false);
   };
 
@@ -113,7 +118,9 @@ export const WebViewModal = props => {
           </View>
         </View>
         <WebView
-          originWhitelist={['http://', 'https://', 'about:']}
+          // Every link goes through onShouldStartLoadWithRequest; links
+          // outside this list would be handed to the phone unchecked.
+          originWhitelist={['*']}
           source={{uri: props.uri}}
           style={styles.webview}
           onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}

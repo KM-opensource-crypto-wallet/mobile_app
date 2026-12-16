@@ -10,15 +10,17 @@ import {Modal, Portal, Text, TextInput} from 'react-native-paper';
 import myStyles from './ModalConfirmTransactionStyles';
 import CloseIcon from 'assets/images/icons/close.svg';
 import {Formik} from 'formik';
-import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {IS_IOS, useFloatingHeight} from 'utils/dimensions';
 import {validationSchemaFingerprintVerification} from 'utils/validationSchema';
 import {useKeyboardHeight} from 'hooks/useKeyboardHeight';
 import {useSelector} from 'react-redux';
 import {ThemeContext} from 'theme/ThemeContext';
 import {isFingerprint} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
-import FingerprintScanner from 'react-native-fingerprint-scanner';
-import {WL_APP_NAME} from 'utils/wlData';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessBiometric,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 
 const WIDTH = Dimensions.get('window').width + 80;
 const {height: screenHeight} = Dimensions.get('window');
@@ -35,13 +37,23 @@ if (isIpad) {
   ITEM_WIDTH = Math.round(WIDTH * 0.7);
 }
 
-const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
+const DEFAULT_TITLE =
+  'Please enter your password or fingerprint for confirm the transfer';
+
+const ModalConfirmTransaction = ({
+  visible,
+  hideModal,
+  onSuccess,
+  title = DEFAULT_TITLE,
+}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 
   const floatingModalHeight = useFloatingHeight();
   const keyboardHeight = useKeyboardHeight();
   const [wrong, setWrong] = useState(false);
+  // Set while wrong passwords make the next try wait.
+  const [waitMessage, setWaitMessage] = useState(null);
   const [verifying, setVerifying] = useState(false);
 
   const fingerprint = useSelector(isFingerprint);
@@ -61,22 +73,11 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
     onSuccess && onSuccess();
   }, [onSuccess]);
 
+  // The vault's own biometric copy must open the vault; a bare sensor
+  // "yes" is not enough. Without such a copy the password is asked.
   const handleFingerprintAuth = useCallback(async () => {
-    if (fingerprint && visible) {
-      try {
-        await FingerprintScanner.authenticate({
-          description: `Unlock ${WL_APP_NAME} with your fingerprint`,
-        });
-        triggerSuccess();
-      } catch (error) {
-        if (error.name === 'SystemCancel') {
-          console.error('Authentication was canceled by the system');
-        } else {
-          console.error('Error checking fingerprint settings:', error);
-        }
-      } finally {
-        FingerprintScanner.release();
-      }
+    if (fingerprint && visible && (await verifySecretAccessBiometric())) {
+      triggerSuccess();
     }
   }, [fingerprint, triggerSuccess, visible]);
 
@@ -96,11 +97,17 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
     }
     setVerifying(true);
     try {
-      const ok = await vault.verifyPassword(values.currentPassword);
+      const {ok, waitSeconds} = await verifySecretAccessPassword(
+        values.currentPassword,
+      );
       if (ok) {
+        setWaitMessage(null);
         triggerSuccess();
       } else {
         setWrong(true);
+        setWaitMessage(
+          waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
+        );
       }
     } catch (e) {
       console.error('Error verifying password', e);
@@ -125,11 +132,7 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
         dismissable={false}>
         <View style={styles.infoList}>
           <View style={styles.infoHeader}>
-            <Text style={styles.titleInfo}>
-              {
-                'Please enter your password or fingerprint for confirm the transfer'
-              }
-            </Text>
+            <Text style={styles.titleInfo}>{title}</Text>
             <TouchableOpacity
               style={styles.infoIcon}
               onPress={() => {
@@ -181,7 +184,9 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
                 />
 
                 {wrong === true ? (
-                  <Text style={styles.textWarning}>* Wrong password</Text>
+                  <Text style={styles.textWarning}>
+                    {waitMessage || '* Wrong password'}
+                  </Text>
                 ) : (
                   <>
                     {errors.currentPassword && touched.currentPassword && (

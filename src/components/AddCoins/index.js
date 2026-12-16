@@ -1,7 +1,6 @@
 import React, {useContext, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Modal,
   Text,
   TouchableOpacity,
@@ -18,7 +17,7 @@ import {
   getCurrencyLoading,
   getMissingCoins,
 } from 'dok-wallet-blockchain-networks/redux/currency/currencySelectors';
-import {markExpectedBackground} from 'utils/expectedBackground';
+import {openRedirectLink} from 'utils/redirectLink';
 import {setMissingCoins} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
 import {setPaymentData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {getPaymentData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
@@ -87,8 +86,9 @@ const AddCoins = ({visible, hideModal}) => {
   const handleCloseApp = () => {
     handleDismiss();
     if (paymentData?.redirect_url) {
-      markExpectedBackground();
-      Linking.openURL(paymentData.redirect_url);
+      // Checked before it opens; leaving the wallet this way is a normal
+      // background, so the re-lock is not skipped.
+      openRedirectLink(paymentData.redirect_url).catch(() => {});
     }
   };
 

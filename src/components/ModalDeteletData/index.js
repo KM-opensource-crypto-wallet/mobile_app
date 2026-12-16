@@ -2,14 +2,11 @@ import React from 'react';
 import {TouchableOpacity, View, Text, Modal} from 'react-native';
 
 import styles from './ModalDeleteData';
-import {persistor} from 'redux/store';
-import {wipeAllLocalData} from 'redux/storage/wipe';
-import RNRestart from 'react-native-restart';
-import googleDrive from '../../utils/googleDriveBackup';
-import {logoutOneSignal} from 'utils/onesignal';
-import {captureError} from 'services/logger';
+import {useDispatch} from 'react-redux';
+import {wipeAccountAndRestart} from 'utils/wipeAccount';
 
 const ModalDeleteData = ({visible, hideModal}) => {
+  const dispatch = useDispatch();
   const handlerNo = () => {
     hideModal();
   };
@@ -17,17 +14,7 @@ const ModalDeleteData = ({visible, hideModal}) => {
   const handlerYes = async () => {
     try {
       hideModal();
-      // Redux keys, the MMKV file and its key, the vault and the legacy blob.
-      await wipeAllLocalData({persistor});
-      // Best-effort: local data is already gone, the restart must still happen.
-      await googleDrive.googleSignOut().catch(error =>
-        captureError(error, {
-          level: 'warning',
-          tags: {area: 'backup', op: 'google_sign_out', from: 'wipe'},
-        }),
-      );
-      logoutOneSignal();
-      RNRestart.restart();
+      await wipeAccountAndRestart({dispatch, reason: 'delete_all_data'});
     } catch (e) {
       console.error('Error in delete data', e);
     }

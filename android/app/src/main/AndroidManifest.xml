@@ -72,5 +72,10 @@
               <data android:pathPattern="/wallet/.*/home/send/.*/send-funds/" />
           </intent-filter>
       </activity>
+      <!-- A push never opens its link on its own. The app looks at the link
+           itself (utils/pushLink) and opens web links only. -->
+      <meta-data
+        android:name="com.onesignal.suppressLaunchURLs"
+        android:value="true" />
     </application>
 </manifest>

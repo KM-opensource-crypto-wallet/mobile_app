@@ -32,7 +32,7 @@ import ModalDelete from 'components/ModalDelete';
 import {
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -67,7 +67,7 @@ const CreateWallet = ({navigation, route}) => {
   const walletClientId = route?.params?.walletClientId;
   const currentWallet = useSelector(selectCurrentWallet);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const allWallets = useSelector(selectAllWallets);
   const finalAllWallets = useRef(
     allWalletName.filter(subItem => subItem !== walletName),
@@ -86,6 +86,21 @@ const CreateWallet = ({navigation, route}) => {
   // which is the globally active wallet.
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
+
+  // The wallet hid itself again while this screen was open (re-hide on
+  // background or relaunch): it is changed only after it is revealed with
+  // its code.
+  const isEditedWalletHidden = !!editingWallet?.hideSettings?.isHidden;
+  useEffect(() => {
+    if (isEditedWalletHidden) {
+      showToast({
+        type: 'warningToast',
+        title: 'This wallet is hidden again',
+        message: 'Reveal it with its code to change it.',
+      });
+      navigation.goBack();
+    }
+  }, [isEditedWalletHidden, navigation]);
 
   // Coin scan (1 per 24h per wallet) targets the wallet being edited
   const scanTargetClientId = walletClientId ?? currentWalletClientId;
@@ -128,7 +143,9 @@ const CreateWallet = ({navigation, route}) => {
     if (!walletName) {
       let newWalletName = null;
       if (allWallets.length) {
-        let newWalletIndex = allWallets.length + 1;
+        // Visible wallets only: a default name never shows how many
+        // wallets are hidden.
+        let newWalletIndex = allWalletName.length + 1;
         do {
           newWalletName = `Wallet ${newWalletIndex}`;
           newWalletIndex += 1;
@@ -168,8 +185,13 @@ const CreateWallet = ({navigation, route}) => {
 
   const validateNewWalletName = value => {
     if (editingWallet?.walletName !== value) {
+      // Visible wallets only: the warning must not show that a hidden
+      // wallet has this name.
       const wrong = allWallets.some(
-        item => item?.walletName === value && item?.clientId !== walletClientId,
+        item =>
+          !isWalletHiddenAndLocked(item) &&
+          item?.walletName === value &&
+          item?.clientId !== walletClientId,
       );
       setWrong(wrong);
     }

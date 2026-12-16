@@ -39,6 +39,37 @@ const myStyles = theme =>
       textAlign: 'center',
       fontFamily: 'Roboto-Regular',
     },
+    checkView: {
+      alignSelf: 'stretch',
+      marginTop: 8,
+    },
+    checkNotice: {
+      color: theme.font,
+      fontSize: 14,
+      fontFamily: 'Roboto-Regular',
+      marginBottom: 8,
+    },
+    checkAddress: {
+      color: theme.font,
+      fontSize: 13,
+      fontFamily: 'Roboto-Regular',
+    },
+    checkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 12,
+      paddingVertical: 4,
+    },
+    checkLabel: {
+      flex: 1,
+      color: theme.font,
+      fontSize: 14,
+      fontFamily: 'Roboto-Regular',
+    },
+    disabledBox: {
+      opacity: 0.4,
+    },
     btnList: {
       flexDirection: 'row',
       alignItems: 'center',

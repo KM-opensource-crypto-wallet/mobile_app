@@ -72,6 +72,17 @@ const AdvancedFeesSheet = forwardRef(
       onChangeCustomPriorityFee,
       baseFeePerGas,
       customFeesError = null,
+      // WalletConnect transactions (all optional; Transfer, Permit and
+      // Allowance omit them): a gas limit input, the network's next nonce as
+      // the nonce placeholder, and a Save button that reports back. Their
+      // error is shown above the button.
+      showGasLimit = false,
+      customGasLimit,
+      onChangeCustomGasLimit,
+      gasLimitPlaceholder = 'Enter gas limit',
+      noncePlaceholder = 'Enter nonce value',
+      doneLabel = 'Done',
+      onDone,
     },
     ref,
   ) => {
@@ -191,7 +202,7 @@ const AdvancedFeesSheet = forwardRef(
                         value={customPriorityFee}
                         error={!!customFeesError}
                       />
-                      {customFeesError ? (
+                      {customFeesError && !showGasLimit ? (
                         <Text style={styles.errorText}>{customFeesError}</Text>
                       ) : (
                         <Text style={styles.hint}>
@@ -219,7 +230,7 @@ const AdvancedFeesSheet = forwardRef(
                 styles={styles}
                 theme={theme}
                 label="Nonce"
-                placeholder="Enter nonce value"
+                placeholder={noncePlaceholder}
                 onChangeText={onChangeCustomNonce}
                 value={customNonce}
               />
@@ -229,12 +240,43 @@ const AdvancedFeesSheet = forwardRef(
               </Text>
             </View>
           )}
+          {/* Gas Limit Section (WalletConnect transactions) */}
+          {showGasLimit && (
+            <View style={styles.section}>
+              <View style={styles.labelRow}>
+                <MaterialCommunityIcons
+                  name="fuel"
+                  size={18}
+                  color={theme.background}
+                />
+                <Text style={styles.label}>Gas Limit</Text>
+              </View>
+              <FeeInput
+                styles={styles}
+                theme={theme}
+                label="Gas limit"
+                placeholder={gasLimitPlaceholder}
+                onChangeText={onChangeCustomGasLimit}
+                value={customGasLimit}
+              />
+              <Text style={styles.hint}>
+                The most gas this transaction may use. Too low and it fails; you
+                still pay for the gas used.
+              </Text>
+            </View>
+          )}
+          {showGasLimit && !!customFeesError && (
+            <Text style={styles.errorText}>{customFeesError}</Text>
+          )}
           {/* Done Button */}
           <TouchableOpacity
             style={[styles.button, !!customFeesError && styles.buttonDisabled]}
             disabled={!!customFeesError}
-            onPress={handleClose}>
-            <Text style={styles.buttonText}>Done</Text>
+            onPress={() => {
+              onDone?.();
+              handleClose();
+            }}>
+            <Text style={styles.buttonText}>{doneLabel}</Text>
           </TouchableOpacity>
         </BottomSheetScrollView>
       </DokBottomSheet>

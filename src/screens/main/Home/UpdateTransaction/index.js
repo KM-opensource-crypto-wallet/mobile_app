@@ -35,6 +35,8 @@ import {
 import Loading from 'components/Loading';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {getSpeedUpCheck} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {useNavigation} from '@react-navigation/native';
 import Spinner from 'components/Spinner';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
@@ -51,6 +53,19 @@ const UpdateTransaction = () => {
   const [showModal, setShowModal] = useState(false);
   const navigation = useNavigation();
   const isCancelTransactionRef = useRef(false);
+  // A Speed up of a payment the app has no copy of its own for: the user
+  // confirms the receiver first (read from the fields that get signed), and
+  // anything that is not a plain transfer cannot be sped up.
+  const check = getSpeedUpCheck(
+    transactionData?.transactionData,
+    false,
+    currentCoin,
+  );
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    setChecked(false);
+  }, [transactionData?.transactionData]);
+  const isSpeedUpDisabled = !!check && (check.blocked || !checked);
 
   useEffect(() => {
     return () => {
@@ -149,6 +164,44 @@ const UpdateTransaction = () => {
             </Text>
           </View>
         </View>
+        {!!check && (
+          <View style={styles.box}>
+            <Text style={styles.title}>{check.message}</Text>
+            {!check.blocked && (
+              <>
+                <Text style={styles.title}>{'Receiver'}</Text>
+                <Text style={styles.boxBalance} selectable>
+                  {check.receiver}
+                </Text>
+                <Text style={styles.title}>{'Amount'}</Text>
+                <Text style={styles.boxBalance}>{check.amount}</Text>
+                {!!check.contract && (
+                  <>
+                    <Text style={styles.title}>{'Token contract'}</Text>
+                    <Text style={styles.boxBalance} selectable>
+                      {check.contract}
+                    </Text>
+                  </>
+                )}
+                <TouchableOpacity
+                  style={styles.checkRow}
+                  onPress={() => setChecked(value => !value)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{checked}}
+                  activeOpacity={0.7}>
+                  <MaterialCommunityIcons
+                    name={
+                      checked ? 'checkbox-marked' : 'checkbox-blank-outline'
+                    }
+                    size={24}
+                    color={checked ? theme.background : theme.gray}
+                  />
+                  <Text style={styles.checkLabel}>{check.label}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        )}
       </View>
     );
   };
@@ -261,7 +314,11 @@ const UpdateTransaction = () => {
                   <Text style={styles.buttonTitle}>{'Cancel transaction'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.button]}
+                  style={[
+                    styles.button,
+                    isSpeedUpDisabled && {backgroundColor: theme.gray},
+                  ]}
+                  disabled={isSpeedUpDisabled}
                   onPress={onPressSpeedupTransaction}>
                   <Text style={styles.buttonTitle}>
                     {'Speed up transaction'}

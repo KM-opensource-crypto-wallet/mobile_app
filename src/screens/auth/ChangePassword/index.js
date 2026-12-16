@@ -19,8 +19,11 @@ import {validationSchemaChangePassword} from 'utils/validationSchema';
 import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {showToast} from 'utils/toast';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 const ChangePassword = ({navigation}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 

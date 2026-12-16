@@ -15,8 +15,11 @@ import {IS_ANDROID} from 'utils/dimensions';
 import SelectInput from 'components/SelectInput';
 import {PrivateKeyList} from 'dok-wallet-blockchain-networks/helper';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
 const ImportWalletByPrivateKey = ({navigation, route}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const [networkInput, setNetworkInput] = useState({});

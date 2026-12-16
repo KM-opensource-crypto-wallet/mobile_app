@@ -128,10 +128,16 @@ const CoinItem = ({
           {number === 1 && (
             <View style={styles.itemNumber}>
               <Text style={styles.title}>{item?.totalBalance}</Text>
-              <Text style={styles.text}>
-                {currencySymbol[localCurrency] || ''}
-                {item?.totalBalanceCourse}
-              </Text>
+              {item?.isUnverifiedTicker ? (
+                // Its ticker belongs to a listed coin of this network, so no
+                // value is shown for it.
+                <Text style={styles.text}>{'Unverified token'}</Text>
+              ) : (
+                <Text style={styles.text}>
+                  {currencySymbol[localCurrency] || ''}
+                  {item?.totalBalanceCourse}
+                </Text>
+              )}
             </View>
           )}
         </View>

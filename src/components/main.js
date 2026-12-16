@@ -26,8 +26,6 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {AppLifecycle} from 'react-native-applifecycle';
 import {
-  addMinutes,
-  isAfterCurrentDate,
   isNewerVersion,
   safelyJsonParse,
 } from 'dok-wallet-blockchain-networks/helper';
@@ -65,7 +63,9 @@ import {
 } from 'react-native-device-info';
 import {IS_ANDROID, IS_IOS} from 'utils/dimensions';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
+import {markBackground, shouldLockOnReturn} from 'utils/appLock';
 import {isInAppBrowserSessionActive} from 'utils/inAppBrowser';
+import {openPushLink} from 'utils/pushLink';
 import {getCountry} from 'react-native-localize';
 import {MenuProvider} from 'react-native-popup-menu';
 import {parsePaymentUrl, parseUrlQS, validateWCUrl} from 'utils/common';
@@ -145,7 +145,8 @@ const Main = () => {
   // const phrase = useSelector(getWalletPhrase);
   const routing = useRoute(hasAccount);
   const appState = useRef(AppLifecycle.currentState);
-  const lockTimeSet = useRef(null);
+  // When the app went to the background (see utils/appLock).
+  const backgroundAt = useRef(null);
   const lockTimeRef = useRef(lockTime);
   const lastBackgroundSelfInitiated = useRef(false);
   const compareRpcUrlsIntervalRef = useRef(null);
@@ -401,15 +402,22 @@ const Main = () => {
           addBreadcrumb('app.lifecycle', 'foreground', {
             route: currentRouteName,
           });
+          // Time away by the device clock and by a clock it cannot change;
+          // a trip the app started itself locks too after a short grace.
           if (
             currentRouteName !== 'Login' &&
             !unsecureRoute.includes(currentRouteName) &&
-            !lastBackgroundSelfInitiated.current &&
-            isAfterCurrentDate(lockTimeSet.current)
+            shouldLockOnReturn({
+              away: backgroundAt.current,
+              now: markBackground(),
+              lockMinutes: lockTimeRef.current,
+              selfInitiated: lastBackgroundSelfInitiated.current,
+            })
           ) {
             addBreadcrumb('app.lifecycle', 'lock');
             setLoginModalVisible(true);
           }
+          backgroundAt.current = null;
           // One-shot: the next background decides again.
           lastBackgroundSelfInitiated.current = false;
           checkInAppUpdates();
@@ -452,10 +460,9 @@ const Main = () => {
           // race the in-app browser's own native modal presentation/dismissal,
           // leaving the app unresponsive to touches after returning from it
           // (most visible from TransactionDetails' "View on Explorer"). The
-          // `active` branch's isAfterCurrentDate check already re-arms it
-          // safely once the transition is fully settled, so lockTime === 0
-          // doesn't need a separate pre-arm here.
-          lockTimeSet.current = addMinutes(lockTimeRef.current).toISOString();
+          // `active` branch's shouldLockOnReturn check shows it safely once
+          // the transition is fully settled, so only the time is noted here.
+          backgroundAt.current = markBackground();
         }
         appState.current = nextAppState;
       },
@@ -467,6 +474,9 @@ const Main = () => {
   }, []);
   const onNotificationClick = useCallback(
     event => {
+      // The SDK no longer opens a push's link by itself: a web link is
+      // opened here as a web page, anything else is ignored.
+      openPushLink(event?.notification?.launchURL);
       const data = event?.notification?.additionalData;
       if (!data?.chainName || !data?.coin) {
         return;

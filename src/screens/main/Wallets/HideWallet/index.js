@@ -25,7 +25,7 @@ import DokRadioButton from 'components/DokRadioButton';
 import ModalHideWalletConfirm from 'components/ModalHideWalletConfirm';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {selectScheduledPaymentsByClientId} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSelectors';
@@ -35,6 +35,7 @@ import {
   isSecretCodeInUseByOtherWallet,
   RELOCK_OPTIONS,
   setWalletHideSettings,
+  hideWalletWithCode,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {getNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector';
 import {
@@ -54,6 +55,8 @@ import {
   SECRET_CODE_MIN_LENGTH,
 } from 'utils/hideWallet';
 import myStyles from './HideWalletStyles';
+import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
+import {IS_ANDROID} from 'utils/dimensions';
 
 const RELOCK_OPTIONS_UI = [
   {label: 'On app relaunch (default)', value: RELOCK_OPTIONS.RELAUNCH},
@@ -62,13 +65,15 @@ const RELOCK_OPTIONS_UI = [
 ];
 
 const HideWallet = ({navigation, route}) => {
+  // Secrets are typed or shown here: no screenshots or screen recording.
+  usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
 
   const walletClientId = route?.params?.walletClientId;
   const allWallets = useSelector(selectAllWallets);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const notificationAlerts = useSelector(getNotificationAlerts);
   // eslint-disable-next-line react-redux/useSelector-prefer-selectors
   const walletScheduledPayments = useSelector(state =>
@@ -78,6 +83,22 @@ const HideWallet = ({navigation, route}) => {
     item => item?.clientId === walletClientId,
   );
   const initialHideSettings = editingWallet?.hideSettings || null;
+
+  // The wallet hid itself again while this screen was open (re-hide on
+  // background or relaunch): its settings change only after it is revealed
+  // with its code. A save on this screen hides it on purpose (`savingRef`).
+  const savingRef = useRef(false);
+  const isEditedWalletHidden = !!editingWallet?.hideSettings?.isHidden;
+  useEffect(() => {
+    if (isEditedWalletHidden && !savingRef.current) {
+      showToast({
+        type: 'warningToast',
+        title: 'This wallet is hidden again',
+        message: 'Reveal it with its code to change it.',
+      });
+      navigation.goBack();
+    }
+  }, [isEditedWalletHidden, navigation]);
   const otherWalletNames = useMemo(
     () => allWalletName.filter(name => name !== editingWallet?.walletName),
     [allWalletName, editingWallet?.walletName],
@@ -297,6 +318,10 @@ const HideWallet = ({navigation, route}) => {
   }, [walletClientId, activeScheduledPayments.length, dispatch]);
 
   const doHideSave = useCallback(async () => {
+    if (isEditedWalletHidden) {
+      return;
+    }
+    savingRef.current = true;
     let syncResult = null;
     let scheduleSyncResult = null;
     if (isHideEnabled) {
@@ -306,17 +331,22 @@ const HideWallet = ({navigation, route}) => {
         // ever opened - nothing async happens between then and here.
         const salt = generateSecretCodeSalt();
         const hash = await hashSecretCode(secretCode, salt);
-        dispatch(
-          setWalletHideSettings({
+        // The wallet's keys are sealed with the code, then it is hidden; its
+        // keys then leave memory.
+        await dispatch(
+          hideWalletWithCode({
             clientId: walletClientId,
-            secretCodeSalt: salt,
-            secretCodeHash: hash,
-            secretCodeIterations: SECRET_CODE_ITERATIONS,
-            relockOption,
-            hideNotification,
-            deleteScheduleNotification,
+            code: secretCode,
+            settings: {
+              secretCodeSalt: salt,
+              secretCodeHash: hash,
+              secretCodeIterations: SECRET_CODE_ITERATIONS,
+              relockOption,
+              hideNotification,
+              deleteScheduleNotification,
+            },
           }),
-        );
+        ).unwrap();
         syncResult = await syncAlertsHideNotification(hideNotification);
         if (deleteScheduleNotification) {
           scheduleSyncResult = await deleteScheduledPayments();
@@ -402,6 +432,7 @@ const HideWallet = ({navigation, route}) => {
       navigation.goBack();
     }
   }, [
+    isEditedWalletHidden,
     isHideEnabled,
     secretCode,
     relockOption,
@@ -522,6 +553,11 @@ const HideWallet = ({navigation, route}) => {
                     secretCodeError ? 'red' : theme.borderActiveColor
                   }
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  spellCheck={false}
+                  importantForAutofill="no"
+                  {...(IS_ANDROID ? {keyboardType: 'visible-password'} : {})}
                   mode="outlined"
                   value={secretCode}
                   onChangeText={handleSecretCodeChange}

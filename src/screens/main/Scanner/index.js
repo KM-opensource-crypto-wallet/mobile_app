@@ -2,7 +2,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -20,7 +19,16 @@ import myStyles from './ScannerStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
-import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  selectCurrentCoin,
+  selectUserCoins,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  getQrCoinCandidates,
+  getQrCoinLabel,
+  getQrCoinMismatchMessage,
+} from 'utils/qrScan';
+import {showToast} from 'utils/toast';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import DeviceInfo from 'react-native-device-info';
 import {TextInput} from 'react-native-paper';
@@ -72,13 +80,10 @@ const Scanner = ({navigation, route}) => {
   const allUserCoins = useSelector(selectUserCoins, shallowEqual);
   const [isSimulator, setIsSimulator] = useState(false);
   const [text, setText] = useState('');
-  const allSymbolId = useMemo(() => {
-    let obj = {};
-    allUserCoins?.forEach(item => {
-      obj[item.symbol?.toUpperCase()] = item._id;
-    });
-    return obj;
-  }, [allUserCoins]);
+  const currentCoin = useSelector(selectCurrentCoin);
+  // Set while the user is asked which network a scanned code is for: the
+  // code names a ticker that several of the wallet's coins share.
+  const [networkChoice, setNetworkChoice] = useState(null);
   const {hasPermission, requestPermission} = useCameraPermission();
   const device = useCameraDevice('back');
   const format = useCameraFormat(device, [
@@ -100,6 +105,29 @@ const Scanner = ({navigation, route}) => {
       setIsSimulator(isEmulator);
     });
   }, []);
+
+  // Opens the send screen for one coin with what the code carried.
+  const openSendForCoin = useCallback(
+    (coin, coinObj) => {
+      setNetworkChoice(null);
+      dispatch(setCurrentCoin(coin?._id));
+      setTimeout(() => {
+        navigation.navigate({
+          name: 'SendFunds',
+          params: {
+            showModal: false,
+            qrScheme: coinObj?.scheme,
+            qrAddress: coinObj?.address,
+            qrAmount: coinObj?.parameters?.amount,
+            ...(coinObj?.memo ? {memo: coinObj.memo} : {}),
+            newDateToString: new Date().toISOString(),
+          },
+          pop: true,
+        });
+      }, 0);
+    },
+    [dispatch, navigation],
+  );
 
   const onSuccess = useCallback(
     ({data}) => {
@@ -137,12 +165,30 @@ const Scanner = ({navigation, route}) => {
         page === 'SchedulePayment'
       ) {
         const coinObj = parseCryptoQrCodeString(data);
+        if (page === 'SendFunds') {
+          const mismatch = getQrCoinMismatchMessage(
+            allUserCoins,
+            coinObj?.scheme,
+            currentCoin,
+          );
+          if (mismatch) {
+            showToast({
+              type: 'warningToast',
+              title: 'Check the coin',
+              message: mismatch,
+            });
+          }
+        }
         navigation.navigate({
           name: route.params.page,
           params: {
             showModal: false,
             qrAddress: coinObj?.address,
             qrAmount: coinObj?.parameters?.amount,
+            // The memo / destination tag of the code, when it has one.
+            ...(coinObj?.memo && page !== 'AddAddress'
+              ? {memo: coinObj.memo}
+              : {}),
             newDateToString: new Date().toISOString(),
           },
           pop: true,
@@ -159,26 +205,18 @@ const Scanner = ({navigation, route}) => {
         });
       } else if (page === 'Home') {
         const coinObj = parseCryptoQrCodeString(data);
-        if (allSymbolId[coinObj?.scheme]) {
-          dispatch(setCurrentCoin(allSymbolId[coinObj?.scheme]));
-          setTimeout(() => {
-            navigation.navigate({
-              name: 'SendFunds',
-              params: {
-                showModal: !allSymbolId[coinObj?.scheme],
-                qrScheme: coinObj?.scheme,
-                qrAddress: coinObj?.address,
-                qrAmount: coinObj?.parameters?.amount,
-                newDateToString: new Date().toISOString(),
-              },
-              pop: true,
-            });
-          }, 0);
+        const candidates = getQrCoinCandidates(allUserCoins, coinObj?.scheme);
+        if (candidates.length > 1) {
+          // Several networks have this ticker: the user picks, the scanner
+          // never does.
+          setNetworkChoice({coins: candidates, coinObj});
+        } else if (candidates.length === 1) {
+          openSendForCoin(candidates[0], coinObj);
         } else {
           navigation.navigate('Sidebar', {
             screen: 'Home',
             params: {
-              showModal: !allSymbolId[coinObj?.scheme],
+              showModal: true,
               qrScheme: coinObj?.scheme,
               qrAddress: coinObj?.address,
               qrAmount: coinObj?.parameters?.amount,
@@ -194,9 +232,10 @@ const Scanner = ({navigation, route}) => {
       // });
     },
     [
-      allSymbolId,
-      dispatch,
+      allUserCoins,
+      currentCoin,
       navigation,
+      openSendForCoin,
       page,
       route.params.page,
       route.params.selectedNetwork,
@@ -218,7 +257,7 @@ const Scanner = ({navigation, route}) => {
   const onCodeScanned = useCallback(
     async codes => {
       const value = codes[0]?.value;
-      if (value && !processingQR.current) {
+      if (value && !processingQR.current && !networkChoice) {
         processingQR.current = true;
         onSuccess({
           data: value,
@@ -226,7 +265,7 @@ const Scanner = ({navigation, route}) => {
         processingQR.current = false;
       }
     },
-    [onSuccess],
+    [onSuccess, networkChoice],
   );
 
   const codeScanner = useCodeScanner({
@@ -248,6 +287,34 @@ const Scanner = ({navigation, route}) => {
       consumeExpectedBackground();
     });
   }, [hasPermission, requestPermission]);
+
+  const networkPicker = networkChoice ? (
+    <View style={styles.networkChoice}>
+      <Text style={styles.networkChoiceTitle}>
+        {`Which network is this ${networkChoice.coinObj?.scheme} code for?`}
+      </Text>
+      <Text style={styles.networkChoiceInfo}>
+        {
+          'Ask the receiver if you are not sure. Funds sent on the wrong network can be lost.'
+        }
+      </Text>
+      {networkChoice.coins.map(coin => (
+        <TouchableOpacity
+          key={coin?._id}
+          style={styles.networkChoiceItem}
+          onPress={() => openSendForCoin(coin, networkChoice.coinObj)}>
+          <Text style={styles.networkChoiceItemText}>
+            {getQrCoinLabel(coin)}
+          </Text>
+        </TouchableOpacity>
+      ))}
+      <TouchableOpacity
+        style={styles.networkChoiceItem}
+        onPress={() => setNetworkChoice(null)}>
+        <Text style={styles.networkChoiceCancel}>{'Cancel'}</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
 
   if (isSimulator) {
     return (
@@ -276,6 +343,7 @@ const Scanner = ({navigation, route}) => {
           }}>
           <Text style={{color: 'white', fontSize: 18}}>Done</Text>
         </TouchableOpacity>
+        {networkPicker}
       </View>
     );
   }
@@ -341,6 +409,7 @@ const Scanner = ({navigation, route}) => {
             </TouchableOpacity>
           </View>
         </View>
+        {networkPicker}
       </View>
     </>
   );

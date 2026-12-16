@@ -220,6 +220,12 @@ jest.mock('react-native-fingerprint-scanner', () => {
 // the native 32-byte limit on `encryptionKey` (a hex-encoded 32-byte key is 64
 // chars and would throw on device) and exposes the instance registry so tests
 // can assert on `existsMMKV`/`deleteMMKV`.
+// The storage library's own in-memory stand-in (used by the wipe, which
+// clears WalletConnect's AsyncStorage keys).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.mock('react-native-mmkv', () => {
   const instances = new Map();
   const create = ({id = 'mmkv.default', encryptionKey} = {}) => {

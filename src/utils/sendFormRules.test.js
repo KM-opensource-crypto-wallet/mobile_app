@@ -89,6 +89,17 @@ describe('validateChainRules', () => {
         }).toast.title,
       ).toBe('Invalid MEMO or TAG');
     });
+    it('rejects a memo that looks like a number but is not a tag', () => {
+      for (const memo of ['1e3', '0x1F', '-1', '1.5', '4294967296']) {
+        expect(
+          validateChainRules({
+            chain_name: 'ripple',
+            values: {amount: '1', memo},
+            availableAmount: '10',
+          })?.toast?.title,
+        ).toBe('Invalid MEMO or TAG');
+      }
+    });
     it('accepts a numeric memo, including 0, and an empty memo', () => {
       const base = {chain_name: 'ripple', availableAmount: '10'};
       expect(

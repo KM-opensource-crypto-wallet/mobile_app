@@ -37,6 +37,7 @@
 			</array>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>dokwallet</string>
 				<string>com.googleusercontent.apps.667161601287-30elsk2qg7irtafto8siad67f8k9n6qb</string>
 			</array>
 		</dict>
@@ -89,6 +90,8 @@
 		<string>Octicons.ttf</string>
 		<string>Zocial.ttf</string>
 	</array>
+	<key>OneSignal_suppress_launch_urls</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

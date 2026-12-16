@@ -32,7 +32,6 @@ public class TronCoin extends CoinFactory.Coin {
     public String getPrivateKey(Boolean isTestNet) {
         byte[] privateKeyBytes = wallet.getKeyForCoin(CoinType.TRON).data();
         String hexPrivateKey = CoinFactory.Coin.toHex(privateKeyBytes);
-        System.out.println("hexPrivateKey: " + hexPrivateKey);
         return hexPrivateKey;
         // return new String(privateKeyBytes, StandardCharsets.UTF_8);
     }
