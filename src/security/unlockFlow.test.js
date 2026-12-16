@@ -52,6 +52,10 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
     type: 'wallets/recoverVaultOnlyWallets',
     payload,
   }),
+  setWalletHideSettings: payload => ({
+    type: 'wallets/setWalletHideSettings',
+    payload,
+  }),
   setWalletRevealed: payload => ({
     type: 'wallets/setWalletRevealed',
     payload,
@@ -453,5 +457,46 @@ describe('unlockWithPassword (hidden wallets sealed with their code)', () => {
       payload: {clientId: 'hid', isHidden: true},
     });
     expect(types(dispatched)).toContain('auth/vaultUnlocked');
+  });
+
+  it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
+    const checkValues = {
+      secretCodeHash: 'x',
+      secretCodeSalt: 's',
+      secretCodeIterations: 1000,
+    };
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, hid: {hideSettings: checkValues}},
+      sealed: {hid: {wrap: {}, blob: {}}},
+    });
+    const wallets = {
+      allWallets: [
+        {clientId: 'listed', phrase: 'a'},
+        {clientId: 'hid', walletName: 'Savings'},
+      ],
+    };
+    const dispatched = [];
+    const dispatch = action => {
+      dispatched.push(action);
+      if (action.type === 'wallets/setWalletHideSettings') {
+        const {clientId, ...settings} = action.payload;
+        wallets.allWallets = wallets.allWallets.map(wallet =>
+          wallet.clientId === clientId
+            ? {...wallet, hideSettings: {...settings, isHidden: true}}
+            : wallet,
+        );
+      }
+      return action;
+    };
+    const getState = () => ({auth: {hasAccount: true}, wallets, settings: {}});
+    await unlockWithPassword('pw')(dispatch, getState);
+
+    expect(dispatched).toContainEqual({
+      type: 'wallets/setWalletHideSettings',
+      payload: {clientId: 'hid', ...checkValues},
+    });
+    expect(types(dispatched)).toContain('auth/vaultUnlocked');
+    expect(captureError).not.toHaveBeenCalled();
   });
 });
