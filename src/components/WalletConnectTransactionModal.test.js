@@ -14,6 +14,7 @@ import {
   render,
   texts,
 } from 'components/WalletConnectRequest/testUtils';
+import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 
@@ -99,6 +100,7 @@ const ethereum = {
   type: 'coin',
   decimal: 18,
   address: OWNER,
+  privateKey: 'key-0',
 };
 
 const open = async ({method, params, networkFee, walletData = bitcoin}) => {
@@ -246,15 +248,14 @@ describe('an EVM transaction the wallet cannot pay for', () => {
 
 describe('the "I understand" tick', () => {
   const TICK = 'I understand the risk and want to continue';
-
-  it('does not count for a warning that comes after it', async () => {
-    let answer;
+  let answer;
+  const request = () => {
     fetchEvmWalletConnectFeeEstimate.mockReturnValueOnce(
       new Promise(resolve => {
         answer = resolve;
       }),
     );
-    const screen = await open({
+    return open({
       method: 'eth_sendTransaction',
       params: [
         {
@@ -278,11 +279,29 @@ describe('the "I understand" tick', () => {
         },
       },
     });
+  };
+
+  it('does not count for a warning that comes after it', async () => {
+    const screen = await request();
     press(screen, TICK);
     await act(async () => answer({gasPrice: '20000000000'}));
     expect(texts(screen).join(' ')).toMatch(/400 gwei/);
     expect(isConfirmDisabled(screen)).toBe(true);
     press(screen, TICK);
     expect(isConfirmDisabled(screen)).toBe(false);
+  });
+
+  it('signs nothing when the warning comes while the password is asked', async () => {
+    walletConnect.mockClear();
+    const screen = await request();
+    const confirmPassword = () =>
+      act(async () => screen.root.findByType('ConfirmModal').props.onSuccess());
+    press(screen, TICK);
+    await act(async () => answer({gasPrice: '20000000000'}));
+    await confirmPassword();
+    expect(walletConnect).not.toHaveBeenCalled();
+    press(screen, TICK);
+    await confirmPassword();
+    expect(walletConnect).toHaveBeenCalledTimes(1);
   });
 });

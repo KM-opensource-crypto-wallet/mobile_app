@@ -59,11 +59,12 @@ const setUp = () => {
   verifySecretAccessPassword.mockReturnValueOnce(checked);
   verifySecretAccessBiometric.mockReturnValueOnce(checked.then(r => r.ok));
   const onSuccess = jest.fn();
+  // A new function on every render, as the screens pass it.
   const element = visible => (
     <ModalConfirmTransaction
       visible={visible}
       hideModal={jest.fn()}
-      onSuccess={onSuccess}
+      onSuccess={() => onSuccess()}
     />
   );
   const screen = render(element(true));
@@ -87,6 +88,7 @@ const setUp = () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.resetAllMocks();
   useSelector.mockReturnValue(false);
 });
 afterEach(() => jest.useRealTimers());
@@ -123,4 +125,23 @@ it('confirms nothing with a fingerprint that comes after closing', async () => {
   await modal.answer();
   expect(verifySecretAccessBiometric).toHaveBeenCalled();
   expect(modal.onSuccess).not.toHaveBeenCalled();
+});
+
+it('asks for no fingerprint when it was closed right away', () => {
+  useSelector.mockReturnValue(true);
+  const modal = setUp();
+  act(() => jest.advanceTimersByTime(100));
+  modal.setVisible(false);
+  act(() => jest.advanceTimersByTime(1000));
+  expect(verifySecretAccessBiometric).not.toHaveBeenCalled();
+});
+
+it('asks for the fingerprint once, however often the screen renders', () => {
+  useSelector.mockReturnValue(true);
+  const modal = setUp();
+  act(() => jest.advanceTimersByTime(200));
+  modal.setVisible(true);
+  modal.setVisible(true);
+  act(() => jest.advanceTimersByTime(1000));
+  expect(verifySecretAccessBiometric).toHaveBeenCalledTimes(1);
 });

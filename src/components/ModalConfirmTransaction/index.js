@@ -72,13 +72,19 @@ const ModalConfirmTransaction = ({
     };
   }, [visible]);
 
+  // The screen as it is when the check ends, not when it began.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
+
   const triggerSuccess = useCallback(() => {
     if (isSubmittingRef.current) {
       return;
     }
     isSubmittingRef.current = true;
-    onSuccess && onSuccess();
-  }, [onSuccess]);
+    onSuccessRef.current?.();
+  }, []);
 
   // The vault's own biometric copy must open the vault; a bare sensor
   // "yes" is not enough. Without such a copy the password is asked.
@@ -95,11 +101,11 @@ const ModalConfirmTransaction = ({
   }, [fingerprint, triggerSuccess, visible]);
 
   useEffect(() => {
-    if (visible) {
-      setTimeout(() => {
-        handleFingerprintAuth().then();
-      }, 200);
+    if (!visible) {
+      return undefined;
     }
+    const timer = setTimeout(handleFingerprintAuth, 200);
+    return () => clearTimeout(timer);
   }, [handleFingerprintAuth, visible]);
 
   // One PBKDF2 (600k) per confirm: the KDF is the verifier. `verifying`
