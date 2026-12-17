@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import {BottomSheetView} from '@gorhom/bottom-sheet';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import ApprovalSpender from 'components/ApprovalSpender';
 import DokBottomSheet from 'components/BottomSheet';
 import {ThemeContext} from 'theme/ThemeContext';
 import BigNumber from 'bignumber.js';
@@ -428,16 +429,7 @@ const PermitInfoSheet = forwardRef(
                       tokenSymbol || 'tokens'
                     } through Permit2. Your tokens stay in your wallet until you swap.`}
                   </Text>
-                  {!!permitAllowanceData?.spender && (
-                    <View style={styles.spenderBox}>
-                      <Text style={styles.spenderLabel}>
-                        Address that gets access
-                      </Text>
-                      <Text style={styles.spenderValue} selectable>
-                        {permitAllowanceData.spender}
-                      </Text>
-                    </View>
-                  )}
+                  <ApprovalSpender spender={permitAllowanceData?.spender} />
                   <View style={styles.cardsRow}>
                     <TouchableOpacity
                       style={[
@@ -859,21 +851,6 @@ const myStyles = theme =>
       color: theme.error,
       lineHeight: 18,
       marginBottom: 12,
-    },
-    spenderBox: {
-      marginBottom: 12,
-    },
-    spenderLabel: {
-      fontSize: 12,
-      fontFamily: 'Roboto-Regular',
-      color: theme.gray,
-      marginBottom: 2,
-    },
-    spenderValue: {
-      fontSize: 13,
-      fontFamily: 'Roboto-Regular',
-      color: theme.font,
-      fontWeight: '500',
     },
     feeRow: {
       flexDirection: 'row',
