@@ -31,7 +31,7 @@ export const Verify = ({route, navigation}) => {
   usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
-  const {random} = route.params;
+  const {random, walletClientId} = route.params;
   const [list, setList] = useState([]);
   const [checked, setChecked] = useState(false);
   const [textInputEnabled, setTextInputEnabled] = useState(true);
@@ -75,7 +75,7 @@ export const Verify = ({route, navigation}) => {
         setTextInputEnabled(false);
         Keyboard.dismiss();
         if (checked) {
-          dispatch(setBackedUp());
+          dispatch(setBackedUp({clientId: walletClientId}));
           navigation.reset({
             index: 0,
             routes: [{name: 'Sidebar'}],

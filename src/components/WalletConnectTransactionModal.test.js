@@ -14,6 +14,7 @@ import {
   render,
   texts,
 } from 'components/WalletConnectRequest/testUtils';
+import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 
 // Ships untranspiled ESM; no Solana transaction is read here.
@@ -240,5 +241,48 @@ describe('an EVM transaction the wallet cannot pay for', () => {
     const screen = await request('eth_sendTransaction');
     expect(isConfirmDisabled(screen)).toBe(true);
     expect(findText(screen, TICK)).toBeUndefined();
+  });
+});
+
+describe('the "I understand" tick', () => {
+  const TICK = 'I understand the risk and want to continue';
+
+  it('does not count for a warning that comes after it', async () => {
+    let answer;
+    fetchEvmWalletConnectFeeEstimate.mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = resolve;
+      }),
+    );
+    const screen = await open({
+      method: 'eth_sendTransaction',
+      params: [
+        {
+          from: OWNER,
+          to: '0x1111111111111111111111111111111111111111',
+          value: '0x0',
+          data: '0x12345678',
+          gas: '0x5208',
+          gasPrice: '0x5d21dba000', // 400 gwei
+        },
+      ],
+      walletData: ethereum,
+      networkFee: {
+        state: 'ready',
+        fee: {
+          gasNeeded: '21000',
+          gasPrice: '20000000000',
+          maxFeePerGas: null,
+          maxPriorityFeePerGas: null,
+          balanceWei: '1000000000000000000',
+        },
+      },
+    });
+    press(screen, TICK);
+    await act(async () => answer({gasPrice: '20000000000'}));
+    expect(texts(screen).join(' ')).toMatch(/400 gwei/);
+    expect(isConfirmDisabled(screen)).toBe(true);
+    press(screen, TICK);
+    expect(isConfirmDisabled(screen)).toBe(false);
   });
 });

@@ -83,6 +83,7 @@ import {
 import {
   buildWalletConnectRequestView,
   getWalletConnectNetworkFeeGate,
+  getWalletConnectWarningKey,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
 import {getBitcoinAccountAddresses} from 'dok-wallet-blockchain-networks/helper/bitcoinAccount';
@@ -364,7 +365,8 @@ const WalletConnectTransactionModal = props => {
   // this screen is open, and the thunk re-checks the id and digest.
   const liveTransactionData = useSelector(selectWalletConnectTransactionData);
   const [transactionData] = useState(() => liveTransactionData);
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The warning the user ticked "I understand" for.
+  const [acknowledgedWarning, setAcknowledgedWarning] = useState(null);
   // The raw view replaces the screen; Android back returns from it.
   const [showRaw, setShowRaw] = useState(false);
   const showRawRef = useRef(false);
@@ -662,6 +664,7 @@ const WalletConnectTransactionModal = props => {
         verifyContext: transactionData?.verifyContext,
         peerUrl: url,
         decoded: decodedRequest,
+        knownTokens,
       }),
     [
       method,
@@ -672,6 +675,7 @@ const WalletConnectTransactionModal = props => {
       transactionData,
       url,
       decodedRequest,
+      knownTokens,
     ],
   );
 
@@ -828,6 +832,13 @@ const WalletConnectTransactionModal = props => {
     isOpaqueSign ||
     !!networkFeeGate.needsAcknowledgement ||
     (requestReview?.level === 'danger' && !requestReview.blocked);
+  const warningKey = getWalletConnectWarningKey({
+    evmReview: shownEvmReview,
+    batchReview,
+    requestReview,
+    networkFeeGate,
+  });
+  const acknowledged = acknowledgedWarning === warningKey;
   const approveDisabled =
     !!evmReview?.error ||
     feeCheckPending ||
@@ -973,7 +984,9 @@ const WalletConnectTransactionModal = props => {
             {view.needsAcknowledgement && (
               <AcknowledgeRow
                 checked={acknowledged}
-                onToggle={() => setAcknowledged(prev => !prev)}
+                onToggle={() =>
+                  setAcknowledgedWarning(acknowledged ? null : warningKey)
+                }
               />
             )}
             <ConfirmBar

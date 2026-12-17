@@ -1,10 +1,13 @@
-import React, {useContext} from 'react';
+import React, {useCallback, useContext} from 'react';
 import {View, Text, TouchableOpacity, FlatList} from 'react-native';
 
 import {useSelector} from 'react-redux';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './VerifyCreateStyles';
-import {selectCurrentWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  selectAllWallets,
+  selectCurrentWallet,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
@@ -13,13 +16,24 @@ export const VerifyCreate = ({navigation, route}) => {
   const styles = myStyles(theme);
   const isHideNextButton = route?.params?.isHideNextButton;
 
-  const currentWallet = useSelector(selectCurrentWallet);
+  // The wallet being edited does not have to be the active one.
+  const walletClientId = route?.params?.walletClientId;
+  const selectWalletToShow = useCallback(
+    state =>
+      walletClientId
+        ? selectAllWallets(state)?.find(
+            item => item?.clientId === walletClientId,
+          )
+        : selectCurrentWallet(state),
+    [walletClientId],
+  );
+  const wallet = useSelector(selectWalletToShow);
   usePreventScreenshot();
 
-  if (!currentWallet?.phrase) {
+  if (!wallet?.phrase) {
     return;
   }
-  const words = currentWallet.phrase.split(' ').map(w => ({word: w}));
+  const words = wallet.phrase.split(' ').map(w => ({word: w}));
 
   const HeaderComponent = () => {
     return (
@@ -47,6 +61,7 @@ export const VerifyCreate = ({navigation, route}) => {
           onPress={() =>
             navigation.navigate('Verify', {
               random: words,
+              walletClientId: wallet.clientId,
             })
           }>
           <Text style={styles.btnTitle}>I`ve written it down</Text>

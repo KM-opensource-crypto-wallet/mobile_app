@@ -59,10 +59,17 @@ const ModalConfirmTransaction = ({
   const fingerprint = useSelector(isFingerprint);
   const isSubmittingRef = useRef(false);
 
+  // Which opening of this window a check belongs to: closed in the meantime,
+  // the check confirms nothing any more.
+  const openingRef = useRef(0);
+
   useEffect(() => {
     if (!visible) {
       isSubmittingRef.current = false;
     }
+    return () => {
+      openingRef.current += 1;
+    };
   }, [visible]);
 
   const triggerSuccess = useCallback(() => {
@@ -76,7 +83,13 @@ const ModalConfirmTransaction = ({
   // The vault's own biometric copy must open the vault; a bare sensor
   // "yes" is not enough. Without such a copy the password is asked.
   const handleFingerprintAuth = useCallback(async () => {
-    if (fingerprint && visible && (await verifySecretAccessBiometric())) {
+    const opening = openingRef.current;
+    if (
+      fingerprint &&
+      visible &&
+      (await verifySecretAccessBiometric()) &&
+      opening === openingRef.current
+    ) {
       triggerSuccess();
     }
   }, [fingerprint, triggerSuccess, visible]);
@@ -96,10 +109,14 @@ const ModalConfirmTransaction = ({
       return;
     }
     setVerifying(true);
+    const opening = openingRef.current;
     try {
       const {ok, waitSeconds} = await verifySecretAccessPassword(
         values.currentPassword,
       );
+      if (opening !== openingRef.current) {
+        return;
+      }
       if (ok) {
         setWaitMessage(null);
         triggerSuccess();

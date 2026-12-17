@@ -32,6 +32,8 @@ export const VerifyLoginScreen = ({navigation, route}) => {
   const dispatch = useDispatch();
   // On the way to a first backup the phrase page goes on to its confirmation.
   const isHideNextButton = !route?.params?.isBackup;
+  // The wallet to show; without it the active one.
+  const walletClientId = route?.params?.walletClientId;
   const [hide, setHide] = useState(true);
   const [wrong, setWrong] = useState(false);
   // Set while wrong passwords make the next try wait.
@@ -45,9 +47,9 @@ export const VerifyLoginScreen = ({navigation, route}) => {
   const handleFingerprintAuth = useCallback(async () => {
     if (fingerprint && (await verifySecretAccessBiometric())) {
       dispatch(fingerprintAuthSuccess(true));
-      navigation.navigate('VerifyCreate', {isHideNextButton});
+      navigation.navigate('VerifyCreate', {isHideNextButton, walletClientId});
     }
-  }, [dispatch, fingerprint, navigation, isHideNextButton]);
+  }, [dispatch, fingerprint, navigation, isHideNextButton, walletClientId]);
 
   useEffect(() => {
     dispatch(loadingOff());
@@ -72,7 +74,7 @@ export const VerifyLoginScreen = ({navigation, route}) => {
       setWaitMessage(null);
       dispatch(loadingOff());
       dispatch(fingerprintAuthSuccess(true));
-      navigation.navigate('VerifyCreate', {isHideNextButton});
+      navigation.navigate('VerifyCreate', {isHideNextButton, walletClientId});
     } else {
       setWrong(true);
       setWaitMessage(
