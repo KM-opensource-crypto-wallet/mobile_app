@@ -51,7 +51,6 @@ import DisplayTheme from 'screens/main/Settings/DisplayTheme';
 import WalletConnectRequestModal from 'components/WalletConnectRequestModal';
 import WalletConnectTransactionModal from 'components/WalletConnectTransactionModal';
 import AutoLock from 'screens/main/Settings/AutoLock';
-import SendNFT from 'screens/main/Home/SendNFT';
 import ImportWalletByPrivateKey from 'screens/main/ResetWallet/ImportWalletByPrivateKey';
 import EVMWalletDerivation from 'screens/main/Settings/EVMWalletDerivation';
 import TransactionList from 'screens/main/Home/TransactionList';
@@ -1112,21 +1111,6 @@ export const useRoute = isAuth => {
           })}
         />
 
-        <Stack.Screen
-          name="SendNFT"
-          component={SendNFT}
-          options={({navigation}) => ({
-            title: 'Send NFT',
-            headerLeft: () => (
-              <TouchableOpacity
-                style={styles.headerLeftStyle}
-                onPress={() => navigation.goBack()}>
-                <Back width="22" height="18" fill={theme.borderActiveColor} />
-              </TouchableOpacity>
-            ),
-            ...fadeTransition,
-          })}
-        />
         <Stack.Screen
           name="SendFunds"
           component={SendFunds}

@@ -35,7 +35,20 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
   InputType_Tags: {},
   SendPaymentOptions: {},
   OnchainConfirmationSpeed: {},
-  MaxFee: {},
+  MaxFee: {
+    Fixed: class {
+      constructor(inner) {
+        this.inner = inner;
+        this.tag = 'Fixed';
+      }
+    },
+    Rate: class {
+      constructor(inner) {
+        this.inner = inner;
+        this.tag = 'Rate';
+      }
+    },
+  },
   Fee: {},
   PaymentStatus: {Completed: 0, Pending: 1, Failed: 2},
 }));
@@ -226,6 +239,30 @@ describe('prepareLightning', () => {
     expect(request.paymentRequest.inner).toEqual({input: INVOICE});
     expect(request.amount).toBe(6608n);
     expect(result.fee).toBe(12n);
+  });
+});
+
+describe('approveClaimDepositRequest', () => {
+  it('caps the fee at the amount shown, not at that many sats per byte', async () => {
+    jest.resetModules();
+    const breez = require('@breeztech/breez-sdk-spark-react-native');
+    const helper = require('dok-wallet-blockchain-networks/helper');
+    const {
+      approveClaimDepositRequest,
+    } = require('myWallet/wallet-lightning.service');
+    helper.convertToSmallAmount.mockReturnValue('250');
+    const claimDeposit = jest.fn(async () => {});
+    breez.connect.mockImplementation(async () => ({claimDeposit}));
+    await expect(
+      approveClaimDepositRequest('wallet-a', {
+        txid: 'ab',
+        vout: 1,
+        fees: '0.0000025',
+      }),
+    ).resolves.toBe(true);
+    const {maxFee} = claimDeposit.mock.calls[0][0];
+    expect(maxFee.tag).toBe('Fixed');
+    expect(maxFee.inner).toEqual({amount: 250n});
   });
 });
 

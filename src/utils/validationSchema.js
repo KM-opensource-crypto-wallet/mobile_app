@@ -88,11 +88,6 @@ export const validationSchemaSchedulePayment = ({
       }),
   });
 
-export const validationSchemaSendNFT = () =>
-  Yup.object().shape({
-    send: Yup.string().required('Address is not valid!'),
-  });
-
 export const validationSchemaRegistration = Yup.object().shape({
   password: Yup.string()
     .required(

@@ -428,6 +428,16 @@ const PermitInfoSheet = forwardRef(
                       tokenSymbol || 'tokens'
                     } through Permit2. Your tokens stay in your wallet until you swap.`}
                   </Text>
+                  {!!permitAllowanceData?.spender && (
+                    <View style={styles.spenderBox}>
+                      <Text style={styles.spenderLabel}>
+                        Address that gets access
+                      </Text>
+                      <Text style={styles.spenderValue} selectable>
+                        {permitAllowanceData.spender}
+                      </Text>
+                    </View>
+                  )}
                   <View style={styles.cardsRow}>
                     <TouchableOpacity
                       style={[
@@ -849,6 +859,21 @@ const myStyles = theme =>
       color: theme.error,
       lineHeight: 18,
       marginBottom: 12,
+    },
+    spenderBox: {
+      marginBottom: 12,
+    },
+    spenderLabel: {
+      fontSize: 12,
+      fontFamily: 'Roboto-Regular',
+      color: theme.gray,
+      marginBottom: 2,
+    },
+    spenderValue: {
+      fontSize: 13,
+      fontFamily: 'Roboto-Regular',
+      color: theme.font,
+      fontWeight: '500',
     },
     feeRow: {
       flexDirection: 'row',

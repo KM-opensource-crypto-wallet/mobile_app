@@ -458,6 +458,16 @@ const AllowanceInfoSheet = forwardRef(
                       isExchange ? 'swap' : 'stake'
                     }.`}
                   </Text>
+                  {!!allowanceData?.spender && (
+                    <View style={styles.spenderBox}>
+                      <Text style={styles.spenderLabel}>
+                        Address that gets access
+                      </Text>
+                      <Text style={styles.spenderValue} selectable>
+                        {allowanceData.spender}
+                      </Text>
+                    </View>
+                  )}
                   <View style={styles.cardsRow}>
                     <TouchableOpacity
                       style={[
@@ -890,6 +900,21 @@ const myStyles = theme =>
       color: '#F44336',
       lineHeight: 18,
       marginBottom: 12,
+    },
+    spenderBox: {
+      marginBottom: 12,
+    },
+    spenderLabel: {
+      fontSize: 12,
+      fontFamily: 'Roboto-Regular',
+      color: theme.gray,
+      marginBottom: 2,
+    },
+    spenderValue: {
+      fontSize: 13,
+      fontFamily: 'Roboto-Regular',
+      color: theme.font,
+      fontWeight: '500',
     },
     feeRow: {
       flexDirection: 'row',

@@ -48,8 +48,8 @@ import {
   removeNotificationClickListener,
 } from 'utils/onesignal';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
-import {selectWalletConnectSessions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {clearWalletConnectStorageCache} from 'utils/asyncStorage';
+import {hasWalletConnectSessions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {clearWalletConnectStorage} from 'security/walletConnectStorage';
 import LoginModal from 'components/LoginModal';
 import {fetchRPCUrl} from 'dok-wallet-blockchain-networks/rpcUrls/rpcUrls';
 import {
@@ -96,6 +96,7 @@ import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/s
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CoinSyncWidget from 'components/CoinSyncWidget';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
+import {ensureAlertOwner} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {getMasterClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   addBreadcrumb,
@@ -137,10 +138,8 @@ const Main = () => {
   const lockTime = useSelector(getLockTime);
   const isReduxStoreLoad = useSelector(isReduxStoreLoaded);
   const kimlWalletLatestVersion = useSelector(getAndroidLatestVersion);
-  const walletConnectSessions = useSelector(
-    selectWalletConnectSessions,
-    shallowEqual,
-  );
+  // Of every wallet: leftovers are cleared only when no wallet has one.
+  const hasConnectedSites = useSelector(hasWalletConnectSessions);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   // const phrase = useSelector(getWalletPhrase);
   const routing = useRoute(hasAccount);
@@ -168,6 +167,13 @@ const Main = () => {
     setUserContext(masterClientId);
   }, [masterClientId]);
 
+  // Price alerts get an owner id of their own, once (best effort).
+  useEffect(() => {
+    if (masterClientId) {
+      dispatch(ensureAlertOwner());
+    }
+  }, [masterClientId, dispatch]);
+
   useEffect(() => {
     setSentryEnabled(errorReporting === true);
   }, [errorReporting]);
@@ -189,15 +195,15 @@ const Main = () => {
 
   const initializeWalletConnect = useCallback(async () => {
     try {
-      if (!Object.keys(walletConnectSessions).length) {
-        await clearWalletConnectStorageCache();
+      if (!hasConnectedSites) {
+        await clearWalletConnectStorage();
       }
       await initWalletConnect(WALLET_CONNECT_DATA);
       dispatch(setIsWalletConnectInitialized(true));
     } catch (e) {
       captureError(e, {tags: {area: 'walletconnect', op: 'init'}});
     }
-  }, [dispatch, walletConnectSessions]);
+  }, [dispatch, hasConnectedSites]);
 
   const getInitialUrlLink = async () => {
     try {
@@ -377,6 +383,7 @@ const Main = () => {
     dispatch(fetchSupportedBuyCryptoCurrency({fromDevice, country}));
     fetchAndCompareRpcUrls();
     dispatch(fetchCurrencies({checkNewCoins: true, ignoreLimit: true}));
+    // The NFT screens are gone; this only clears what older versions saved.
     setTimeout(() => {
       dispatch(resetNfts({}));
     }, 2000);

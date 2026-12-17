@@ -5,8 +5,8 @@ import {getSentAddressHistory} from 'dok-wallet-blockchain-networks/redux/sentAd
 import {getAddressBook} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSelector';
 
 /**
- * Look-alike address check for any screen that takes a recipient (send, NFT
- * send, swap to a custom address).
+ * Look-alike address check for any screen that takes a recipient (send, swap
+ * to a custom address).
  *
  * checkPoisoningThenProceed(address, proceed) runs `proceed` at once when the
  * address is not a look-alike of one the user sent to before or saved in the

@@ -12,13 +12,14 @@ import {
   removeAllWalletConnectSession,
   removeWalletConnectSession,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {shallowEqual, useDispatch, useSelector} from 'react-redux';
+import {shallowEqual, useDispatch, useSelector, useStore} from 'react-redux';
 import {
+  hasWalletConnectSessions,
   selectWalletConnectData,
   selectWalletConnectSessions,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {ThemeContext} from 'theme/ThemeContext';
-import {clearWalletConnectStorageCache} from 'utils/asyncStorage';
+import {clearWalletConnectStorage} from 'security/walletConnectStorage';
 import {chainLogoMap} from 'assets/chain_logo';
 
 const WalletConnectItem = ({onClose}) => {
@@ -39,6 +40,7 @@ const WalletConnectItem = ({onClose}) => {
   const {theme} = useContext(ThemeContext);
   const styles = MyStyles(theme);
   const dispatch = useDispatch();
+  const store = useStore();
 
   const onPressDisconnect = useCallback(
     async (sessionId, topic) => {
@@ -58,7 +60,10 @@ const WalletConnectItem = ({onClose}) => {
           onClose && onClose();
           dispatch(setWalletConnectConnection(false));
           sessionId && dispatch(removeAllWalletConnectSession());
-          clearWalletConnectStorageCache().then();
+          // Other wallets can still have connected sites.
+          if (!hasWalletConnectSessions(store.getState())) {
+            clearWalletConnectStorage().then();
+          }
         } else {
           dispatch(removeWalletConnectSession(sessionId));
         }
@@ -77,7 +82,7 @@ const WalletConnectItem = ({onClose}) => {
         console.error('Error in disconnect', e);
       }
     },
-    [allSessions.length, dispatch, onClose],
+    [allSessions.length, dispatch, onClose, store],
   );
 
   return allSessions.map((item, index) => {

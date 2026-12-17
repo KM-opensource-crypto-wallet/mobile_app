@@ -23,13 +23,15 @@ import myStyles from './VerifyLoginScreenStyles';
 import {IS_IOS} from 'utils/dimensions';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
 
-export const VerifyLoginScreen = ({navigation}) => {
+export const VerifyLoginScreen = ({navigation, route}) => {
   // Secrets are typed or shown here: no screenshots or screen recording.
   usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 
   const dispatch = useDispatch();
+  // On the way to a first backup the phrase page goes on to its confirmation.
+  const isHideNextButton = !route?.params?.isBackup;
   const [hide, setHide] = useState(true);
   const [wrong, setWrong] = useState(false);
   // Set while wrong passwords make the next try wait.
@@ -43,9 +45,9 @@ export const VerifyLoginScreen = ({navigation}) => {
   const handleFingerprintAuth = useCallback(async () => {
     if (fingerprint && (await verifySecretAccessBiometric())) {
       dispatch(fingerprintAuthSuccess(true));
-      navigation.navigate('VerifyCreate', {isHideNextButton: true});
+      navigation.navigate('VerifyCreate', {isHideNextButton});
     }
-  }, [dispatch, fingerprint, navigation]);
+  }, [dispatch, fingerprint, navigation, isHideNextButton]);
 
   useEffect(() => {
     dispatch(loadingOff());
@@ -70,7 +72,7 @@ export const VerifyLoginScreen = ({navigation}) => {
       setWaitMessage(null);
       dispatch(loadingOff());
       dispatch(fingerprintAuthSuccess(true));
-      navigation.navigate('VerifyCreate', {isHideNextButton: true});
+      navigation.navigate('VerifyCreate', {isHideNextButton});
     } else {
       setWrong(true);
       setWaitMessage(

@@ -501,8 +501,9 @@ export const approveClaimDepositRequest = async (phrase, txData) => {
     const claimRequest = {
       txid: txid,
       vout: vout,
-      maxFee: new MaxFee.Rate({
-        satPerVbyte: BigInt(convertToSmallAmount(fees, 8)),
+      // The fee the user agreed to, as a fixed amount in sats (not a rate).
+      maxFee: new MaxFee.Fixed({
+        amount: BigInt(convertToSmallAmount(fees, 8)),
       }),
     };
     await sdk.claimDeposit(claimRequest);

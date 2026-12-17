@@ -11,6 +11,7 @@ import {WebView} from 'react-native-webview';
 import {ThemeContext} from 'theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {IS_ANDROID} from 'utils/dimensions';
+import {readSellReturnUrl} from 'utils/sellReturnUrl';
 import myStyles from './WebViewModalStyles';
 
 const getHost = urlString => {
@@ -46,27 +47,9 @@ export const WebViewModal = props => {
     closeModal();
   };
 
-  function getQueryParams(urlString) {
-    // Create a URL object
-    const url = new URL(urlString);
-
-    // Retrieve the URLSearchParams object
-    const searchParams = url.searchParams;
-
-    // Build a standard JS object from the parameters
-    const paramsObj = {};
-    for (const [key, value] of searchParams.entries()) {
-      paramsObj[key] = value;
-    }
-    return paramsObj;
-  }
-
   const onShouldStartLoadWithRequest = request => {
-    if (
-      request.url.startsWith('https://dokwallet.app') ||
-      request.url.startsWith('https://www.dokwallet.app')
-    ) {
-      const queryParams = getQueryParams(request.url);
+    const queryParams = readSellReturnUrl(request.url);
+    if (queryParams) {
       closeModal(true, queryParams);
       return false;
     }
