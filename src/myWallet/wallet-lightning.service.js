@@ -58,6 +58,24 @@ const connectingMap = new Map();
 // closed again when it finishes instead of being kept.
 let session = 0;
 
+// A connect still opening when the session ends closes itself when it
+// finishes. Sign-out and "delete all data" wait for that (at most this long,
+// so a slow network cannot hold them), so nothing of it is left after them.
+const OPENING_WAIT_MS = 10000;
+const settleOpening = async opening => {
+  if (!opening.length) {
+    return;
+  }
+  let timer;
+  await Promise.race([
+    Promise.allSettled(opening),
+    new Promise(resolve => {
+      timer = setTimeout(resolve, OPENING_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+};
+
 const closeSdk = async sdk => {
   try {
     await sdk?.disconnect?.();
@@ -77,10 +95,11 @@ const closeSdk = async sdk => {
 export const disconnectAllLightning = async () => {
   session += 1;
   const sdks = [...sdkMap.values()];
+  const opening = [...connectingMap.values()];
   sdkMap.clear();
   connectingMap.clear();
   preparedPayments = createPreparedPayments();
-  await Promise.all(sdks.map(closeSdk));
+  await Promise.all([...sdks.map(closeSdk), settleOpening(opening)]);
 };
 registerLightningSessions(disconnectAllLightning);
 
@@ -95,6 +114,9 @@ const commonConnectSdk = async mnemonic => {
     // Disable automatic claiming
     config.maxDepositClaimFee = undefined;
     await mkdir(workingDir);
+    if (startedIn !== session) {
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+    }
 
     const seed = new Seed.Mnemonic({mnemonic});
 
@@ -104,6 +126,10 @@ const commonConnectSdk = async mnemonic => {
       storageDir: workingDir,
     });
   } catch (err) {
+    if (startedIn !== session) {
+      // Signed out (or a wallet hidden) meanwhile: nothing to report.
+      throw err;
+    }
     // Breez errors are UniFFI variants: the cause lives in .tag/.inner, which
     // a bare console.error drops -- leaving only "Error" with no message.
     console.error('❌ Connection error:', {

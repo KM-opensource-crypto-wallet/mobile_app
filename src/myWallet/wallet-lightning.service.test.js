@@ -256,16 +256,39 @@ describe('disconnectAllLightning', () => {
     state.gate = () => gate.promise;
 
     const pending = getBalance('wallet-a');
-    await disconnectAllLightning();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Sign-out returns only once that connection is closed.
+    let isDone = false;
+    const closing = disconnectAllLightning().then(() => {
+      isDone = true;
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(isDone).toBe(false);
     gate.release();
+    await closing;
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
     // The balance call fails (and getLightningBalance reports nothing)
     // because the session ended while it was connecting.
     expect(await pending).toBeUndefined();
-    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
 
     state.gate = null;
     expect(await getBalance('wallet-a')).toBe(balanceFor('wallet-a'));
     expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens no connection when the session ended before it started', async () => {
+    const {getBalance, connect, disconnectAllLightning} = load();
+    const fs = require('react-native-fs');
+    const folder = openGate();
+    fs.mkdir.mockImplementationOnce(() => folder.promise);
+    const pending = getBalance('wallet-a');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const closing = disconnectAllLightning();
+    folder.release();
+    await closing;
+    expect(await pending).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('is what the sign-out, hiding and wipe paths reach through lightningSessions', async () => {
