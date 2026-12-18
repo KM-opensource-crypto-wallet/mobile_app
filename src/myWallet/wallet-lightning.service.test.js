@@ -276,6 +276,26 @@ describe('disconnectAllLightning', () => {
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
+  it('makes a second sign-out wait for a connection still opening too', async () => {
+    const {getBalance, sdks, state, disconnectAllLightning} = load();
+    const gate = openGate();
+    state.gate = () => gate.promise;
+
+    const pending = getBalance('wallet-a');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const first = disconnectAllLightning();
+    let isSecondDone = false;
+    const second = disconnectAllLightning().then(() => {
+      isSecondDone = true;
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(isSecondDone).toBe(false);
+    gate.release();
+    await Promise.all([first, second]);
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(await pending).toBeUndefined();
+  });
+
   it('opens no connection when the session ended before it started', async () => {
     const {getBalance, connect, disconnectAllLightning} = load();
     const fs = require('react-native-fs');

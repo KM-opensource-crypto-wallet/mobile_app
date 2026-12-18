@@ -54,6 +54,9 @@ const sdkMap = new Map();
 // shared promise would hand wallet B the SDK of whichever wallet connected
 // first.
 const connectingMap = new Map();
+// Every connect until it has finished, also after a disconnectAllLightning
+// cleared connectingMap: each later sign-out waits for them too.
+const opening = new Set();
 // Counts disconnectAllLightning calls: a connect that started before one is
 // closed again when it finishes instead of being kept.
 let session = 0;
@@ -62,13 +65,13 @@ let session = 0;
 // finishes. Sign-out and "delete all data" wait for that (at most this long,
 // so a slow network cannot hold them), so nothing of it is left after them.
 const OPENING_WAIT_MS = 10000;
-const settleOpening = async opening => {
-  if (!opening.length) {
+const settleOpening = async () => {
+  if (!opening.size) {
     return;
   }
   let timer;
   await Promise.race([
-    Promise.allSettled(opening),
+    Promise.allSettled([...opening]),
     new Promise(resolve => {
       timer = setTimeout(resolve, OPENING_WAIT_MS);
     }),
@@ -95,11 +98,10 @@ const closeSdk = async sdk => {
 export const disconnectAllLightning = async () => {
   session += 1;
   const sdks = [...sdkMap.values()];
-  const opening = [...connectingMap.values()];
   sdkMap.clear();
   connectingMap.clear();
   preparedPayments = createPreparedPayments();
-  await Promise.all([...sdks.map(closeSdk), settleOpening(opening)]);
+  await Promise.all([...sdks.map(closeSdk), settleOpening()]);
 };
 registerLightningSessions(disconnectAllLightning);
 
@@ -171,9 +173,11 @@ async function connectToSdk(phrase) {
   }
   const promise = commonConnectSdk(mnemonic);
   connectingMap.set(key, promise);
+  opening.add(promise);
   try {
     return await promise;
   } finally {
+    opening.delete(promise);
     // Only this connect's own entry: after a disconnectAllLightning a newer
     // connect for the same wallet may be in the map.
     if (connectingMap.get(key) === promise) {
