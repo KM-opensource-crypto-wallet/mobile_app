@@ -16,31 +16,78 @@ import {
 } from '@breeztech/breez-sdk-spark-react-native';
 
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
-import {DocumentDirectoryPath, mkdir} from 'react-native-fs';
+import {mkdir} from 'react-native-fs';
+import {sha256, toUtf8Bytes} from 'ethers';
 import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
 import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {captureError} from 'services/logger';
+import {
+  lightningStorageDir,
+  registerLightningSessions,
+} from 'myWallet/lightningSessions';
+
+// Map keys must not be the mnemonic itself: a Map key is a live string that
+// survives for the process lifetime. A SHA-256 of it is enough to tell
+// wallets apart (same as web).
+const sdkKeyOf = mnemonic => sha256(toUtf8Bytes(String(mnemonic ?? '')));
+
+// Callers pass the wallet's phrase from the store, which is absent while the
+// wallet is hidden or after sign-out. Such a call is refused: answering it
+// with another wallet's connection would act on the wrong wallet.
+export const LIGHTNING_NO_PHRASE_MESSAGE =
+  'Lightning is not available: the recovery phrase of this wallet is not loaded.';
+const LIGHTNING_SESSION_ENDED_MESSAGE =
+  'Lightning connection closed: the session ended while it was opening.';
 
 // Prepared (priced) payments, per wallet connection, recipient and amount.
-const preparedPayments = createPreparedPayments();
-// Connected instances, keyed by mnemonic. This is the single source of truth:
-// never gate a lookup on a mutable "current instance" global, or a failed
-// connect for one wallet makes the next call re-connect an already-live one.
+// Replaced (emptied) by disconnectAllLightning.
+let preparedPayments = createPreparedPayments();
+// Connected instances, keyed by sdkKeyOf(mnemonic). This is the single source
+// of truth: never gate a lookup on a mutable "current instance" global, or a
+// failed connect for one wallet makes the next call re-connect an already-live
+// one.
 const sdkMap = new Map();
-// In-flight connects, keyed by mnemonic. Keying matters: a single shared
-// promise would hand wallet B the SDK of whichever wallet connected first.
+// In-flight connects, keyed by sdkKeyOf(mnemonic). Keying matters: a single
+// shared promise would hand wallet B the SDK of whichever wallet connected
+// first.
 const connectingMap = new Map();
-// Only for callers that pass no phrase at all (getChain is called with
-// currentWallet?.phrase, which can be undefined).
-let lastConnectedSdk = null;
+// Counts disconnectAllLightning calls: a connect that started before one is
+// closed again when it finishes instead of being kept.
+let session = 0;
+
+const closeSdk = async sdk => {
+  try {
+    await sdk?.disconnect?.();
+  } catch (error) {
+    captureError(error, {
+      level: 'warning',
+      tags: {area: 'lightning', op: 'disconnect'},
+    });
+  }
+};
+
+/**
+ * Closes every Lightning connection and forgets what was prepared with them
+ * (sign-out, hiding a wallet, delete all data). The next call with a phrase
+ * connects again.
+ */
+export const disconnectAllLightning = async () => {
+  session += 1;
+  const sdks = [...sdkMap.values()];
+  sdkMap.clear();
+  connectingMap.clear();
+  preparedPayments = createPreparedPayments();
+  await Promise.all(sdks.map(closeSdk));
+};
+registerLightningSessions(disconnectAllLightning);
 
 const commonConnectSdk = async mnemonic => {
-  const workingDir = `${DocumentDirectoryPath.replace(
-    'file://',
-    '',
-  )}/breezSdkSpark`;
+  const workingDir = lightningStorageDir();
+  const startedIn = session;
+  let sdk;
   try {
     const network = IS_SANDBOX ? Network.Regtest : Network.Mainnet;
     let config = defaultConfig(network);
@@ -51,14 +98,11 @@ const commonConnectSdk = async mnemonic => {
 
     const seed = new Seed.Mnemonic({mnemonic});
 
-    const sdk = await connect({
+    sdk = await connect({
       config,
       seed,
       storageDir: workingDir,
     });
-    sdkMap.set(mnemonic, sdk);
-    lastConnectedSdk = sdk;
-    return sdk;
   } catch (err) {
     // Breez errors are UniFFI variants: the cause lives in .tag/.inner, which
     // a bare console.error drops -- leaving only "Error" with no message.
@@ -74,29 +118,41 @@ const commonConnectSdk = async mnemonic => {
     // not invalidate another wallet's working instance.
     throw err;
   }
+  if (startedIn !== session) {
+    // Signed out (or a wallet hidden) while this was connecting.
+    await closeSdk(sdk);
+    throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+  }
+  sdkMap.set(sdkKeyOf(mnemonic), sdk);
+  return sdk;
 };
 
 async function connectToSdk(phrase) {
   const mnemonic = phrase;
   if (!mnemonic) {
-    return lastConnectedSdk;
+    throw new Error(LIGHTNING_NO_PHRASE_MESSAGE);
   }
-  const existing = sdkMap.get(mnemonic);
+  const key = sdkKeyOf(mnemonic);
+  const existing = sdkMap.get(key);
   if (existing) {
     return existing;
   }
   // Per mnemonic, so a concurrent connect for a DIFFERENT wallet is never
   // handed this wallet's in-flight promise.
-  const inflight = connectingMap.get(mnemonic);
+  const inflight = connectingMap.get(key);
   if (inflight) {
     return inflight;
   }
   const promise = commonConnectSdk(mnemonic);
-  connectingMap.set(mnemonic, promise);
+  connectingMap.set(key, promise);
   try {
     return await promise;
   } finally {
-    connectingMap.delete(mnemonic);
+    // Only this connect's own entry: after a disconnectAllLightning a newer
+    // connect for the same wallet may be in the map.
+    if (connectingMap.get(key) === promise) {
+      connectingMap.delete(key);
+    }
   }
 }
 

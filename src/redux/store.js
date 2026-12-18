@@ -50,6 +50,7 @@ import {
 } from 'dok-wallet-blockchain-networks/security/vaultSync';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {isRestoringFromVault} from 'security/restoreState';
+import {createCloseLightningOnHide} from 'myWallet/lightningSessions';
 import {blockWrites, mmkvStorage} from './storage/mmkvStorage';
 import {createTimedSerialize} from './storage/persistTiming';
 
@@ -202,6 +203,11 @@ persistFlush.startListening({
   },
 });
 
+// A hidden wallet's keys left memory: its Lightning connection closes too.
+const closeLightningOnHide = createCloseLightningOnHide(
+  walletsSlice.actions.clearWalletKeys,
+);
+
 const store = configureStore({
   reducer: rootReducer,
   middleware: getDefaultMiddleware =>
@@ -213,6 +219,7 @@ const store = configureStore({
         guardFailedRehydrate,
         vaultSync.middleware,
         persistFlush.middleware,
+        closeLightningOnHide.middleware,
       )
       .concat(rejectedActionBreadcrumb),
 });

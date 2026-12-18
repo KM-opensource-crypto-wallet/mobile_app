@@ -56,6 +56,14 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/tmp/docs',
   mkdir: jest.fn(() => Promise.resolve()),
+  exists: jest.fn(() => Promise.resolve(true)),
+  unlink: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('services/logger', () => ({
+  captureError: jest.fn(),
+  addBreadcrumb: jest.fn(),
+  logger: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
 }));
 
 jest.mock('dok-wallet-blockchain-networks/config/config', () => ({
@@ -75,17 +83,32 @@ global.__DEV__ = false;
 const load = () => {
   jest.resetModules();
   const breez = require('@breeztech/breez-sdk-spark-react-native');
-  const {getLightningBalance} = require('myWallet/wallet-lightning.service');
+  const service = require('myWallet/wallet-lightning.service');
   // `gate` lets a test hold connects open (to force real overlap) or reject.
   const state = {gate: null};
+  // Every SDK handed out, in connect order, so a test can see which were
+  // closed.
+  const sdks = [];
   breez.connect.mockImplementation(async ({seed}) => {
     const mnemonic = seed.mnemonic;
     if (state.gate) {
       await state.gate(mnemonic);
     }
-    return {getInfo: async () => ({balanceSats: balanceFor(mnemonic)})};
+    const sdk = {
+      mnemonic,
+      getInfo: async () => ({balanceSats: balanceFor(mnemonic)}),
+      disconnect: jest.fn(async () => {}),
+    };
+    sdks.push(sdk);
+    return sdk;
   });
-  return {getBalance: getLightningBalance, connect: breez.connect, state};
+  return {
+    ...service,
+    getBalance: service.getLightningBalance,
+    connect: breez.connect,
+    state,
+    sdks,
+  };
 };
 
 const openGate = () => {
@@ -165,13 +188,23 @@ describe('connectToSdk wallet isolation', () => {
   });
 
   describe('with no phrase', () => {
-    it('falls back to the most recently connected wallet', async () => {
+    // A wallet whose phrase is not in memory (signed out, hidden) must never
+    // be served by another wallet's connection.
+    it('never hands out the connection of another wallet', async () => {
       const {getBalance, connect} = load();
       await getBalance('wallet-a');
       connect.mockClear();
 
-      expect(await getBalance(undefined)).toBe(balanceFor('wallet-a'));
+      expect(await getBalance(undefined)).toBeUndefined();
       expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('refuses with a clear error instead of using any connection', async () => {
+      const {prepareLightning, getBalance} = load();
+      await getBalance('wallet-a');
+      await expect(
+        prepareLightning(undefined, 'invoice-1', '0.001'),
+      ).rejects.toThrow(/recovery phrase/);
     });
 
     it('resolves without throwing when nothing is connected yet', async () => {
@@ -179,6 +212,120 @@ describe('connectToSdk wallet isolation', () => {
       expect(await getBalance(undefined)).toBeUndefined();
       expect(connect).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('disconnectAllLightning', () => {
+  it('closes every connection, and the next call connects again', async () => {
+    const {getBalance, connect, sdks, disconnectAllLightning} = load();
+    await getBalance('wallet-a');
+    await getBalance('wallet-b');
+    expect(connect).toHaveBeenCalledTimes(2);
+
+    await disconnectAllLightning();
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(sdks[1].disconnect).toHaveBeenCalledTimes(1);
+
+    expect(await getBalance('wallet-a')).toBe(balanceFor('wallet-a'));
+    expect(connect).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a connection that fails to close and still closes the others', async () => {
+    const {getBalance, connect, sdks, disconnectAllLightning} = load();
+    const {captureError} = require('services/logger');
+    await getBalance('wallet-a');
+    await getBalance('wallet-b');
+    sdks[0].disconnect.mockRejectedValueOnce(new Error('close failed'));
+
+    await expect(disconnectAllLightning()).resolves.toBeUndefined();
+    expect(sdks[1].disconnect).toHaveBeenCalledTimes(1);
+    expect(captureError).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'close failed'}),
+      expect.objectContaining({
+        tags: expect.objectContaining({area: 'lightning'}),
+      }),
+    );
+    // Nothing of the closed session is reused.
+    await getBalance('wallet-a');
+    expect(connect).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes a connection that was still opening and does not keep it', async () => {
+    const {getBalance, connect, sdks, state, disconnectAllLightning} = load();
+    const gate = openGate();
+    state.gate = () => gate.promise;
+
+    const pending = getBalance('wallet-a');
+    await disconnectAllLightning();
+    gate.release();
+    // The balance call fails (and getLightningBalance reports nothing)
+    // because the session ended while it was connecting.
+    expect(await pending).toBeUndefined();
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+
+    state.gate = null;
+    expect(await getBalance('wallet-a')).toBe(balanceFor('wallet-a'));
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('is what the sign-out, hiding and wipe paths reach through lightningSessions', async () => {
+    const {getBalance, sdks} = load();
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    await getBalance('wallet-a');
+    await disconnectAllLightning();
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('lightningSessions before the Lightning service is loaded', () => {
+  it('has nothing to close and does not load the SDK', async () => {
+    jest.resetModules();
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    await expect(disconnectAllLightning()).resolves.toBeUndefined();
+    const breez = require('@breeztech/breez-sdk-spark-react-native');
+    expect(breez.connect).not.toHaveBeenCalled();
+  });
+
+  it("removes the SDK's data folder on the device", async () => {
+    jest.resetModules();
+    const fs = require('react-native-fs');
+    const {removeLightningStorage} = require('myWallet/lightningSessions');
+    fs.exists.mockResolvedValueOnce(true);
+    await removeLightningStorage();
+    expect(fs.unlink).toHaveBeenCalledWith('/tmp/docs/breezSdkSpark');
+  });
+
+  it("closes every connection once a hidden wallet's keys leave memory", async () => {
+    jest.resetModules();
+    const {configureStore, createAction} = require('@reduxjs/toolkit');
+    const {
+      createCloseLightningOnHide,
+      registerLightningSessions,
+    } = require('myWallet/lightningSessions');
+    const close = jest.fn(async () => {});
+    registerLightningSessions(close);
+    const keysCleared = createAction('wallets/clearWalletKeys');
+    const listener = createCloseLightningOnHide(keysCleared);
+    const store = configureStore({
+      reducer: (state = {}) => state,
+      middleware: getDefault => getDefault().prepend(listener.middleware),
+    });
+
+    store.dispatch({type: 'wallets/setWalletRevealed'});
+    expect(close).not.toHaveBeenCalled();
+    store.dispatch(keysCleared({clientIds: ['w1']}));
+    await Promise.resolve();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when the SDK never stored anything', async () => {
+    jest.resetModules();
+    const fs = require('react-native-fs');
+    const {removeLightningStorage} = require('myWallet/lightningSessions');
+    fs.exists.mockResolvedValueOnce(false);
+    fs.unlink.mockClear();
+    await removeLightningStorage();
+    expect(fs.unlink).not.toHaveBeenCalled();
   });
 });
 
@@ -291,12 +438,22 @@ describe('sendLightning', () => {
           }),
         })),
         sendPayment: jest.fn(async () => ({payment: {id: `paid-${wallet}`}})),
+        disconnect: jest.fn(async () => {}),
       };
       return sdks[wallet];
     });
     return {...service, sdks};
   };
   const UUID = /^[0-9a-f-]{36}$/;
+
+  it('prepares again after a sign-out instead of sending what was priced before it', async () => {
+    const {prepareLightning, sendLightning, disconnectAllLightning, sdks} =
+      loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await disconnectAllLightning();
+    await sendLightning('wallet-a', 'invoice-1', '0.001');
+    expect(sdks['wallet-a'].prepareSendPayment).toHaveBeenCalledTimes(2);
+  });
 
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});

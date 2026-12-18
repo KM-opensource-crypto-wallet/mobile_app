@@ -3,7 +3,12 @@
  *
  *   npx jest src/utils/appLock.test.js
  */
-import {SELF_INITIATED_GRACE_MS, shouldLockOnReturn} from 'utils/appLock';
+import {
+  SELF_INITIATED_GRACE_MS,
+  isPreAuthRoute,
+  shouldLockOnReturn,
+  shouldShowHomeAfterRehide,
+} from 'utils/appLock';
 
 const MIN = 60 * 1000;
 const away = {wall: 1_800_000_000_000, monotonic: 5000};
@@ -59,5 +64,57 @@ describe('shouldLockOnReturn', () => {
     ).toBe(false);
     expect(check(after(1000), undefined)).toBe(true);
     expect(check(after(1000), 'x')).toBe(true);
+  });
+});
+
+describe('isPreAuthRoute', () => {
+  it('is true for the sign-in screen and the screens before an account exists', () => {
+    for (const route of [
+      'Login',
+      'CarouselCards',
+      'Registration',
+      'RestoreFromDevice',
+    ]) {
+      expect(isPreAuthRoute(route)).toBe(true);
+    }
+  });
+
+  it('is false for the wallet screens', () => {
+    expect(isPreAuthRoute('Home')).toBe(false);
+    expect(isPreAuthRoute('Sidebar')).toBe(false);
+    expect(isPreAuthRoute('Transfer')).toBe(false);
+  });
+});
+
+describe('shouldShowHomeAfterRehide', () => {
+  const changed = {walletBefore: 'hidden', walletAfter: 'visible'};
+
+  it('shows Home when hiding on background changed the current wallet', () => {
+    expect(shouldShowHomeAfterRehide({...changed, routeName: 'Transfer'})).toBe(
+      true,
+    );
+  });
+
+  it('never leaves the sign-in screen, or a screen before it', () => {
+    expect(shouldShowHomeAfterRehide({...changed, routeName: 'Login'})).toBe(
+      false,
+    );
+    expect(
+      shouldShowHomeAfterRehide({...changed, routeName: 'Registration'}),
+    ).toBe(false);
+  });
+
+  it('stays put when the current wallet did not change', () => {
+    expect(
+      shouldShowHomeAfterRehide({
+        walletBefore: 'visible',
+        walletAfter: 'visible',
+        routeName: 'Transfer',
+      }),
+    ).toBe(false);
+  });
+
+  it('stays put while no screen is shown yet', () => {
+    expect(shouldShowHomeAfterRehide({...changed, routeName: ''})).toBe(false);
   });
 });

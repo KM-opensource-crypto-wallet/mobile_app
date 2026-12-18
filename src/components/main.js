@@ -63,7 +63,12 @@ import {
 } from 'react-native-device-info';
 import {IS_ANDROID, IS_IOS} from 'utils/dimensions';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
-import {markBackground, shouldLockOnReturn} from 'utils/appLock';
+import {
+  isPreAuthRoute,
+  markBackground,
+  shouldLockOnReturn,
+  shouldShowHomeAfterRehide,
+} from 'utils/appLock';
 import {isInAppBrowserSessionActive} from 'utils/inAppBrowser';
 import {openPushLink} from 'utils/pushLink';
 import {getCountry} from 'react-native-localize';
@@ -105,13 +110,6 @@ import {
   setSentryEnabled,
   setUserContext,
 } from 'services/logger';
-
-// Only truly pre-auth screens belong here. Screens whose buttons redirect
-// outside the app (in-app browser, Linking, permission dialogs) are handled
-// by the click-driven self-initiated-background suppression in the AppState
-// listener instead of a blanket route exclusion, so a genuine background on
-// them still locks the app.
-const unsecureRoute = ['CarouselCards', 'Registration', 'RestoreFromDevice'];
 
 let lastCallTimeStamp;
 
@@ -412,8 +410,7 @@ const Main = () => {
           // Time away by the device clock and by a clock it cannot change;
           // a trip the app started itself locks too after a short grace.
           if (
-            currentRouteName !== 'Login' &&
-            !unsecureRoute.includes(currentRouteName) &&
+            !isPreAuthRoute(currentRouteName) &&
             shouldLockOnReturn({
               away: backgroundAt.current,
               now: markBackground(),
@@ -456,7 +453,15 @@ const Main = () => {
               store.getState(),
             );
 
-            if (walletClientIdAfterRehide !== walletClientIdBeforeRehide) {
+            // Not from the sign-in screen: Home would open without the
+            // password.
+            if (
+              shouldShowHomeAfterRehide({
+                routeName: currentRouteName,
+                walletBefore: walletClientIdBeforeRehide,
+                walletAfter: walletClientIdAfterRehide,
+              })
+            ) {
               MainNavigation.reset({
                 index: 0,
                 routes: [{name: 'Sidebar'}],
