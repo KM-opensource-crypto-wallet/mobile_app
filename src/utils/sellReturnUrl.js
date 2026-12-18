@@ -4,7 +4,16 @@
  * https and exactly one of these hosts (a longer host that starts the same
  * way is another site).
  */
-const RETURN_HOSTS = ['dokwallet.app', 'www.dokwallet.app'];
+// The host the SellCrypto screen asks the backend for (return_host).
+export const SELL_RETURN_HOST = 'app.dokwallet.com';
+
+const RETURN_HOSTS = [
+  SELL_RETURN_HOST,
+  'www.app.dokwallet.com',
+  // What the backend answers without return_host (older backends too).
+  'dokwallet.app',
+  'www.dokwallet.app',
+];
 
 /** The query of the return page as an object, or null for any other URL. */
 export const readSellReturnUrl = urlString => {

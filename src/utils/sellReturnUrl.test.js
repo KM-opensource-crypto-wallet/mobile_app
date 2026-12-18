@@ -4,7 +4,7 @@
  *
  *   npx jest src/utils/sellReturnUrl.test.js
  */
-import {readSellReturnUrl} from 'utils/sellReturnUrl';
+import {SELL_RETURN_HOST, readSellReturnUrl} from 'utils/sellReturnUrl';
 
 const QUERY = '?depositWalletAddress=abc&baseCurrencyAmount=1.5';
 
@@ -14,11 +14,23 @@ describe('readSellReturnUrl', () => {
     'https://www.dokwallet.app/home/send/send-funds',
     'https://dokwallet.app',
     'HTTPS://DOKWALLET.APP/done',
+    'https://app.dokwallet.com/home/send/send-funds',
+    'https://www.app.dokwallet.com/home/send/send-funds',
+    'HTTPS://APP.DOKWALLET.COM/done',
   ])('reads the query of our page: %s', url => {
     expect(readSellReturnUrl(`${url}${QUERY}`)).toEqual({
       depositWalletAddress: 'abc',
       baseCurrencyAmount: '1.5',
     });
+  });
+
+  it('catches the host the app asks the backend for', () => {
+    expect(SELL_RETURN_HOST).toBe('app.dokwallet.com');
+    expect(
+      readSellReturnUrl(
+        `https://${SELL_RETURN_HOST}/home/send/send-funds${QUERY}`,
+      ),
+    ).not.toBeNull();
   });
 
   it.each([
@@ -29,6 +41,12 @@ describe('readSellReturnUrl', () => {
     'https://dokwallet.app:8443/done',
     'http://dokwallet.app/done',
     'https://example.com/?next=https://dokwallet.app',
+    'https://app.dokwallet.com.example.com/done',
+    'https://app.dokwallet.com@example.com/done',
+    'https://app.dokwallet.com:8443/done',
+    'http://app.dokwallet.com/done',
+    'https://evilapp.dokwallet.com/done',
+    'https://dokwallet.com/done',
     'about:blank',
     '',
     undefined,
