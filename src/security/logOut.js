@@ -33,3 +33,9 @@ export const logOut = () => async (dispatch, getState) => {
   dispatch(fingerprintAuthOut());
   await disconnectAllLightning();
 };
+
+/** The menu's Logout: no confirmation, since nothing is deleted. */
+export const logOutAndShowLogin = navigation => async dispatch => {
+  await dispatch(logOut());
+  navigation.reset({index: 0, routes: [{name: 'Login'}]});
+};

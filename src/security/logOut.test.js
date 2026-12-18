@@ -23,7 +23,11 @@ jest.mock('myWallet/lightningSessions', () => ({
 }));
 
 import {disconnectAllLightning} from 'myWallet/lightningSessions';
-import {logOut, revealedHiddenWalletIds} from 'security/logOut';
+import {
+  logOut,
+  logOutAndShowLogin,
+  revealedHiddenWalletIds,
+} from 'security/logOut';
 
 const WALLETS = [
   {clientId: 'plain'},
@@ -97,5 +101,36 @@ describe('logOut', () => {
     const dispatched = await run([{clientId: 'plain'}]);
     expect(dispatched).toEqual([{type: 'auth/fingerprintAuthOut'}]);
     expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('logOutAndShowLogin', () => {
+  beforeEach(() => {
+    mockOrder.length = 0;
+    jest.clearAllMocks();
+  });
+
+  it('logs out first, then shows only the sign-in screen', async () => {
+    const navigation = {
+      reset: jest.fn(() => mockOrder.push('reset')),
+    };
+    const dispatch = action => {
+      if (typeof action === 'function') {
+        return action(dispatch, () => ({wallets: {allWallets: WALLETS}}));
+      }
+      mockOrder.push(action.type);
+      return action;
+    };
+    await logOutAndShowLogin(navigation)(dispatch);
+    expect(navigation.reset).toHaveBeenCalledWith({
+      index: 0,
+      routes: [{name: 'Login'}],
+    });
+    expect(mockOrder).toEqual([
+      'wallets/setWalletRevealed',
+      'auth/fingerprintAuthOut',
+      'disconnectLightning',
+      'reset',
+    ]);
   });
 });

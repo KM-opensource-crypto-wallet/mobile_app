@@ -8,7 +8,6 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import {Modal, Text, TextInput} from 'react-native-paper';
-import {logOut} from 'security/logOut';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalResetStyles';
 import {useDispatch} from 'react-redux';
@@ -59,13 +58,6 @@ const ModalReset = ({visible, hideModal, navigation, page}) => {
       await wipeAccountAndRestart({dispatch, reason: list});
     } else {
       hideModal(false);
-      // Hides revealed hidden wallets again and closes Lightning before the
-      // sign-in screen shows.
-      await dispatch(logOut());
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'Login'}],
-      });
     }
   };
 
