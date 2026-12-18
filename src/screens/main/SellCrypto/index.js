@@ -41,6 +41,7 @@ import {fetchSellCryptoQuote} from 'dok-wallet-blockchain-networks/redux/sellCry
 import {setRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {fetchSellCryptoPaymentDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {fetchSellCryptoUrl} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {SELL_RETURN_HOST} from 'utils/sellReturnUrl';
 import {initiateSellCryptoTransfer} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
@@ -134,6 +135,7 @@ const SellCrypto = ({navigation}) => {
         amount: validateNumber(formikRef?.current?.values?.amount) || '0',
         fiatCurrency: formikRef?.current?.values?.fiatCurrency,
         quoteId: item?.extraData?.id,
+        return_host: SELL_RETURN_HOST,
       };
 
       if (item?.extraData?.url) {

@@ -142,12 +142,6 @@ const myStyles = theme =>
       fontFamily: 'Roboto-Regular',
       marginBottom: 12,
     },
-    nftHeroImage: {
-      width: 80,
-      height: 80,
-      borderRadius: 12,
-      marginBottom: 12,
-    },
     batchCard: {
       backgroundColor: theme.backgroundColor,
       marginHorizontal: 16,

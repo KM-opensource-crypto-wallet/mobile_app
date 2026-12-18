@@ -32,6 +32,7 @@ import {
   selectWalletChainName,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
+import {createTokenLookup} from 'dok-wallet-blockchain-networks/helper/tokenLookup';
 import {ThemeContext} from 'theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
@@ -67,6 +68,7 @@ const ModalAddToken = ({
 
   const dispatch = useDispatch();
   const chainRef = useRef();
+  const tokenLookupRef = useRef(createTokenLookup());
   const keyboardHeight = useKeyboardHeight();
 
   const chain_name = useSelector(selectWalletChainName);
@@ -150,36 +152,30 @@ const ModalAddToken = ({
     }));
   }, [networkInput?.value, setErrors]);
 
+  // Fills the form from the contract (helper/tokenLookup): the previous
+  // address's fields are cleared first and a late answer for it is dropped.
   const checkAddressData = useCallback(
     async localContractAddress => {
-      const isValidAddress = chainRef.current?.isValidAddress({
-        address: localContractAddress,
-      });
-      if (isValidAddress) {
-        const resp = await chainRef?.current?.getContract?.({
-          contractAddress: localContractAddress,
-        });
-        if (resp?.name) {
-          setTokenForm(prevState => ({...prevState, name: resp?.name}));
-          setErrors({});
-        } else {
-          showAddressError();
-        }
-        if (resp?.decimals) {
-          setTokenForm(prevState => ({
-            ...prevState,
-            decimal: resp?.decimals?.toString(),
-          }));
-        }
-        if (resp?.symbol) {
-          setTokenForm(prevState => ({...prevState, symbol: resp?.symbol}));
-        }
-        if (resp?.icon) {
-          setTokenForm(prevState => ({...prevState, icon: resp?.icon}));
-        }
-      } else {
-        showAddressError();
+      setTokenForm(prevState => ({
+        ...prevState,
+        name: '',
+        decimal: '',
+        symbol: '',
+        icon: '',
+      }));
+      const result = await tokenLookupRef.current(
+        localContractAddress,
+        chainRef.current,
+      );
+      if (!result) {
+        return;
       }
+      if (result.error) {
+        showAddressError();
+        return;
+      }
+      setErrors({});
+      setTokenForm(prevState => ({...prevState, ...result.fields}));
     },
     [showAddressError],
   );

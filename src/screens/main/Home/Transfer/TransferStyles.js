@@ -71,13 +71,6 @@ const myStyles = theme =>
     formInput: {
       flex: 1,
     },
-    imageStyle: {
-      height: 120,
-      width: 120,
-    },
-    centerView: {
-      alignItems: 'center',
-    },
     button: {
       height: 56,
       borderRadius: 12,

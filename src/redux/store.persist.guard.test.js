@@ -67,7 +67,6 @@ jest.mock('utils/xmtp', () => ({}));
 jest.mock('utils/asyncStorage', () => ({
   getAsyncStorageData: jest.fn(async () => 'true'),
   storeAsyncStorageData: jest.fn(async () => {}),
-  clearWalletConnectStorageCache: jest.fn(async () => {}),
 }));
 jest.mock('dok-wallet-blockchain-networks/security/vaultCore', () => {
   const actual = jest.requireActual(

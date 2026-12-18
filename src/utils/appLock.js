@@ -50,3 +50,30 @@ export const shouldLockOnReturn = ({away, now, lockMinutes, selfInitiated}) => {
   }
   return Math.max(wallElapsed, monotonicElapsed) >= limit;
 };
+
+// Only truly pre-auth screens belong here: the sign-in screen and the ones
+// shown before an account exists. Screens whose buttons redirect outside the
+// app (in-app browser, Linking, permission dialogs) are handled by the
+// click-driven self-initiated-background suppression in the AppState listener
+// instead of a blanket route exclusion, so a genuine background on them still
+// locks the app.
+export const PRE_AUTH_ROUTES = Object.freeze([
+  'Login',
+  'CarouselCards',
+  'Registration',
+  'RestoreFromDevice',
+]);
+
+/** The auto-lock does not apply on these, and nothing leaves them for the wallet. */
+export const isPreAuthRoute = routeName => PRE_AUTH_ROUTES.includes(routeName);
+
+/**
+ * After the background re-hide: whether to reset to Home because the current
+ * wallet changed. Never from the sign-in screen (or one before it): that would
+ * open the wallet without the password.
+ */
+export const shouldShowHomeAfterRehide = ({
+  routeName,
+  walletBefore,
+  walletAfter,
+}) => walletBefore !== walletAfter && !!routeName && !isPreAuthRoute(routeName);

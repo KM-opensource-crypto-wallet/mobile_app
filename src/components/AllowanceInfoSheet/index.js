@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import {BottomSheetView} from '@gorhom/bottom-sheet';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import ApprovalSpender from 'components/ApprovalSpender';
 import DokBottomSheet from 'components/BottomSheet';
 import {ThemeContext} from 'theme/ThemeContext';
 import BigNumber from 'bignumber.js';
@@ -458,6 +459,7 @@ const AllowanceInfoSheet = forwardRef(
                       isExchange ? 'swap' : 'stake'
                     }.`}
                   </Text>
+                  <ApprovalSpender spender={allowanceData?.spender} />
                   <View style={styles.cardsRow}>
                     <TouchableOpacity
                       style={[

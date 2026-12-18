@@ -48,7 +48,6 @@ import {
   getBalanceForNativeCoin,
   getCurrentWalletPhrase,
   getFailedTransaction,
-  selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import Loading from 'components/Loading';
 import BigNumber from 'bignumber.js';
@@ -65,8 +64,6 @@ import {
   selectExchangeToName,
   selectSelectedExchangeChain,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors';
-import FastImage from '@d11/react-native-fast-image';
-import DefaultDokWalletImage from 'components/DefaultDokWalletImage';
 import ValidatorItem from 'components/ValidatorItem';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
@@ -87,12 +84,10 @@ const buildTransferContext = ({
   selectedFromAsset,
   selectedFromWallet,
   amountFrom,
-  currentWallet,
 }) => {
   const {
     isSendFundScreen,
     isExchangeScreen,
-    isSendNFT,
     isStakingScreen,
     isVoteStakingScreen,
     isSellCryptoScreen,
@@ -108,11 +103,10 @@ const buildTransferContext = ({
         ? transferData?.currentCoin?.address
         : isExchangeScreen
         ? selectedFromAsset?.address
-        : transferData?.selectedNFT?.coin?.address,
+        : undefined,
     // `from` of the sendFunds payload (mode set differs from fromForEstimate)
     fromForSend:
       isStakingScreen ||
-      isSendNFT ||
       isVoteStakingScreen ||
       isSellCryptoScreen ||
       isBatchTransaction
@@ -133,31 +127,11 @@ const buildTransferContext = ({
         ? amountFrom
         : '0',
     // `contractAddress` of the estimate-fee poll payload
-    contractAddressForEstimate: isSendNFT
-      ? transferData?.selectedNFT?.token_address ||
-        transferData?.selectedNFT?.associatedTokenAddress
-      : transferData?.currentCoin?.contractAddress,
-    // `contractAddress` of the sendFunds payload (non-NFT modes send null)
-    contractAddressForSend: isSendNFT
-      ? transferData?.selectedNFT?.token_address ||
-        transferData?.selectedNFT?.associatedTokenAddress
-      : null,
-    // `tokenAmount` of the estimate-fee poll payload (defaults to 1)
-    nftTokenAmountForEstimate: transferData?.selectedNFT?.amount || 1,
-    // `tokenAmount` of the sendFunds payload (no default)
-    nftTokenAmountForSend: transferData?.selectedNFT?.amount,
+    contractAddressForEstimate: transferData?.currentCoin?.contractAddress,
     // poll `selectedWallet` == sendFunds `currentWallet`
-    walletForTx: isExchangeScreen
-      ? selectedFromWallet
-      : isSendNFT
-      ? currentWallet
-      : null,
+    walletForTx: isExchangeScreen ? selectedFromWallet : null,
     // `selectedCoin` of the estimate-fee poll payload
-    coinForEstimate: isExchangeScreen
-      ? selectedFromAsset
-      : isSendNFT
-      ? transferData?.currentCoin
-      : null,
+    coinForEstimate: isExchangeScreen ? selectedFromAsset : null,
     // currencyRate of the fiat total block
     currencyRateForFiat:
       (isSendFundScreen || isStakingScreen
@@ -172,9 +146,6 @@ const buildTransferContext = ({
     memo: transferData?.memo,
     balance: transferData?.currentCoin?.totalAmount,
     currentCoin: transferData?.currentCoin,
-    contract_type: transferData?.selectedNFT?.contract_type,
-    mint: transferData?.selectedNFT?.mint,
-    tokenId: transferData?.selectedNFT?.token_id,
     validatorPubKey: transferData?.validatorPubKey,
     stakingBalance: transferData?.stakingBalance,
     resourceType: transferData?.resourceType,
@@ -188,10 +159,6 @@ const buildTransferContext = ({
     numberOfStakeAccount: transferData?.currentCoin?.staking?.length || 0,
     validatorName: transferData?.validatorName,
     displayValidators: transferData?.displayValidators,
-    nftName:
-      transferData?.selectedNFT?.name || transferData?.selectedNFT?.symbol,
-    nftTokenId: transferData?.selectedNFT?.token_id,
-    nftImage: transferData?.selectedNFT?.metadata?.image,
     chainName: transferData?.currentCoin?.chain_name,
     symbol: transferData?.currentCoin?.symbol,
   };
@@ -211,11 +178,6 @@ const buildEstimateFeePayload = (ctx, flags, {feesType}) => ({
   balance: ctx.balance,
   selectedWallet: ctx.walletForTx,
   selectedCoin: ctx.coinForEstimate,
-  contract_type: flags.isSendNFT ? ctx.contract_type : null,
-  isNFT: flags.isSendNFT,
-  mint: flags.isSendNFT ? ctx.mint : null,
-  tokenId: flags.isSendNFT ? ctx.tokenId : null,
-  tokenAmount: flags.isSendNFT ? ctx.nftTokenAmountForEstimate : null,
   validatorPubKey: flags.isStakingScreen ? ctx.validatorPubKey : null,
   stakingBalance: flags.isStakingScreen ? ctx.stakingBalance : null,
   resourceType: flags.isStakingScreen ? ctx.resourceType : null,
@@ -249,12 +211,6 @@ const buildSendFundsPayload = (ctx, flags, {nonce, phrase, navigation}) => ({
   currentWallet: ctx.walletForTx,
   balance: ctx.balance,
   isExchange: flags.isExchangeScreen,
-  contract_type: flags.isSendNFT ? ctx.contract_type : null,
-  tokenId: flags.isSendNFT ? ctx.tokenId : null,
-  tokenAmount: flags.isSendNFT ? ctx.nftTokenAmountForSend : null,
-  contractAddress: ctx.contractAddressForSend,
-  mint: flags.isSendNFT ? ctx.mint : null,
-  isNFT: flags.isSendNFT,
   isBatchTransaction: flags.isBatchTransaction,
   calls: flags.isBatchTransaction ? ctx.calls : null,
   transactionsData: flags.isBatchTransaction ? ctx.transactionsData : null,
@@ -276,9 +232,6 @@ const buildSendFundsPayload = (ctx, flags, {nonce, phrase, navigation}) => ({
   numberOfStakeAccount: flags.isStakingScreen ? ctx.numberOfStakeAccount : null,
   validatorName: flags.isStakingScreen ? ctx.validatorName : null,
   displayValidators: flags.isVoteStakingScreen ? ctx.displayValidators : null,
-  nftName: flags.isSendNFT ? ctx.nftName : null,
-  nftTokenId: flags.isSendNFT ? ctx.nftTokenId : null,
-  nftImage: flags.isSendNFT ? ctx.nftImage : null,
   phrase,
   navigation,
 });
@@ -441,7 +394,6 @@ const Transfer = ({navigation, route}) => {
   const [estimateStatus, setEstimateStatus] = useState('pending'); // 'pending' | 'success' | 'failed'
   const floatingHeight = useFloatingHeight();
   const dispatch = useDispatch();
-  const currentWallet = useSelector(selectCurrentWallet);
   const fromScreen = route?.params?.fromScreen;
   const redirect_url = route?.params?.redirect_url;
   const meta = route?.params?.meta;
@@ -454,13 +406,9 @@ const Transfer = ({navigation, route}) => {
   const exchangeToName = useSelector(selectExchangeToName);
   const exchangeToAddress = useSelector(selectExchangeToAddress);
   const selectedExchangeChain = useSelector(selectSelectedExchangeChain);
-  const [localImage, setLocalImage] = useState(
-    transferData?.selectedNFT?.metadata?.image,
-  );
 
   const isExchangeScreen = fromScreen === 'Exchange';
   const isSendFundScreen = fromScreen === 'SendFunds';
-  const isSendNFT = fromScreen === 'SendNFT';
   const isStakingScreen = fromScreen === 'Staking';
   const isVoteStakingScreen = fromScreen === 'VoteStaking';
   const isSellCryptoScreen = fromScreen === 'SellCrypto';
@@ -476,7 +424,6 @@ const Transfer = ({navigation, route}) => {
     () => ({
       isSendFundScreen,
       isExchangeScreen,
-      isSendNFT,
       isStakingScreen,
       isVoteStakingScreen,
       isSellCryptoScreen,
@@ -490,7 +437,6 @@ const Transfer = ({navigation, route}) => {
     [
       isSendFundScreen,
       isExchangeScreen,
-      isSendNFT,
       isStakingScreen,
       isVoteStakingScreen,
       isSellCryptoScreen,
@@ -511,16 +457,8 @@ const Transfer = ({navigation, route}) => {
         selectedFromAsset,
         selectedFromWallet,
         amountFrom,
-        currentWallet,
       }),
-    [
-      transferData,
-      flags,
-      selectedFromAsset,
-      selectedFromWallet,
-      amountFrom,
-      currentWallet,
-    ],
+    [transferData, flags, selectedFromAsset, selectedFromWallet, amountFrom],
   );
   // Fresh context for long-lived closures (the 10s poll interval).
   const transferContextRef = useRef();
@@ -610,8 +548,6 @@ const Transfer = ({navigation, route}) => {
         ? 'Swap Confirm'
         : isSellCryptoScreen
         ? 'Sell Crypto Confirm'
-        : isSendNFT
-        ? 'Transfer NFT'
         : isCreateStaking
         ? 'Confirm Staking'
         : isCreateVote
@@ -628,7 +564,7 @@ const Transfer = ({navigation, route}) => {
     });
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isWithdrawStaking, isDeactivateStaking, isStakingRewards, isSendNFT]);
+  }, [isWithdrawStaking, isDeactivateStaking, isStakingRewards]);
 
   // Latch the render/poll state machine on the first successful estimate.
   // Transfer can mount while the first estimate is still in flight, so this
@@ -683,10 +619,6 @@ const Transfer = ({navigation, route}) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estimateStatus]);
-
-  useEffect(() => {
-    setLocalImage(transferData?.selectedNFT?.metadata?.image);
-  }, [transferData?.selectedNFT?.metadata?.image]);
 
   useEffect(() => {
     const validateDuplicateTransaction = () => {
@@ -945,66 +877,6 @@ const Transfer = ({navigation, route}) => {
     );
   };
 
-  const renderSendNFTUI = () => {
-    return (
-      <View style={styles.formInput}>
-        <View style={styles.centerView}>
-          {localImage ? (
-            <FastImage
-              source={{uri: localImage}}
-              style={styles.imageStyle}
-              resizeMode={'contain'}
-              onError={() => {
-                setLocalImage(null);
-              }}
-            />
-          ) : (
-            <DefaultDokWalletImage height={60} width={60} />
-          )}
-        </View>
-        <View style={styles.box}>
-          <InfoRow
-            styles={styles}
-            label={'Name'}
-            value={`${
-              transferData?.selectedNFT?.name ||
-              transferData?.selectedNFT?.symbol
-            } ${
-              transferData?.selectedNFT?.token_id
-                ? `(${transferData?.selectedNFT?.token_id})`
-                : ''
-            }`}
-          />
-          <InfoRow
-            styles={styles}
-            label={'Chain'}
-            value={transferData?.currentCoin?.chain_display_name}
-          />
-          <InfoRow
-            styles={styles}
-            label={'From'}
-            value={`${getCustomizePublicAddress(
-              transferData?.currentCoin?.address,
-            )}`}
-          />
-          <InfoRow
-            styles={styles}
-            label={'To'}
-            value={`${getCustomizePublicAddress(transferData?.toAddress)}`}
-          />
-          {!!transferData?.validName && (
-            <InfoRow
-              styles={styles}
-              label={'DNS'}
-              value={transferData?.validName}
-            />
-          )}
-        </View>
-        <FeeSummaryBox {...feeSummaryProps} />
-      </View>
-    );
-  };
-
   const renderStakingUI = () => {
     return (
       <View style={styles.formInput}>
@@ -1134,8 +1006,6 @@ const Transfer = ({navigation, route}) => {
                 ? renderExchangeUI()
                 : isSellCryptoScreen
                 ? renderSellCryptoUI()
-                : isSendNFT
-                ? renderSendNFTUI()
                 : isStakingScreen
                 ? renderStakingUI()
                 : isBatchTransaction
