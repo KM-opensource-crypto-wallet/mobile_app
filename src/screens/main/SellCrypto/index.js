@@ -45,7 +45,6 @@ import {SELL_RETURN_HOST} from 'utils/sellReturnUrl';
 import {initiateSellCryptoTransfer} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
-import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSelectedCountry} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 
 const SellCrypto = ({navigation}) => {
@@ -185,16 +184,16 @@ const SellCrypto = ({navigation}) => {
     async (success, data) => {
       setWebViewVisible(false);
       if (success) {
-        if (data != null) {
-          dispatch(
-            setTransferDetails({
-              depositAmount: data.baseCurrencyAmount,
-              depositAddress: data.depositWalletAddress,
-              memo: data?.depositWalletAddressTag,
-            }),
-          );
-        } else {
-          await dispatch(fetchSellCryptoPaymentDetails());
+        // `data` is a MoonPay return link; its details are checked against
+        // the backend's there. Other providers' come from the backend.
+        const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
+        if (!resp?.payload?.ok) {
+          Toast.show({
+            type: 'errorToast',
+            text1: 'Sale stopped',
+            text2: resp?.payload?.error,
+          });
+          return;
         }
         dispatch(setCurrentTransferSuccess(false));
         dispatch(initiateSellCryptoTransfer());

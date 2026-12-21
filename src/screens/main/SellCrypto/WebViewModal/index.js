@@ -11,7 +11,7 @@ import {WebView} from 'react-native-webview';
 import {ThemeContext} from 'theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {IS_ANDROID} from 'utils/dimensions';
-import {readSellReturnUrl} from 'utils/sellReturnUrl';
+import {readSellReturnUrl, sellReturnLinkData} from 'utils/sellReturnUrl';
 import myStyles from './WebViewModalStyles';
 
 const getHost = urlString => {
@@ -50,7 +50,7 @@ export const WebViewModal = props => {
   const onShouldStartLoadWithRequest = request => {
     const queryParams = readSellReturnUrl(request.url);
     if (queryParams) {
-      closeModal(true, queryParams);
+      closeModal(true, sellReturnLinkData(queryParams));
       return false;
     }
     // The provider page may only open web pages inside this view. Any other
