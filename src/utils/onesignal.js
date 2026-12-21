@@ -1,9 +1,11 @@
 import {LogLevel, OneSignal} from 'react-native-onesignal';
-import {getUniqueId} from 'react-native-device-info';
 import {ONESIGNAL_APP_ID} from 'utils/wlData';
-import {IS_ANDROID} from 'utils/dimensions';
 
 let _initialized = false;
+
+// A new OneSignal user has an id only once OneSignal's server created it.
+const ID_WAIT_TRIES = 10;
+const ID_WAIT_MS = 500;
 
 export const setupOneSignal = () => {
   if (!ONESIGNAL_APP_ID || _initialized) {
@@ -21,16 +23,27 @@ export const setupOneSignal = () => {
   _initialized = true;
 };
 
+const waitForOnesignalId = async () => {
+  for (let i = 0; i < ID_WAIT_TRIES; i++) {
+    const id = await OneSignal.User.getOnesignalId();
+    if (id) {
+      return id;
+    }
+    await new Promise(resolve => setTimeout(resolve, ID_WAIT_MS));
+  }
+  return null;
+};
+
+// Turns the push subscription on and returns the OneSignal id the price
+// alerts are sent to. No device id or other identity is given to OneSignal.
 export const initOneSignal = async () => {
   if (!ONESIGNAL_APP_ID) {
     return null;
   }
   try {
     setupOneSignal();
-    const deviceId = await getUniqueId();
-    OneSignal.login(deviceId);
     OneSignal.User.pushSubscription.optIn();
-    return await OneSignal.User.getOnesignalId();
+    return await waitForOnesignalId();
   } catch (error) {
     console.error('OneSignal init error:', error);
     return null;

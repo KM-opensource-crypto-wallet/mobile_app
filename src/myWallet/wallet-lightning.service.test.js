@@ -432,6 +432,53 @@ describe('prepareLightning', () => {
   });
 });
 
+describe('claimOnchainDeposit', () => {
+  const listWith = deposits => {
+    jest.resetModules();
+    const breez = require('@breeztech/breez-sdk-spark-react-native');
+    const {claimOnchainDeposit} = require('myWallet/wallet-lightning.service');
+    breez.connect.mockImplementation(async () => ({
+      listUnclaimedDeposits: async () => ({deposits}),
+    }));
+    return claimOnchainDeposit('wallet-a');
+  };
+
+  it('still lists a deposit that reports no claim error', async () => {
+    expect(
+      await listWith([
+        {txid: 'abc', vout: 0, amountSats: 5000n, claimError: undefined},
+        {
+          txid: 'def',
+          vout: 1,
+          amountSats: 7000n,
+          claimError: {tag: 'Generic', inner: {message: 'x'}},
+        },
+      ]),
+    ).toEqual([
+      {txid: 'abc', vout: 0, amount: 5000n, fees: 0n, receivedAmount: 5000n},
+      {txid: 'def', vout: 1, amount: 7000n, fees: 0n, receivedAmount: 7000n},
+    ]);
+  });
+
+  it('takes the fee the claim needs off the amount', async () => {
+    expect(
+      await listWith([
+        {
+          txid: 'abc',
+          vout: 0,
+          amountSats: 5000n,
+          claimError: {
+            tag: 'MaxDepositClaimFeeExceeded',
+            inner: {requiredFeeSats: 300n},
+          },
+        },
+      ]),
+    ).toEqual([
+      {txid: 'abc', vout: 0, amount: 5000n, fees: 300n, receivedAmount: 4700n},
+    ]);
+  });
+});
+
 describe('approveClaimDepositRequest', () => {
   it('caps the fee at the amount shown, not at that many sats per byte', async () => {
     jest.resetModules();

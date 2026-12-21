@@ -166,3 +166,51 @@ describe('startSentryIfChosen', () => {
     expect(Sentry.init).not.toHaveBeenCalled();
   });
 });
+
+describe('attachDokApiLogging', () => {
+  const failWith = async error => {
+    const handlers = {};
+    const axios = {
+      interceptors: {
+        response: {
+          use: jest.fn((onOk, onError) => {
+            handlers.onError = onError;
+          }),
+        },
+      },
+    };
+    loadLogger().attachDokApiLogging(axios);
+    await expect(handlers.onError(error)).rejects.toBe(error);
+    return Sentry.logger.warn.mock.calls[0];
+  };
+
+  it('logs the path with ids replaced and without query or body', async () => {
+    const [message, attributes] = await failWith({
+      config: {
+        method: 'get',
+        url: '/notification-subscriptions/3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d?x=1',
+        data: {walletAddress: 'bc1qexample'},
+      },
+      response: {status: 500, data: {userId: 'u-1'}},
+      code: 'ERR_BAD_RESPONSE',
+    });
+    expect(message).toBe('dokapi.failed');
+    expect(attributes).toEqual({
+      method: 'GET',
+      path: '/notification-subscriptions/:id',
+      status: 500,
+      code: 'ERR_BAD_RESPONSE',
+    });
+  });
+
+  it('replaces a 24-hex record id in the path', async () => {
+    const [, attributes] = await failWith({
+      config: {
+        method: 'delete',
+        url: '/notification-subscriptions/65a1f0c2b3d4e5f6a7b8c9d0',
+      },
+      response: {status: 404},
+    });
+    expect(attributes.path).toBe('/notification-subscriptions/:id');
+  });
+});

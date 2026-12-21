@@ -559,8 +559,11 @@ export const claimOnchainDeposit = async phrase => {
     const result = [];
     const response = await sdk.listUnclaimedDeposits(request);
     for (const deposit of response.deposits) {
+      // claimError is optional, and only its MaxDepositClaimFeeExceeded
+      // variant carries requiredFeeSats; one deposit without it must not
+      // empty the whole list.
       const requiredFeeRate =
-        deposit.claimError.inner.requiredFeeSats || BigInt(0);
+        deposit.claimError?.inner?.requiredFeeSats ?? BigInt(0);
 
       const amountReceive = deposit.amountSats - requiredFeeRate;
       result.push({

@@ -66,6 +66,7 @@ import {
 import {
   getCustomizePublicAddress,
   isEVMChain,
+  isMemoSupportChain,
   isSwapApprovalChain,
   multiplyBNWithFixed,
   swapNeedsApproval,
@@ -828,6 +829,14 @@ const Exchange = ({navigation}) => {
                     }
                   </Text>
                 )}
+                {customOption === 'Custom' &&
+                  isMemoSupportChain(selectedToAsset?.chain_name) && (
+                    <Text style={styles.warningText}>
+                      {
+                        "This swap can't add a memo or tag. If the address needs one, the funds may be lost."
+                      }
+                    </Text>
+                  )}
                 {!!disabledReason && (
                   <Text
                     style={
