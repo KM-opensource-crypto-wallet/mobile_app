@@ -68,6 +68,9 @@ const SellCrypto = ({navigation}) => {
   const cryptoProviders = useSelector(getSellCryptoProviders);
   const dispatch = useDispatch();
   const [progressDialogVisible, setProgressDialogVisible] = useState(false);
+  // Back from the provider until the sale is checked and set up: an edit
+  // meanwhile would fetch a new quote, which clears the sale's details.
+  const [isCheckingReturn, setIsCheckingReturn] = useState(false);
   const [modalAddCoinsVisible, setModalAddCoinsVisible] = useState(false);
   const [webViewVisible, setWebViewVisible] = useState(false);
   const [webViewUri, setWebViewUri] = useState('');
@@ -183,7 +186,11 @@ const SellCrypto = ({navigation}) => {
   const handleWebViewClose = useCallback(
     async (success, data) => {
       setWebViewVisible(false);
-      if (success) {
+      if (!success) {
+        return;
+      }
+      setIsCheckingReturn(true);
+      try {
         // `data` is a MoonPay return link; its details are checked against
         // the backend's there. Other providers' come from the backend.
         const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
@@ -196,8 +203,10 @@ const SellCrypto = ({navigation}) => {
           return;
         }
         dispatch(setCurrentTransferSuccess(false));
-        dispatch(initiateSellCryptoTransfer());
+        await dispatch(initiateSellCryptoTransfer());
         navigation.navigate('Transfer', {fromScreen: 'SellCrypto'});
+      } finally {
+        setIsCheckingReturn(false);
       }
     },
     [dispatch, navigation],
@@ -258,7 +267,10 @@ const SellCrypto = ({navigation}) => {
           <TouchableWithoutFeedback
             style={styles.container}
             onPress={() => Keyboard.dismiss()}>
-            <View style={styles.container}>
+            <View
+              style={styles.container}
+              testID="sellCryptoForm"
+              pointerEvents={isCheckingReturn ? 'none' : 'auto'}>
               <Formik
                 innerRef={formikRef}
                 initialValues={{
@@ -467,7 +479,7 @@ const SellCrypto = ({navigation}) => {
           </TouchableWithoutFeedback>
         </KeyboardAwareScrollView>
       </Portal>
-      <ProgressDialog visible={progressDialogVisible} />
+      <ProgressDialog visible={progressDialogVisible || isCheckingReturn} />
       <WebViewModal
         visible={webViewVisible}
         uri={webViewUri}

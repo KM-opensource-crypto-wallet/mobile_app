@@ -46,7 +46,6 @@ const ScheduledPaymentItem = ({
 
   const handleEdit = useCallback(() => onEdit?.(item), [item, onEdit]);
   const handleRemove = useCallback(() => onRemove?.(item), [item, onRemove]);
-  const handleSendNow = useCallback(() => onSendNow?.(item), [item, onSendNow]);
 
   const symbol = item?.asset?.symbol || '';
   const chainDisplayName =
@@ -61,6 +60,12 @@ const ScheduledPaymentItem = ({
   const dueAt = next ? null : getOccurrenceToPay(item);
   const nextDate = next ? dayjs(next.timestamp) : dueAt ? dayjs(dueAt) : null;
   const recurrenceLabel = describeRecurrence(item?.recurrence);
+  // Send now pays the occurrence this card shows.
+  const shownAt = next ? next.timestamp : dueAt;
+  const handleSendNow = useCallback(
+    () => onSendNow?.(item, shownAt),
+    [item, onSendNow, shownAt],
+  );
 
   return (
     <View style={styles.card}>

@@ -5,6 +5,7 @@ import {
   SCHEDULED_PAYMENT_STALE_AFTER_MS,
   getLastOccurrence,
   getNextOccurrence,
+  getOccurrenceToOpen,
   getOccurrenceToPay,
   getPaidScheduleChange,
   getRemindedOccurrence,
@@ -263,6 +264,26 @@ describe('paying a scheduled payment', () => {
     expect(
       getRemindedOccurrence({...running, paidThrough: NOW - HOUR}, NOW),
     ).toBe(NOW + DAY - HOUR);
+  });
+
+  it('opens Send now for the occurrence its card showed', () => {
+    const weekly = {
+      scheduledAt: NOW - 8 * DAY,
+      recurrence: {type: REPEAT_TYPE.WEEKLY, interval: 1},
+    };
+    const shownAt = getOccurrenceToPay(weekly, NOW);
+    // Its time passes before Transfer opens: still the one the card showed.
+    const later = shownAt + HOUR;
+    expect(getOccurrenceToOpen(weekly, {sendNow: true, shownAt}, later)).toBe(
+      shownAt,
+    );
+    // Without it, the one the card shows when Transfer opens.
+    expect(getOccurrenceToOpen(weekly, {sendNow: true}, later)).toBe(
+      getOccurrenceToPay(weekly, later),
+    );
+    // A reminder tap pays what it reminded of.
+    expect(getOccurrenceToOpen(weekly, {shownAt}, later)).toBe(shownAt);
+    expect(getOccurrenceToOpen(weekly, {}, NOW)).toBe(NOW - DAY);
   });
 
   it('pays the next occurrence once the due one is paid', () => {

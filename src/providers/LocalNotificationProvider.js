@@ -33,10 +33,7 @@ import {
   pruneExpiredScheduledPayments,
   syncScheduledPaymentNotifications,
 } from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
-import {
-  getOccurrenceToPay,
-  getRemindedOccurrence,
-} from 'utils/scheduleRecurrence';
+import {getOccurrenceToOpen} from 'utils/scheduleRecurrence';
 import {getAsyncStorageData, removeAsyncStorageData} from 'utils/asyncStorage';
 import {getAvailableAmount} from 'hooks/useAvailableAmount';
 import {findCoinForScheduledPayment} from 'utils/scheduledPaymentCoin';
@@ -177,6 +174,12 @@ export const LocalNotificationProvider = ({children}) => {
       return;
     }
 
+    // Chosen before the refresh below, which can take long enough for the
+    // occurrence the card showed to pass.
+    const scheduledOccurrenceAt = getOccurrenceToOpen(payment, {
+      sendNow: data.sendNow,
+      shownAt: data.occurrenceAt,
+    });
     store.dispatch(setCurrentCoin(coin._id));
     try {
       // Balance/fee validation below is only meaningful against a fresh
@@ -221,14 +224,12 @@ export const LocalNotificationProvider = ({children}) => {
     // hash (completeScheduledPayment). Backing out of Transfer, or a send that
     // fails, keeps it and its reminders; a payment sent before its time is
     // not reminded again.
-    // "Send now" pays the occurrence its card shows; a reminder tap pays the
+    // "Send now" pays the occurrence its card showed; a reminder tap pays the
     // occurrence it reminded of.
     landOnHomeThen('Transfer', {
       fromScreen: 'SendFunds',
       scheduledPaymentId: payment.id,
-      scheduledOccurrenceAt: data.sendNow
-        ? getOccurrenceToPay(payment)
-        : getRemindedOccurrence(payment),
+      scheduledOccurrenceAt,
     });
     store.dispatch(syncScheduledPaymentNotifications());
   }, []);

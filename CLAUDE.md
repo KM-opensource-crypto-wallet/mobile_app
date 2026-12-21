@@ -275,7 +275,7 @@ The app integrates with multiple blockchain networks via `dok-wallet-blockchain-
     - TON exit code 33, a "not accepted" answer without a readable exit code, and HTTP 429;
     - Polkadot 1010 outdated/stale and 1012 temporarily banned;
     - Hedera `DUPLICATE_TRANSACTION`;
-    - EVM transport errors, when no node refused outright. Any definite EVM refusal (insufficient funds, underpriced, below base fee, intrinsic gas…) is thrown unmarked. "Nonce too low" is not one: after a lost answer it counts as maybe sent, alone it shows "Already sent";
+    - EVM: a timeout, dropped connection, missing answer or 5xx from any node (`mayHaveTakenBroadcast`; a 429 or other 4xx is not one), whatever another node said. A definite refusal (insufficient funds, underpriced, below base fee, intrinsic gas…) is thrown unmarked only when no node may have taken it. `swap` and `sendBatchTransaction` rethrow marked and `userTitle` errors before decoding. "Nonce too low" is not one: after a lost answer it counts as maybe sent, alone it shows "Already sent";
     - THORChain "Can not broadcast transaction": xchain's `roundRobinBroadcast` catches every node error, the lost answer with its `txId` included, and throws this instead;
     - Zcash: broadcast errors other than HTTP 400, and an answer that is not our own txid.
 - **Amount binding (EVM and the shared transfer slice)**:
@@ -286,16 +286,16 @@ The app integrates with multiple blockchain networks via `dok-wallet-blockchain-
   - Approval estimates throw on a revert (60000 gas only for `needsReset` or a transport error).
   - The success toast and the pending record use the signed amount (`getSignedPaymentAmount`).
   - Speed up / Cancel quote and sign the same `buildReplacementTransaction`. The quote returns the gas limit and fee caps (`quoted` / `cancelQuoted` / `speedUpQuoted` in `currentTransferSlice`).
-    - The confirm buttons in both apps stay disabled until that quote is in.
+    - The confirm buttons in both apps stay disabled until that quote is in, for that transaction and action (`pendingTransferData.quoteFor`); an answer to an older request is dropped (`requestId`, also for `fetchTransactionData`).
     - The signer signs the quoted values and refuses ("The network fee went up…") when the rebuilt ones are higher.
     - On rollups the shown fee adds the L1 data fee.
   - Hand-picked UTXOs are summed in satoshis (`sumUtxoValues`, so `selectedUTXOsValue` is a string), and Max is cut down to the coin's decimals, because the send forms refuse more decimals than the coin has.
 - **Scheduled payments** (mobile; web keeps a copy of `scheduleRecurrence.js`):
-  - "Send now" pays the occurrence the card shows (`getOccurrenceToPay`), and a reminder tap pays the one it reminded of (`getRemindedOccurrence`). Earlier occurrences count as settled; a series records `paidThrough`.
+  - "Send now" pays the occurrence the card shows (the card passes it; `getOccurrenceToOpen` falls back to `getOccurrenceToPay`), and a reminder tap pays the one it reminded of (`getRemindedOccurrence`). `completeScheduledPayment` always returns its snapshot (reminder clean-up errors are only logged), so a dropped send can be put back. Earlier occurrences count as settled; a series records `paidThrough`.
   - Transfer marks the payment done through `sendFunds`' optional `txData.onSent`, called as soon as a hash exists, and also for a maybe-sent result, so it is never paid twice. A dropped or failed send puts it back (`reopenScheduledPayment`), unless the user changed it meanwhile.
   - The list shows a payment up to 30 days past its date as "Due <date>".
 - **OneSignal** (mobile `utils/onesignal.js`): it no longer calls `OneSignal.login(deviceId)`. Alert pushes target the `oneSignalPlayerId` stored with each alert. Installs that ran the old code keep the device id as their external id until a wipe.
-- **WalletConnect signing wallet**: when several wallets hold one pairing, the last one (`findWalletConnectOwner`) is used everywhere: request screen name and coins (`selectWalletConnectSessionChains`), `isRequestFromStoredSession` (`helper/walletConnectSessionOwner.js`, checked at approve in both modals), the hidden-wallet check and the signer. `service/walletconnect.js` takes only `method` / `params` from a request, never its session fields.
+- **WalletConnect signing wallet**: when several wallets hold one pairing, the last one (`findWalletConnectOwner`) is used everywhere: request screen name and coins (`selectWalletConnectSessionChains`), `isRequestFromStoredSession` (`helper/walletConnectSessionOwner.js`; a request from another session of a held pairing is refused with 5000 in `service/walletconnect.js` before any screen, and checked again at approve in both modals), the hidden-wallet check and the signer. `service/walletconnect.js` takes only `method` / `params` from a request, never its session fields.
 - **Inscriptions notice**: Taproot Receive and the Bitcoin send form show that ordinals / runes are not detected and can be spent as plain BTC (`helper/inscriptionsNotice.js`, `InscriptionsNotice` in both apps).
 - **Chain send checks (21 Dec)**:
   - **Zcash** sends v5 transactions (ZIP 225 / ZIP 244, `helper/zcashTransaction.js`).

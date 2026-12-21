@@ -47,8 +47,16 @@ const ModalCancelPendingTransactions = ({
   useEffect(() => {
     setChecked(false);
   }, [visible, transaction]);
-  // Yes waits for the quote: its gas limit and fee caps are what is signed.
-  const isQuoteReady = !isLoading && !!success && !!pendingTransferData?.quoted;
+  // Yes waits for the quote of this payment and action: its gas limit and
+  // fee caps are what is signed.
+  const quoteFor = pendingTransferData?.quoteFor;
+  const isQuoteReady =
+    !isLoading &&
+    !!success &&
+    !!pendingTransferData?.quoted &&
+    quoteFor?.pendingTxHash ===
+      transaction?.extraPendingTransactionData?.txHash &&
+    quoteFor?.isCancelTransaction === !!isCancelTransaction;
   const isYesDisabled =
     !isQuoteReady || (!!check && (check.blocked || !checked));
 
