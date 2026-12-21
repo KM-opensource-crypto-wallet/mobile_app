@@ -55,9 +55,8 @@ import FilterListIcon from 'assets/images/icons/filter-list.svg';
 import SortMenu from 'components/SortMenu';
 import {MainNavigation} from 'utils/navigation';
 import {TabView, TabBar} from 'react-native-tab-view';
-import {IS_IOS, SCREEN_WIDTH} from 'utils/dimensions';
+import {SCREEN_WIDTH} from 'utils/dimensions';
 import Coins from 'components/Coins';
-import NFTList from 'components/NFTList';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import NewsBottomSheet from 'components/NewsBottomSheet';
 import MessageBubble from 'components/MessageBubble';
@@ -90,7 +89,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
-import {IS_KIML_WALLET, LOGO_SINGLE, LOGO_SINGLE_DARK} from 'utils/wlData';
+import {LOGO_SINGLE, LOGO_SINGLE_DARK} from 'utils/wlData';
 import AddCoins from 'components/AddCoins';
 import AddCircle from 'assets/images/icons/add-circle.svg';
 
@@ -226,14 +225,7 @@ const HomeScreen = ({navigation, route}) => {
       navigation.navigate('Wallets');
     }
   }, [routeStateData?.navigateToWallets, navigation, dispatch]);
-  const [routes] = React.useState(
-    IS_IOS && IS_KIML_WALLET
-      ? [{key: 'coins', title: 'Coins'}]
-      : [
-          {key: 'coins', title: 'Coins'},
-          {key: 'nftlist', title: 'NFT'},
-        ],
-  );
+  const [routes] = React.useState([{key: 'coins', title: 'Coins'}]);
   const [index, setIndex] = React.useState(0);
   const currentEthereumAddress = useRef(null);
   const messageProccessed = useRef({});
@@ -432,8 +424,6 @@ const HomeScreen = ({navigation, route}) => {
     switch (sceneRoute.key) {
       case 'coins':
         return <Coins />;
-      case 'nftlist':
-        return <NFTList />;
       default:
         return null;
     }

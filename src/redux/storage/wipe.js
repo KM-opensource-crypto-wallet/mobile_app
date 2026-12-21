@@ -3,7 +3,8 @@
 // items (defect D4) and would leave an encrypted MMKV file whose key is gone.
 //
 // Order: purge (stop the persistoid writing) → vault → MMKV file → its key →
-// legacy blob → WalletConnect storage → error-report choice. Each step is independent so a failure in one still lets the
+// legacy blob → WalletConnect storage → Lightning connections and their data
+// → error-report choice. Each step is independent so a failure in one still lets the
 // rest run; errors are collected and the first is rethrown at the end.
 import {deleteMMKV, existsMMKV} from 'react-native-mmkv';
 import {deleteItem} from 'react-native-sensitive-info';
@@ -16,6 +17,10 @@ import {
 } from 'services/logger';
 import {Platform} from 'react-native';
 import {clearLegacySecureStorage} from 'myWallet/wallet.service';
+import {
+  disconnectAllLightning,
+  removeLightningStorage,
+} from 'myWallet/lightningSessions';
 import {STATE_MMKV_ID, STORAGE_KEYS, resetBootstrap} from './bootstrap';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -84,6 +89,11 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('mmkvKey', () => secureStore.remove(STORAGE_KEYS.mmkvKey));
   await attempt('legacy', removeLegacyRootBlob);
   await attempt('walletConnect', removeWalletConnectStorage);
+  // The Lightning SDK keeps its own data on the device; it is closed first.
+  await attempt('lightning', async () => {
+    await disconnectAllLightning();
+    await removeLightningStorage();
+  });
   // The plain copy index.js reads to start Sentry before the store opens.
   await attempt('errorReporting', clearErrorReportingChoice);
 

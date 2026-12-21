@@ -8,7 +8,6 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import {Modal, Text, TextInput} from 'react-native-paper';
-import {fingerprintAuthOut} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalResetStyles';
 import {useDispatch} from 'react-redux';
@@ -59,11 +58,6 @@ const ModalReset = ({visible, hideModal, navigation, page}) => {
       await wipeAccountAndRestart({dispatch, reason: list});
     } else {
       hideModal(false);
-      dispatch(fingerprintAuthOut());
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'Login'}],
-      });
     }
   };
 

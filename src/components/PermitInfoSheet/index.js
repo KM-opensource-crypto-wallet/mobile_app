@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import {BottomSheetView} from '@gorhom/bottom-sheet';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import ApprovalSpender from 'components/ApprovalSpender';
 import DokBottomSheet from 'components/BottomSheet';
 import {ThemeContext} from 'theme/ThemeContext';
 import BigNumber from 'bignumber.js';
@@ -428,6 +429,7 @@ const PermitInfoSheet = forwardRef(
                       tokenSymbol || 'tokens'
                     } through Permit2. Your tokens stay in your wallet until you swap.`}
                   </Text>
+                  <ApprovalSpender spender={permitAllowanceData?.spender} />
                   <View style={styles.cardsRow}>
                     <TouchableOpacity
                       style={[

@@ -31,8 +31,6 @@ import {showToast} from 'utils/toast';
 import dayjs from 'dayjs';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import FastImage from '@d11/react-native-fast-image';
-import DefaultDokWalletImage from 'components/DefaultDokWalletImage';
 import myStyles from './TransactionDetailsStyles';
 import {
   getBatchTransferItems,
@@ -96,7 +94,6 @@ const TransactionDetails = ({route, navigation}) => {
   );
   const userCoins = useSelector(selectUserCoins);
   const [refreshing, setRefreshing] = useState(false);
-  const [nftImageError, setNftImageError] = useState(false);
   // What this screen's own fetch returned; used only when the store has no
   // copy (e.g. the coin is not in the current wallet), so the post-send
   // refresh above still updates the screen immediately.
@@ -104,11 +101,8 @@ const TransactionDetails = ({route, navigation}) => {
   const statusRef = useRef(initialTransaction?.status);
 
   useLayoutEffect(() => {
-    const title = initialTransaction?.isNFT
-      ? 'NFT Transfer'
-      : `${currentCoin?.name || ''} Transaction`;
-    navigation.setOptions({title});
-  }, [navigation, currentCoin?.name, initialTransaction?.isNFT]);
+    navigation.setOptions({title: `${currentCoin?.name || ''} Transaction`});
+  }, [navigation, currentCoin?.name]);
 
   const reduxTx =
     reduxRecentTransaction?.data?.link === txHash
@@ -187,9 +181,9 @@ const TransactionDetails = ({route, navigation}) => {
 
   // ── Transaction type detection ──────────────────────────────────────────────
 
-  const isNFT = !!transaction?.isNFT;
-  const isNFTHistorical =
-    !isNFT && transaction?.transactionType === 'nftTransfer';
+  // `isNFT`: saved by older versions, which could send NFTs themselves.
+  const isNFTTransfer =
+    !!transaction?.isNFT || transaction?.transactionType === 'nftTransfer';
   const isDelegationChange =
     transaction?.transactionType === 'delegationChange';
   const isBatchTx =
@@ -207,8 +201,7 @@ const TransactionDetails = ({route, navigation}) => {
   const isVoteTx = !!transaction?.isCreateVote;
   const isSmartContractTx = transaction?.transactionType === 'smartContract';
   const isRegularTx =
-    !isNFT &&
-    !isNFTHistorical &&
+    !isNFTTransfer &&
     !isDelegationChange &&
     !isBatchTx &&
     !isStakingTx &&
@@ -318,97 +311,9 @@ const TransactionDetails = ({route, navigation}) => {
     </>
   );
 
-  // ── NFT ─────────────────────────────────────────────────────────────────────
+  // ── NFT Transfer ────────────────────────────────────────────────────────────
 
-  if (isNFT) {
-    const nftLabel = transaction.nftTokenId
-      ? `${transaction.nftName || '—'} (#${transaction.nftTokenId})`
-      : transaction.nftName || '—';
-
-    return (
-      <DokSafeAreaView style={styles.container}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }>
-          <View style={styles.hero}>
-            {transaction.nftImage && !nftImageError ? (
-              <FastImage
-                source={{uri: transaction.nftImage}}
-                style={styles.nftHeroImage}
-                resizeMode="cover"
-                onError={() => setNftImageError(true)}
-              />
-            ) : (
-              <View style={styles.nftHeroImage}>
-                <DefaultDokWalletImage height={80} width={80} />
-              </View>
-            )}
-            <Text style={styles.txType}>NFT Transfer</Text>
-            <Text style={styles.amount}>{nftLabel}</Text>
-            <StatusBadge />
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Transaction Details</Text>
-            {!!currentCoin?.chain_display_name && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Chain</Text>
-                  <Text style={styles.rowValue}>
-                    {currentCoin.chain_display_name}
-                  </Text>
-                </View>
-              </>
-            )}
-            {!!transaction.from && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <Text style={styles.rowLabel}>From</Text>
-                  <CopyRow
-                    value={transaction.from}
-                    styles={styles}
-                    theme={theme}
-                  />
-                </View>
-              </>
-            )}
-            {!!transaction.to && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <Text style={styles.rowLabel}>To</Text>
-                  <CopyRow
-                    value={transaction.to}
-                    styles={styles}
-                    theme={theme}
-                  />
-                </View>
-              </>
-            )}
-            {renderCommonRows()}
-          </View>
-
-          {!!transaction.url && (
-            <TouchableOpacity
-              style={[styles.explorerBtn, {backgroundColor: theme.background}]}
-              onPress={onViewExplorer}>
-              <IoniconIcon name="open-outline" size={18} color="#fff" />
-              <Text style={styles.explorerBtnText}>View on Explorer</Text>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-      </DokSafeAreaView>
-    );
-  }
-
-  // ── NFT Transfer (historical — no metadata) ──────────────────────────────────
-
-  if (isNFTHistorical) {
+  if (isNFTTransfer) {
     return (
       <DokSafeAreaView style={styles.container}>
         <ScrollView

@@ -395,7 +395,9 @@ const CreateWallet = ({navigation, route}) => {
                             key={index}
                             onPress={() => {
                               if (item.title === 'Manual Backup') {
-                                navigation.push('VerifyLogin');
+                                navigation.push('VerifyLogin', {
+                                  walletClientId,
+                                });
                               }
                             }}>
                             <View style={styles.itemIcon}>

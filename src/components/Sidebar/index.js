@@ -22,6 +22,7 @@ import ConvertIcon from 'assets/images/sidebarIcons/CryptoConvert.svg';
 import Wallets from 'screens/main/Wallets';
 import {useSelector, useDispatch} from 'react-redux';
 import ModalReset from 'components/ModalReset';
+import {logOutAndShowLogin} from 'security/logOut';
 import {DrawerActions} from '@react-navigation/native';
 import Exchange from 'screens/main/Exchange';
 import LogOutIcon from 'assets/images/sidebarIcons/Logout.svg';
@@ -131,10 +132,7 @@ export default function Sidebar({navigation, route}) {
                 Logout
               </Text>
             )}
-            onPress={() => {
-              setModalList('Logout');
-              setModal(true);
-            }}
+            onPress={() => dispatch(logOutAndShowLogin(navigation))}
           />
         </DrawerContentScrollView>
       </>

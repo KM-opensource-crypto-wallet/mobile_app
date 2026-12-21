@@ -30,13 +30,3 @@ export const removeAsyncStorageData = async key => {
     return false;
   }
 };
-
-export const clearWalletConnectStorageCache = async key => {
-  try {
-    const allKeys = await AsyncStorage.getAllKeys(key);
-    const walletConnectKeys = allKeys.filter(item => item.startsWith('wc@2'));
-    await AsyncStorage.multiRemove(walletConnectKeys);
-  } catch (e) {
-    console.error('error in clearWalletConnectStorageCache');
-  }
-};

@@ -1,10 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useContext,
-  useRef,
-} from 'react';
+import React, {useState, useEffect, useCallback, useContext} from 'react';
 import {
   View,
   Text,
@@ -50,9 +44,10 @@ const UpdateTransaction = () => {
   const isLoading = transactionData?.isLoading;
   const isSubmitting = transactionData?.isSubmitting;
   const success = transactionData?.success;
-  const [showModal, setShowModal] = useState(false);
+  // What the password window is open for: {isCancel, tx}, or null. Fixed when
+  // it opens, so a second tap on the other button cannot change it.
+  const [pendingAction, setPendingAction] = useState(null);
   const navigation = useNavigation();
-  const isCancelTransactionRef = useRef(false);
   // A Speed up of a payment the app has no copy of its own for: the user
   // confirms the receiver first (read from the fields that get signed), and
   // anything that is not a plain transfer cannot be sped up.
@@ -82,9 +77,12 @@ const UpdateTransaction = () => {
   );
 
   const onSuccess = useCallback(() => {
-    setShowModal(false);
+    setPendingAction(null);
     Keyboard.dismiss();
-    const tx = transactionData?.transactionData;
+    if (!pendingAction) {
+      return;
+    }
+    const {tx, isCancel} = pendingAction;
     dispatch(
       sendPendingTransactions({
         from: tx?.extraPendingTransactionData?.from,
@@ -93,24 +91,18 @@ const UpdateTransaction = () => {
         data: tx?.extraPendingTransactionData?.data,
         nonce: tx?.extraPendingTransactionData?.nonce,
         pendingTxHash: tx?.extraPendingTransactionData?.txHash,
-        isCancelTransaction: isCancelTransactionRef.current,
+        isCancelTransaction: isCancel,
         navigation: navigation,
         isFromUpdateScreen: true,
       }),
     );
-  }, [dispatch, navigation, transactionData?.transactionData]);
+  }, [dispatch, navigation, pendingAction]);
 
-  const onPressCancelTransaction = useCallback(() => {
+  const askPassword = isCancel => {
     Keyboard.dismiss();
-    isCancelTransactionRef.current = true;
-    setShowModal(true);
-  }, []);
-
-  const onPressSpeedupTransaction = useCallback(() => {
-    Keyboard.dismiss();
-    isCancelTransactionRef.current = false;
-    setShowModal(true);
-  }, []);
+    const tx = transactionData?.transactionData;
+    setPendingAction(current => current ?? {isCancel, tx});
+  };
 
   const renderBox = () => {
     const tx = transactionData?.transactionData;
@@ -310,7 +302,7 @@ const UpdateTransaction = () => {
               <View style={styles.footerView}>
                 <TouchableOpacity
                   style={[styles.button]}
-                  onPress={onPressCancelTransaction}>
+                  onPress={() => askPassword(true)}>
                   <Text style={styles.buttonTitle}>{'Cancel transaction'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -319,7 +311,7 @@ const UpdateTransaction = () => {
                     isSpeedUpDisabled && {backgroundColor: theme.gray},
                   ]}
                   disabled={isSpeedUpDisabled}
-                  onPress={onPressSpeedupTransaction}>
+                  onPress={() => askPassword(false)}>
                   <Text style={styles.buttonTitle}>
                     {'Speed up transaction'}
                   </Text>
@@ -331,10 +323,15 @@ const UpdateTransaction = () => {
       </ScrollView>
       <ModalConfirmTransaction
         hideModal={() => {
-          setShowModal(false);
+          setPendingAction(null);
         }}
-        visible={showModal}
+        visible={!!pendingAction}
         onSuccess={onSuccess}
+        title={
+          pendingAction?.isCancel
+            ? 'Please enter your password or fingerprint to cancel this transaction'
+            : 'Please enter your password or fingerprint to speed up this transaction'
+        }
       />
     </DokSafeAreaView>
   );

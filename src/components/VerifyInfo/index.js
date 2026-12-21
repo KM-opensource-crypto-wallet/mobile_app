@@ -90,7 +90,8 @@ export const VerifyInfoModal = ({visible, onClose}) => {
             }}
             onPress={() => {
               onClose();
-              navigation.navigate('VerifyCreate');
+              // Asks for the password before the seed phrase is shown.
+              navigation.navigate('VerifyLogin', {isBackup: true});
             }}>
             <Text style={styles.verifyTitle}>Verify seed phrase</Text>
           </TouchableOpacity>
