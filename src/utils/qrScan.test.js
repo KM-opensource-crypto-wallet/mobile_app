@@ -213,6 +213,26 @@ describe('getQrPrefill', () => {
     expect(result.warning).toContain('amount was not filled in');
   });
 
+  // A Solana Pay code names its coin by the mint, never by a ticker.
+  it('reads a Solana Pay code by its mint even when a coin is named SOLANA', () => {
+    const namedSolana = {
+      _id: 's3',
+      symbol: 'SOLANA',
+      type: 'token',
+      chain_name: 'ethereum',
+      contractAddress: '0x1111111111111111111111111111111111111111',
+    };
+    const code = parseCryptoQrCodeString('solana:Recipient?amount=10');
+    expect(
+      getQrPrefill({
+        coins: [...solanaCoins, namedSolana],
+        coin: SOL,
+        scheme: code.scheme,
+        amount: code.parameters?.amount,
+      }),
+    ).toEqual({amount: '10', warning: null});
+  });
+
   it('has nothing to fill in without a code', () => {
     expect(getQrPrefill({coins: solanaCoins, coin: SOL})).toEqual({
       amount: '',

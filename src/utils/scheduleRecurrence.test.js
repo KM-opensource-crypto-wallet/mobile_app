@@ -286,6 +286,23 @@ describe('paying a scheduled payment', () => {
     expect(getOccurrenceToOpen(weekly, {}, NOW)).toBe(NOW - DAY);
   });
 
+  // An older reminder tapped after a later one fired pays its own
+  // occurrence; once that one is paid, or no longer in the schedule, nothing
+  // is chosen and the schedule opens for review.
+  it('a reminder that names its occurrence pays exactly that one', () => {
+    const running = {...daily, scheduledAt: NOW - 2 * DAY - HOUR};
+    const older = String(NOW - DAY - HOUR);
+    expect(getOccurrenceToOpen(running, {shownAt: older}, NOW)).toBe(
+      NOW - DAY - HOUR,
+    );
+    const paid = {...running, paidThrough: NOW - DAY - HOUR};
+    expect(getOccurrenceToOpen(paid, {shownAt: older}, NOW)).toBeNull();
+    const moved = String(NOW - DAY);
+    expect(getOccurrenceToOpen(running, {shownAt: moved}, NOW)).toBeNull();
+    // A reminder from before the field: the latest unpaid one that fired.
+    expect(getOccurrenceToOpen(running, {}, NOW)).toBe(NOW - HOUR);
+  });
+
   it('pays the next occurrence once the due one is paid', () => {
     const running = {
       ...daily,

@@ -180,6 +180,15 @@ export const LocalNotificationProvider = ({children}) => {
       sendNow: data.sendNow,
       shownAt: data.occurrenceAt,
     });
+    if (scheduledOccurrenceAt == null) {
+      // The reminder's occurrence is paid or no longer in the schedule:
+      // show the schedule instead of paying another occurrence.
+      landOnHomeThen('ViewSchedulePayment', {
+        showAll: true,
+        notice: 'occurrence_settled',
+      });
+      return;
+    }
     store.dispatch(setCurrentCoin(coin._id));
     try {
       // Balance/fee validation below is only meaningful against a fresh

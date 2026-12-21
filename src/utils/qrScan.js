@@ -80,8 +80,10 @@ const getSolanaPayMismatchMessage = (coins, scheme, splToken, currentCoin) => {
  * coin means nothing in another). The screen shows the warning.
  */
 export const getQrPrefill = ({coins, coin, scheme, splToken, amount}) => {
+  // A Solana Pay code names its coin by the mint, never by a ticker.
   const warning =
-    getQrCoinMismatchMessage(coins, scheme, coin) ||
-    getSolanaPayMismatchMessage(coins, scheme, splToken, coin);
+    upper(scheme) === SOLANA_PAY_SCHEME
+      ? getSolanaPayMismatchMessage(coins, scheme, splToken, coin)
+      : getQrCoinMismatchMessage(coins, scheme, coin);
   return {amount: warning ? '' : amount || '', warning};
 };

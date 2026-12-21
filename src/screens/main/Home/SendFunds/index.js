@@ -125,6 +125,8 @@ const SendFunds = ({navigation, route}) => {
         currentCoin,
         amount,
         initialAmount: currentCoin?.type !== 'token' && amount,
+        // Max (the whole available amount) follows the balance on Transfer.
+        sendsAll: new BigNumber(amount).gte(availableAmount),
         isSendFunds: true,
         validName: validAddress ? values?.toAddress : null,
         memo,

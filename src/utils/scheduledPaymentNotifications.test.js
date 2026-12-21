@@ -2,7 +2,9 @@ import notifee from '@notifee/react-native';
 import {
   cancelDisplayedRemindersForPayment,
   getPaymentIdsWithDisplayedReminders,
+  reconcileScheduledPaymentNotifications,
 } from 'utils/scheduledPaymentNotifications';
+import {REPEAT_TYPE} from 'utils/scheduleRecurrence';
 
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
@@ -87,5 +89,56 @@ describe('cancelDisplayedRemindersForPayment', () => {
       cancelDisplayedRemindersForPayment('pay-1'),
     ).resolves.toBeUndefined();
     expect(notifee.cancelDisplayedNotification).not.toHaveBeenCalled();
+  });
+});
+
+// A tap pays the occurrence its reminder was for, so each one-shot reminder
+// names it. A repeating trigger shows the same data at every firing, so it
+// names none.
+describe('reminder data', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const base = {
+    amount: '1',
+    asset: {symbol: 'ETH'},
+    recipientAddress: 'recipient',
+  };
+  const armed = async payment => {
+    jest.clearAllMocks();
+    notifee.getTriggerNotificationIds.mockResolvedValue([]);
+    notifee.getDisplayedNotifications.mockResolvedValue([]);
+    await reconcileScheduledPaymentNotifications(() => ({
+      schedulePayment: {scheduledPayments: {w1: [payment]}},
+    }));
+    return notifee.createTriggerNotification.mock.calls.map(
+      ([notification, trigger]) => ({data: notification.data, trigger}),
+    );
+  };
+
+  it('names the occurrence in a one-shot reminder', async () => {
+    const scheduledAt = Date.now() + DAY;
+    const [reminder] = await armed({
+      ...base,
+      id: 'once',
+      scheduledAt,
+      recurrence: {type: REPEAT_TYPE.NONE},
+    });
+    expect(reminder.data).toEqual({
+      type: 'scheduledPayment',
+      scheduledPaymentId: 'once',
+      walletClientId: 'w1',
+      occurrenceAt: String(scheduledAt),
+    });
+  });
+
+  it('names none in a repeating trigger', async () => {
+    const reminders = await armed({
+      ...base,
+      id: 'daily',
+      scheduledAt: Date.now() + DAY,
+      recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+    });
+    const repeating = reminders.filter(r => r.trigger.repeatFrequency);
+    expect(repeating.length).toBeGreaterThan(0);
+    repeating.forEach(r => expect(r.data.occurrenceAt).toBeUndefined());
   });
 });

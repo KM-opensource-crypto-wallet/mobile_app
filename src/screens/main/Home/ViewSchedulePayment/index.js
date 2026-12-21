@@ -45,6 +45,8 @@ const NOTICE_MESSAGE = {
   coin_missing: symbol =>
     `${symbol || 'This coin'} is no longer in your wallet`,
   open_failed: () => "Couldn't open this scheduled payment. Please try again.",
+  occurrence_settled: () =>
+    'This reminder was already paid or its schedule changed',
 };
 
 const PAYMENT_FILTER = {

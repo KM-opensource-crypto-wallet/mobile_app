@@ -144,6 +144,11 @@ const buildTriggerNotification = entry => {
       type: SCHEDULED_PAYMENT_NOTIFICATION_TYPE,
       scheduledPaymentId: entry.paymentId,
       walletClientId: entry.walletClientId ?? '',
+      // The occurrence a tap pays. A repeating trigger shows the same data at
+      // every firing, so it names none and the tap pays the latest one due.
+      ...(entry.kind === TRIGGER_KIND.ONCE
+        ? {occurrenceAt: String(entry.timestamp)}
+        : {}),
     },
     android: {
       channelId: SCHEDULED_PAYMENT_CHANNEL_ID,
