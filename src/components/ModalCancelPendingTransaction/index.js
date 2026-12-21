@@ -47,7 +47,10 @@ const ModalCancelPendingTransactions = ({
   useEffect(() => {
     setChecked(false);
   }, [visible, transaction]);
-  const isYesDisabled = !!check && (check.blocked || !checked);
+  // Yes waits for the quote: its gas limit and fee caps are what is signed.
+  const isQuoteReady = !isLoading && !!success && !!pendingTransferData?.quoted;
+  const isYesDisabled =
+    !isQuoteReady || (!!check && (check.blocked || !checked));
 
   return (
     <Portal>
@@ -75,7 +78,7 @@ const ModalCancelPendingTransactions = ({
               <ActivityIndicator size="large" color={theme.background} />
             ) : success ? (
               <View>
-                <Text style={styles.feeTitle}>{'Estimate Fees:'}</Text>
+                <Text style={styles.feeTitle}>{'Max fee:'}</Text>
                 <Text
                   style={
                     styles.feeDescription

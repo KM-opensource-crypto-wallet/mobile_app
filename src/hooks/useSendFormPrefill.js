@@ -1,5 +1,8 @@
 import {useEffect} from 'react';
-import {multiplyBNWithFixed} from 'dok-wallet-blockchain-networks/helper';
+import {
+  multiplyBNWithFixed,
+  truncateToCoinDecimals,
+} from 'dok-wallet-blockchain-networks/helper';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
 import {setSendFormFields} from 'utils/sendFormFields';
 
@@ -8,19 +11,21 @@ import {setSendFormFields} from 'utils/sendFormFields';
  * Only the params that are present are applied, so a memo-scan round trip
  * that comes back with just {memo} leaves the rest of the form untouched.
  * `refreshKey` (the scanner's newDateToString) re-applies the same address
- * when it is scanned again.
+ * when it is scanned again. An amount from the code or link is cut to the
+ * coin's `decimals` (never rounded up), so the form shows what is signed.
  */
 const useSendFormPrefill = (
   formik,
   {address, amount, memo, refreshKey},
-  {isLightning, currencyRate},
+  {isLightning, currencyRate, decimals},
 ) => {
   const {setValues, setFieldTouched} = formik;
   useEffect(() => {
     // A fixed-amount invoice must be paid exactly and locks the amount field,
     // so it outranks any amount carried by the QR/deep link.
     const invoiceAmount = isLightning ? getBolt11InvoiceAmount(address) : null;
-    const localAmount = invoiceAmount || amount;
+    const localAmount =
+      invoiceAmount || truncateToCoinDecimals(amount, decimals);
     if (!address && !localAmount && !memo) {
       return undefined;
     }
@@ -54,6 +59,7 @@ const useSendFormPrefill = (
     refreshKey,
     isLightning,
     currencyRate,
+    decimals,
     setValues,
     setFieldTouched,
   ]);

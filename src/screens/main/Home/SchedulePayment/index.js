@@ -25,6 +25,7 @@ import useSendFormPrefill from 'hooks/useSendFormPrefill';
 import {
   selectCurrentCoin,
   selectCurrentWallet,
+  selectUserCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {multiplyBNWithFixed} from 'dok-wallet-blockchain-networks/helper';
@@ -36,6 +37,7 @@ import {openAppNotificationSettings} from 'utils/openNotificationSettings';
 import {validationSchemaSchedulePayment} from 'utils/validationSchema';
 import {findCoinForScheduledPayment} from 'utils/scheduledPaymentCoin';
 import {setSendFormFields} from 'utils/sendFormFields';
+import {getQrPrefill} from 'utils/qrScan';
 import {
   CUSTOM_UNIT,
   MAX_OCCURRENCES,
@@ -108,12 +110,15 @@ const SchedulePayment = ({navigation, route}) => {
   const dispatch = useDispatch();
   const currentCoin = useSelector(selectCurrentCoin);
   const currentWallet = useSelector(selectCurrentWallet);
+  const userCoins = useSelector(selectUserCoins);
   const localCurrency = useSelector(getLocalCurrency);
   const isSubmitting = useSelector(selectIsSubmittingSchedulePayment);
 
   const {
     qrAddress,
     qrAmount,
+    qrScheme,
+    qrSplToken,
     memo: scannedMemo,
     newDateToString,
     scheduledPayment: editingPayment,
@@ -140,9 +145,27 @@ const SchedulePayment = ({navigation, route}) => {
     () =>
       validationSchemaSchedulePayment({
         balanceAmount: availableAmount,
+        decimals: formCoin?.decimal,
         initialScheduledDate: isEditMode ? initialValues.scheduledDate : null,
       }),
-    [availableAmount, isEditMode, initialValues.scheduledDate],
+    [
+      availableAmount,
+      formCoin?.decimal,
+      isEditMode,
+      initialValues.scheduledDate,
+    ],
+  );
+  // A scanned code for another coin fills in no amount and shows a warning.
+  const qrPrefill = useMemo(
+    () =>
+      getQrPrefill({
+        coins: userCoins,
+        coin: formCoin,
+        scheme: qrScheme,
+        splToken: qrSplToken,
+        amount: qrAmount,
+      }),
+    [userCoins, formCoin, qrScheme, qrSplToken, qrAmount],
   );
 
   useLayoutEffect(() => {
@@ -246,11 +269,15 @@ const SchedulePayment = ({navigation, route}) => {
     formik,
     {
       address: qrAddress,
-      amount: qrAmount,
+      amount: qrPrefill.amount,
       memo: scannedMemo,
       refreshKey: newDateToString,
     },
-    {isLightning: form.isLightning, currencyRate: formCoin?.currencyRate},
+    {
+      isLightning: form.isLightning,
+      currencyRate: formCoin?.currencyRate,
+      decimals: formCoin?.decimal,
+    },
   );
 
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -374,6 +401,9 @@ const SchedulePayment = ({navigation, route}) => {
         contentContainerStyle={styles.contentContainerStyle}>
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={styles.formInput}>
+            {!!qrPrefill.warning && (
+              <Text style={formStyles.textConfirm}>{qrPrefill.warning}</Text>
+            )}
             <SendFundsForm
               formik={formik}
               form={form}

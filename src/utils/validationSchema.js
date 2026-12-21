@@ -1,5 +1,9 @@
 import * as Yup from 'yup';
 import dayjs from 'dayjs';
+import {
+  getCoinDecimalsMessage,
+  hasMoreDecimalsThan,
+} from 'dok-wallet-blockchain-networks/helper';
 import {REPEAT_TYPE, SCHEDULED_DATE_FORMAT} from 'utils/scheduleRecurrence';
 
 const addressRegex = /^[a-zA-Z0-9][a-zA-Z0-9 .,-]*$/;
@@ -40,7 +44,10 @@ export const validationSchemaCryptoOptions = Yup.object().shape({
 });
 
 // Shared by SendFunds and SchedulePayment (see validationSchemaSchedulePayment).
-export const validationSchemaSendFunds = ({balanceAmount = 0} = {}) =>
+// `decimals`: the coin's decimals. More decimals than that would be rounded
+// when converted to the smallest unit, so the amount signed would differ from
+// the amount shown; the check reads the typed text, not the parsed number.
+export const validationSchemaSendFunds = ({balanceAmount = 0, decimals} = {}) =>
   Yup.object().shape({
     toAddress: Yup.string().trim().required('Address is not valid!'),
     amount: Yup.number()
@@ -49,7 +56,13 @@ export const validationSchemaSendFunds = ({balanceAmount = 0} = {}) =>
       .required(
         'The amount that you entered is invalid. Please enter an amount which is less or equal to your available balance.',
       )
-      .max(balanceAmount, 'Amount greater than balance'),
+      .max(balanceAmount, 'Amount greater than balance')
+      .test(
+        'coin-decimals',
+        getCoinDecimalsMessage(decimals),
+        (value, context) =>
+          !hasMoreDecimalsThan(context.originalValue, decimals),
+      ),
     memo: Yup.string().trim().max(200).optional(),
   });
 

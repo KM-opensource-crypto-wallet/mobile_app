@@ -1,5 +1,9 @@
 import dayjs from 'dayjs';
-import {REPEAT_TYPE, computeOccurrences} from 'utils/scheduleRecurrence';
+import {
+  REPEAT_TYPE,
+  computeOccurrences,
+  getPaidThrough,
+} from 'utils/scheduleRecurrence';
 
 /**
  * Pure planning of which notifee trigger notifications should exist for a
@@ -116,12 +120,17 @@ const toRepeatEntry = (payment, run, repeat) => ({
 });
 
 const planPayment = (payment, now) => {
+  // An occurrence paid early ("Send now") is not reminded again.
+  const paidThrough = getPaidThrough(payment);
   const future = computeOccurrences({
     scheduledAt: payment?.scheduledAt,
     recurrence: payment?.recurrence,
   })
     .map((timestamp, index, all) => ({timestamp, index, total: all.length}))
-    .filter(occurrence => occurrence.timestamp > now);
+    .filter(
+      occurrence =>
+        occurrence.timestamp > now && occurrence.timestamp > paidThrough,
+    );
   if (!payment?.id || !future.length) {
     return {repeats: [], onces: []};
   }

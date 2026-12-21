@@ -182,7 +182,8 @@ const ViewSchedulePayment = ({navigation, route}) => {
   );
 
   // Same path a reminder tap takes: switch to the coin, refresh it and land
-  // on Transfer prefilled with this payment.
+  // on Transfer prefilled with this payment. `sendNow` makes it pay the
+  // occurrence the card shows.
   const handleSendNow = useCallback(
     item => {
       handleScheduledPaymentNotificationData(
@@ -190,6 +191,7 @@ const ViewSchedulePayment = ({navigation, route}) => {
           type: SCHEDULED_PAYMENT_NOTIFICATION_TYPE,
           scheduledPaymentId: item?.id,
           walletClientId,
+          sendNow: true,
         },
         'send_now',
       );

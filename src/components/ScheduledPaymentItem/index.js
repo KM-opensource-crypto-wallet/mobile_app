@@ -19,7 +19,11 @@ import {
   multiplyBNWithFixed,
 } from 'dok-wallet-blockchain-networks/helper';
 import {currencySymbol} from 'data/currency';
-import {describeRecurrence, getNextOccurrence} from 'utils/scheduleRecurrence';
+import {
+  describeRecurrence,
+  getNextOccurrence,
+  getOccurrenceToPay,
+} from 'utils/scheduleRecurrence';
 import myStyles from './ScheduledPaymentItemStyles';
 
 dayjs.extend(relativeTime);
@@ -52,7 +56,10 @@ const ScheduledPaymentItem = ({
       ? multiplyBNWithFixed(item?.amount, coin.currencyRate, 2)
       : null;
   const next = getNextOccurrence(item);
-  const nextDate = next ? dayjs(next.timestamp) : null;
+  // A due payment that was not sent yet has no next occurrence: show when it
+  // was due.
+  const dueAt = next ? null : getOccurrenceToPay(item);
+  const nextDate = next ? dayjs(next.timestamp) : dueAt ? dayjs(dueAt) : null;
   const recurrenceLabel = describeRecurrence(item?.recurrence);
 
   return (
@@ -152,7 +159,7 @@ const ScheduledPaymentItem = ({
         <View style={styles.detailRow}>
           <IoniconIcon name="calendar-outline" size={14} color={theme.gray} />
           <Text style={styles.detailText} numberOfLines={1}>
-            {`${nextDate.format(
+            {`${dueAt ? 'Due ' : ''}${nextDate.format(
               'MMM D, YYYY · h:mm A',
             )}  ·  ${nextDate.fromNow()}`}
           </Text>

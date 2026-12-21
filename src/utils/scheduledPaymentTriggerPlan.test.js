@@ -196,6 +196,34 @@ describe('planScheduledPaymentTriggers', () => {
     );
   });
 
+  it('arms no reminder for an occurrence paid early', () => {
+    // Daily at 15:24, already fired today; tomorrow's was paid with Send now.
+    const paidTomorrow = payment('dp', {
+      recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+      paidThrough: START + DAY,
+    });
+    const plan = planScheduledPaymentTriggers({
+      payments: [paidTomorrow],
+      now: NOW,
+    });
+    // A daily repeat armed now would fire tomorrow at 15:24: the next
+    // reminder is the day after, armed as one-shots until it is in range.
+    expect(plan.repeats).toHaveLength(0);
+    expect(plan.onces.map(o => o.timestamp)).toEqual([
+      START + 2 * DAY,
+      START + 3 * DAY,
+      START + 4 * DAY,
+    ]);
+
+    const oneTime = payment('op', {
+      scheduledAt: NOW + DAY,
+      paidThrough: NOW + DAY,
+    });
+    expect(
+      planScheduledPaymentTriggers({payments: [oneTime], now: NOW}).total,
+    ).toBe(0);
+  });
+
   it('counts the cost per payment', () => {
     const counts = countTriggersByPayment([daily, monWedFri, monthly], NOW);
     expect(Object.fromEntries(counts)).toEqual({

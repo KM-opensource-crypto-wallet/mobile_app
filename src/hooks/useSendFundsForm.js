@@ -45,9 +45,10 @@ const useSendFundsForm = ({coin, wallet}) => {
     selectedUTXOsValue: transferData?.selectedUTXOsValue,
   });
 
+  const decimals = coin?.decimal;
   const validationSchema = useMemo(
-    () => validationSchemaSendFunds({balanceAmount: availableAmount}),
-    [availableAmount],
+    () => validationSchemaSendFunds({balanceAmount: availableAmount, decimals}),
+    [availableAmount, decimals],
   );
 
   const customRPC = useMemo(

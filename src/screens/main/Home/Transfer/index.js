@@ -20,10 +20,14 @@ import ChevronIcon from 'assets/images/icons/keyboard-arrow-right.svg';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
 
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {IS_ANDROID, SCREEN_WIDTH, useFloatingHeight} from 'utils/dimensions';
 import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  completeScheduledPayment,
+  reopenScheduledPayment,
+} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
 import {ThemeContext} from 'theme/ThemeContext';
 import {
   getTransferData,
@@ -72,6 +76,13 @@ import {handleTransferRedirect} from 'utils/common';
 import BatchTransactionItem from 'components/BatchTransactionItem';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import dayjs from 'dayjs';
+import {showToast} from 'utils/toast';
+import {
+  getShownTransfer,
+  hasTransferChanged,
+  TRANSFER_CHANGED_MESSAGE,
+  TRANSFER_CHANGED_TITLE,
+} from 'dok-wallet-blockchain-networks/helper/transferConfirm';
 
 // Single source of truth for the per-mode values that the estimate-fee poll,
 // sendFunds submit, duplicate-transaction check and fiat display all read.
@@ -391,12 +402,19 @@ const Transfer = ({navigation, route}) => {
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const isFetchingRef = useRef(false);
   const isPauseCalculateFees = useRef(false);
+  // The amount and fee on screen when the user tapped Confirm.
+  const confirmedTransferRef = useRef(null);
   const [estimateStatus, setEstimateStatus] = useState('pending'); // 'pending' | 'success' | 'failed'
   const floatingHeight = useFloatingHeight();
   const dispatch = useDispatch();
+  const store = useStore();
   const fromScreen = route?.params?.fromScreen;
   const redirect_url = route?.params?.redirect_url;
   const meta = route?.params?.meta;
+  // Set when a scheduled payment opened this screen ("Send now" or its
+  // reminder): the occurrence this send pays.
+  const scheduledPaymentId = route?.params?.scheduledPaymentId;
+  const scheduledOccurrenceAt = route?.params?.scheduledOccurrenceAt;
   const selectedFromAsset = useSelector(selectExchangeFromAsset);
   const selectedFromWallet = useSelector(selectExchangeFromWallet);
   const selectedToAsset = useSelector(selectExchangeToAsset);
@@ -653,17 +671,63 @@ const Transfer = ({navigation, route}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const submitTransferData = useCallback(async () => {
-    return await dispatch(
-      sendFunds(
-        buildSendFundsPayload(transferContext, flags, {
-          nonce: finalNonce,
-          phrase,
-          navigation,
+  const readShownTransfer = useCallback(
+    () =>
+      getShownTransfer(store.getState(), {
+        sendsTransferAmount:
+          isSendFundScreen || isStakingScreen || isSellCryptoScreen,
+        isExchange: isExchangeScreen,
+      }),
+    [
+      store,
+      isSendFundScreen,
+      isStakingScreen,
+      isSellCryptoScreen,
+      isExchangeScreen,
+    ],
+  );
+
+  const submitTransferData = useCallback(
+    async onSent => {
+      return await dispatch(
+        sendFunds({
+          ...buildSendFundsPayload(transferContext, flags, {
+            nonce: finalNonce,
+            phrase,
+            navigation,
+          }),
+          onSent,
         }),
-      ),
-    ).unwrap();
-  }, [dispatch, transferContext, flags, finalNonce, phrase, navigation]);
+      ).unwrap();
+    },
+    [dispatch, transferContext, flags, finalNonce, phrase, navigation],
+  );
+
+  // A scheduled payment ends, or moves on to its next occurrence, as soon as
+  // its send has a transaction hash or may have been sent (sendFunds'
+  // onSent), before the confirmation wait; a send that then turns out
+  // dropped or failed (status 1) reopens it.
+  const trackScheduledPayment = useCallback(() => {
+    let completing = null;
+    const onSent = sent => {
+      if (!completing) {
+        completing = dispatch(
+          completeScheduledPayment({
+            id: scheduledPaymentId,
+            occurrenceAt: scheduledOccurrenceAt,
+            sendResult: sent,
+          }),
+        );
+      }
+    };
+    const finish = async data => {
+      if (completing && data?.status === 1) {
+        const {payload} = await completing;
+        dispatch(reopenScheduledPayment({completed: payload}));
+      }
+    };
+    return {onSent: scheduledPaymentId ? onSent : undefined, finish};
+  }, [dispatch, scheduledPaymentId, scheduledOccurrenceAt]);
 
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
@@ -676,7 +740,21 @@ const Transfer = ({navigation, route}) => {
         setIsQuoteExpired(true);
         return;
       }
-      const data = await submitTransferData();
+      // A fee estimate already on its way can change the amount or the fee
+      // while the password is asked: send only what was confirmed.
+      if (
+        hasTransferChanged(confirmedTransferRef.current, readShownTransfer())
+      ) {
+        showToast({
+          type: 'errorToast',
+          title: TRANSFER_CHANGED_TITLE,
+          message: TRANSFER_CHANGED_MESSAGE,
+        });
+        return;
+      }
+      const scheduledPayment = trackScheduledPayment();
+      const data = await submitTransferData(scheduledPayment.onSent);
+      scheduledPayment.finish(data);
       if (redirect_url && data?.tx_hash) {
         try {
           await handleTransferRedirect(
@@ -694,7 +772,14 @@ const Transfer = ({navigation, route}) => {
       // navigates away and unmounts anyway.
       isPauseCalculateFees.current = false;
     }
-  }, [meta, redirect_url, submitTransferData, quoteExpiresAt]);
+  }, [
+    meta,
+    redirect_url,
+    submitTransferData,
+    quoteExpiresAt,
+    readShownTransfer,
+    trackScheduledPayment,
+  ]);
 
   const handleSubmitForm = () => {
     // The sheet can be swipe-dismissed with an invalid tip, so re-check here.
@@ -706,6 +791,7 @@ const Transfer = ({navigation, route}) => {
       setIsQuoteExpired(true);
       return;
     }
+    confirmedTransferRef.current = readShownTransfer();
     setShowConfirmModal(true);
     isPauseCalculateFees.current = true;
   };

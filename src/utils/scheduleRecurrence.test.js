@@ -5,6 +5,9 @@ import {
   SCHEDULED_PAYMENT_STALE_AFTER_MS,
   getLastOccurrence,
   getNextOccurrence,
+  getOccurrenceToPay,
+  getPaidScheduleChange,
+  getRemindedOccurrence,
   isScheduledPaymentExpired,
   isScheduledPaymentStale,
 } from './scheduleRecurrence';
@@ -210,5 +213,98 @@ describe('isScheduledPaymentStale', () => {
 
   it('is true for a payment with no valid scheduledAt', () => {
     expect(isScheduledPaymentStale({}, NOW)).toBe(true);
+  });
+});
+
+// "Send now" or a reminder tap pays one occurrence; the payment changes only
+// after the send has a transaction hash (completeScheduledPayment).
+describe('paying a scheduled payment', () => {
+  const daily = {
+    scheduledAt: NOW + HOUR,
+    recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+  };
+
+  it('pays the next occurrence early when none is due', () => {
+    expect(getOccurrenceToPay(daily, NOW)).toBe(NOW + HOUR);
+    const oneTime = {
+      scheduledAt: NOW + DAY,
+      recurrence: {type: REPEAT_TYPE.NONE},
+    };
+    expect(getOccurrenceToPay(oneTime, NOW)).toBe(NOW + DAY);
+  });
+
+  it('pays the occurrence the card shows on a running series', () => {
+    const weekly = {
+      scheduledAt: NOW - 8 * DAY,
+      recurrence: {type: REPEAT_TYPE.WEEKLY, interval: 1},
+    };
+    const shown = getNextOccurrence(weekly, NOW).timestamp;
+    expect(shown).toBe(NOW + 6 * DAY);
+    expect(getOccurrenceToPay(weekly, NOW)).toBe(shown);
+    // Once paid, the card moves on to the occurrence after it.
+    const paid = {...weekly, ...getPaidScheduleChange(weekly, shown)};
+    expect(getNextOccurrence(paid, NOW).timestamp).toBe(NOW + 13 * DAY);
+  });
+
+  it('pays a payment whose last occurrence has passed unpaid', () => {
+    const due = {scheduledAt: NOW - HOUR, recurrence: {type: REPEAT_TYPE.NONE}};
+    expect(getOccurrenceToPay(due, NOW)).toBe(NOW - HOUR);
+    const last = getLastOccurrence(daily);
+    expect(getOccurrenceToPay(daily, last + HOUR)).toBe(last);
+    expect(getOccurrenceToPay({...daily, paidThrough: last}, last + HOUR)).toBe(
+      null,
+    );
+  });
+
+  it('a reminder tap pays the occurrence it reminded of', () => {
+    const running = {...daily, scheduledAt: NOW - 2 * DAY - HOUR};
+    expect(getRemindedOccurrence(running, NOW)).toBe(NOW - HOUR);
+    // Already paid: nothing fired since, so the occurrence the card shows.
+    expect(
+      getRemindedOccurrence({...running, paidThrough: NOW - HOUR}, NOW),
+    ).toBe(NOW + DAY - HOUR);
+  });
+
+  it('pays the next occurrence once the due one is paid', () => {
+    const running = {
+      ...daily,
+      scheduledAt: NOW - DAY - HOUR,
+      paidThrough: NOW - HOUR,
+    };
+    expect(getOccurrenceToPay(running, NOW)).toBe(NOW + DAY - HOUR);
+  });
+
+  it('removes a one-time payment once it is paid, early or due', () => {
+    const oneTime = {
+      scheduledAt: NOW + DAY,
+      recurrence: {type: REPEAT_TYPE.NONE},
+    };
+    expect(getPaidScheduleChange(oneTime, NOW + DAY)).toEqual({remove: true});
+    expect(
+      getPaidScheduleChange({scheduledAt: NOW - HOUR}, NOW - HOUR),
+    ).toEqual({remove: true});
+  });
+
+  it('moves a repeating payment past the paid occurrence', () => {
+    const change = getPaidScheduleChange(daily, NOW + HOUR);
+    expect(change).toEqual({paidThrough: NOW + HOUR});
+    const paid = {...daily, ...change};
+    // The paid occurrence is not shown or reminded again.
+    expect(getNextOccurrence(paid, NOW).timestamp).toBe(NOW + DAY + HOUR);
+    expect(isScheduledPaymentExpired(paid, NOW)).toBe(false);
+    // Never moves back.
+    expect(getPaidScheduleChange(paid, NOW - DAY)).toEqual({
+      paidThrough: NOW + HOUR,
+    });
+  });
+
+  it('removes a repeating payment once its last occurrence is paid', () => {
+    const last = getLastOccurrence(daily);
+    expect(getPaidScheduleChange(daily, last)).toEqual({remove: true});
+  });
+
+  it('changes nothing for a repeating payment without a paid occurrence', () => {
+    expect(getPaidScheduleChange(daily, undefined)).toBeNull();
+    expect(getPaidScheduleChange(null, NOW)).toBeNull();
   });
 });

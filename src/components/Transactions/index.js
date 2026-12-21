@@ -137,8 +137,11 @@ const Transactions = ({renderList, selectedAddress}) => {
     setList(renderList);
   }, [renderList]);
 
+  // The fee is worked out for the action chosen, from the same replacement
+  // transaction that is signed if the user goes on.
   const calculatePendingTransaction = useCallback(
-    tx => {
+    (tx, isCancelTransaction) => {
+      isCancelTransactionRef.current = isCancelTransaction;
       setShowCancelModal(true);
       dispatch(
         calculateEstimateFeeForPendingTransaction({
@@ -147,7 +150,8 @@ const Transactions = ({renderList, selectedAddress}) => {
           value: tx?.extraPendingTransactionData?.value,
           data: tx?.extraPendingTransactionData?.data,
           nonce: tx?.extraPendingTransactionData?.nonce,
-          isCancelTransaction: true,
+          pendingTxHash: tx?.extraPendingTransactionData?.txHash,
+          isCancelTransaction,
         }),
       );
       selectedTransactionRef.current = tx;
@@ -157,18 +161,12 @@ const Transactions = ({renderList, selectedAddress}) => {
   );
 
   const onPressSpeedUp = useCallback(
-    tx => {
-      calculatePendingTransaction(tx);
-      isCancelTransactionRef.current = false;
-    },
+    tx => calculatePendingTransaction(tx, false),
     [calculatePendingTransaction],
   );
 
   const onPressCancel = useCallback(
-    tx => {
-      calculatePendingTransaction(tx);
-      isCancelTransactionRef.current = true;
-    },
+    tx => calculatePendingTransaction(tx, true),
     [calculatePendingTransaction],
   );
 
@@ -184,10 +182,13 @@ const Transactions = ({renderList, selectedAddress}) => {
         nonce: tx?.extraPendingTransactionData?.nonce,
         pendingTxHash: tx?.extraPendingTransactionData?.txHash,
         isCancelTransaction: isCancelTransactionRef.current,
+        // The caps of the fee shown: a replacement that now needs more is
+        // not signed.
+        quoted: pendingTransferData?.quoted,
         navigation: navigation,
       }),
     );
-  }, [dispatch, navigation]);
+  }, [dispatch, navigation, pendingTransferData?.quoted]);
 
   const handleOnPress = useCallback(
     async item => {
