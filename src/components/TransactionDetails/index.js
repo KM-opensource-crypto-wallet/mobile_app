@@ -37,6 +37,7 @@ import {
   getCustomizePublicAddress,
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
+import {withOnChainStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 
 const STATUS_CONFIG = {
   SUCCESS: {label: 'Success', color: '#71C441'},
@@ -109,7 +110,7 @@ const TransactionDetails = ({route, navigation}) => {
       ? reduxRecentTransaction?.data
       : null;
   const recentTx = reduxTx || fetchedTx;
-  const transaction = recentTx
+  const refreshedTransaction = recentTx
     ? {
         ...initialTransaction,
         from: recentTx.from,
@@ -136,6 +137,9 @@ const TransactionDetails = ({route, navigation}) => {
         }),
       }
     : initialTransaction;
+  const transaction = recentTx?.isStatusOnly
+    ? withOnChainStatus(initialTransaction, recentTx)
+    : refreshedTransaction;
 
   useEffect(() => {
     if (recentTx?.status) {

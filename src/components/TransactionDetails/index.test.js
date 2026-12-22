@@ -55,14 +55,20 @@ jest.mock('theme/ThemeContext', () => ({
 }));
 
 let renderer;
-const open = async status => {
+const open = async (status, transaction) => {
   await act(async () => {
     renderer = TestRenderer.create(
       <TransactionDetails
         navigation={{setOptions: jest.fn()}}
         route={{
           params: {
-            transaction: {link: TX, status, amount: '1', date: Date.now()},
+            transaction: {
+              link: TX,
+              status,
+              amount: '1',
+              date: Date.now(),
+              ...transaction,
+            },
           },
         }}
       />,
@@ -101,4 +107,32 @@ it('keeps asking when a slow first answer says pending', async () => {
   );
   await act(async () => jest.advanceTimersByTime(30000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
+});
+
+it('shows how a stake ended, and keeps its own amount', async () => {
+  fetchTransactionByHash.mockImplementation(() => ({
+    unwrap: async () => ({
+      recentTransaction: {
+        data: {
+          isStatusOnly: true,
+          link: TX,
+          status: 'FAILED',
+          blockNumber: 100,
+          blockTimestamp: '0x6553f100',
+          confirmations: 3,
+        },
+      },
+    }),
+  }));
+  await open('PENDING', {isCreateStaking: true, amount: '25.5'});
+  const page = renderer.root
+    .findAll(node => node.type === 'Text')
+    .map(node => [node.props.children].flat().join(''))
+    .join('\n');
+  expect(page).toContain('Failed');
+  expect(page).not.toContain('Pending');
+  expect(page).toContain('25.5');
+  // Settled: not asked again.
+  await act(async () => jest.advanceTimersByTime(90000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
 });
