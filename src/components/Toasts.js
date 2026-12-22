@@ -13,6 +13,21 @@ import IoniconsIcon from 'react-native-vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import RpcErrorToast from 'components/RpcErrorToast';
 
+// The toast grows with its text. The message has a limit because some network
+// errors are hundreds of characters long and would cover the screen.
+const ToastText = ({title, message, styles: toastStyles}) => (
+  <>
+    <Text style={toastStyles.titleColor} numberOfLines={2}>
+      {title}
+    </Text>
+    {!!message && (
+      <Text style={toastStyles.description} numberOfLines={6}>
+        {message}
+      </Text>
+    )}
+  </>
+);
+
 const toastConfig = theme => {
   const myStyles = styles(theme);
   return {
@@ -31,12 +46,7 @@ const toastConfig = theme => {
             <ActivityIndicator size={'large'} color={'white'} />
           </View>
           <View style={myStyles.rightView}>
-            <Text style={myStyles.titleColor} numberOfLines={1}>
-              {text1}
-            </Text>
-            <Text style={myStyles.description} numberOfLines={2}>
-              {text2}
-            </Text>
+            <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
         {!!props?.onViewTransaction && (
@@ -74,12 +84,7 @@ const toastConfig = theme => {
             />
           </View>
           <View style={myStyles.rightView}>
-            <Text style={myStyles.titleColor} numberOfLines={1}>
-              {text1}
-            </Text>
-            <Text style={myStyles.description} numberOfLines={2}>
-              {text2}
-            </Text>
+            <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
         {!!props?.onViewTransaction && (
@@ -117,12 +122,7 @@ const toastConfig = theme => {
             />
           </View>
           <View style={myStyles.rightView}>
-            <Text style={myStyles.titleColor} numberOfLines={1}>
-              {text1}
-            </Text>
-            <Text style={myStyles.description} numberOfLines={2}>
-              {text2}
-            </Text>
+            <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
         <View style={myStyles.errorBottomBorder} />
@@ -147,12 +147,7 @@ const toastConfig = theme => {
             />
           </View>
           <View style={myStyles.rightView}>
-            <Text style={myStyles.titleColor} numberOfLines={1}>
-              {text1}
-            </Text>
-            <Text style={myStyles.description} numberOfLines={2}>
-              {text2}
-            </Text>
+            <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
         <View style={myStyles.warningBottomBorder} />
@@ -280,7 +275,7 @@ const styles = theme =>
     },
     rightView: {
       flex: 1,
-      paddingTop: 12,
+      paddingVertical: 12,
       paddingLeft: 12,
       paddingRight: 12,
     },

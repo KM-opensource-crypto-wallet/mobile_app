@@ -356,5 +356,6 @@ Key selectors and slices from `dok-wallet-blockchain-networks/redux/`:
 - Patches are stored in the `patches/` directory
 - Component imports use path aliases (e.g., `import X from 'components/X'`)
 - Bottom sheets use `@gorhom/bottom-sheet` with `DokBottomSheet` wrapper
+- Toasts (`showToast`): a short `title` that says what happened, the reason in `message`; never put an error text in `title`. `components/Toasts.js` shows at most 2 title lines and 6 message lines. After a failed send, never write "try again" unless it is certain that nothing was sent.
 - New app services should prefer small feature folders under `src/` instead of adding more code into the blockchain submodule unless the concern is truly shared chain logic.
 - `DokApi` is the app/backend seam. Cross-cutting backend request headers should be attached there rather than scattered across individual service calls.
