@@ -1,13 +1,13 @@
 # Security
 
-How DOK Wallet and KIML Wallet protect your keys and funds on iOS and Android, and how to report a security problem.
+How KIML Wallet protects your keys and funds on iOS and Android, and how to report a security problem.
 
 ## Reporting a vulnerability
 
 Do not open a public issue, discussion or pull request for a security problem. Report it privately in either of these ways:
 
 - Open a [private vulnerability report](https://github.com/KM-opensource-crypto-wallet/mobile_app/security/advisories/new) (the **Security** tab of this repository, then **Report a vulnerability**). Only you and our maintainers can see it.
-- Email support@dokwallet.com with the subject **Security report**.
+- Email support@kimlwallet.com with the subject **Security report**.
 
 Describe what you found, which app, version or service it affects, the steps to reproduce it or a proof of concept, and what an attacker could do with it. We reply within 3 business days, keep you updated while we work on a fix, and tell you when it is released.
 
@@ -15,7 +15,7 @@ Valid reports are rewarded by our bug bounty. Its scope, rules, rewards and safe
 
 ## Security architecture
 
-DOK Wallet and KIML Wallet are non-custodial: only the user holds the keys, and nobody else, including us, can move their funds.
+KIML Wallet is non-custodial: only the user holds the keys, and nobody else, including us, can move their funds.
 
 ### Keys stay on the device
 

@@ -98,7 +98,7 @@ Mobile: split the modal into `src/components/WalletConnectRequest/` — `Request
 native, ⓘ), `AcknowledgeRow`, `ConfirmBar` (one Confirm), `RawTransactionView` (in-screen
 view with back + Copy). `WalletConnectTransactionModal.js` keeps the container logic:
 request snapshot, fee check, `decodedRequest`, digest/approve, `ModalConfirmTransaction`,
-BackHandler. Our theme colours (DOK and KIML, light and dark), not Trust's.
+BackHandler. Our theme colours (light and dark), not Trust's.
 Web: same cards in `WalletConnectTransactionModal/` (MUI + module CSS), same view model.
 Batch (`wallet_sendCalls`): one Details card per call, each with its own Show more.
 Out of scope: the connect (session proposal) screen `WalletConnectRequestModal.js`.
@@ -155,7 +155,7 @@ Out of scope: the connect (session proposal) screen `WalletConnectRequestModal.j
   USDT→BNB swap side by side with the Trust screenshots; Avalanche request shows
   "Preview not available"; danger request still needs the tick; ✕ rejects in the dApp;
   Advanced: change nonce/fee on Sepolia and confirm the sent tx carries them; changing
-  anything else is impossible. Light/dark, DOK/KIML, iOS/Android, and the web wallet.
+  anything else is impossible. Light/dark, iOS/Android, and the web wallet.
 
 ## Decisions after approval (15 Dec)
 

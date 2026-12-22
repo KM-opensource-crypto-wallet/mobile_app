@@ -19,7 +19,7 @@
 - **No new npm dependencies.**
 - **Simulation is read-only.** It needs no keys and no signing, uses the RPC URLs the chain already uses, and calls no paid service. The limit is 8 s; Confirm is never disabled while it runs.
 - **Logging goes through `services/logger` only.** Log the chain, method and outcome (`ready` / `unavailable` / `failed` / `reverted`). Never log addresses, amounts or calldata.
-- **Colours** come from `ThemeContext` on mobile and the existing CSS variables/classes on web. Check DOK and KIML in light and dark mode.
+- **Colours** come from `ThemeContext` on mobile and the existing CSS variables/classes on web. Check light and dark mode.
 - **Branch and commits:** all work is on `divyang/security-fixes-dec` in the submodule, mobile and web.
   - Per batch: commit and push the submodule first, then pin that same commit in both apps and push them. No pull requests.
   - End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -301,7 +301,7 @@ git push
   - Keep: the request snapshot, `evmReview` / `feeEstimate` / `batchReview` / `signReview` / `requestReview`, `approveRequest` and its payload, `ModalConfirmTransaction`, BackHandler, and the busy guard.
 - [ ] **Step 5: Run the tests and the bundle.** Run `npx jest src/components/WalletConnectRequest dok-wallet-blockchain-networks/redux/wallets/walletsSlice.walletConnect.test.js` (expected: PASS). Then run `npx react-native bundle --platform ios --dev false --entry-file index.js --bundle-output /private/tmp/claude-501/s/502217398157/scratchpad/wc.bundle` (expected: the bundle builds).
 - [ ] **Step 6: Simulator check.**
-  - Run the app (iOS simulator, DOK) and connect app.uniswap.org on BSC with the test wallet.
+  - Run the app (iOS simulator) and connect app.uniswap.org on BSC with the test wallet.
   - Check the Permit2 approve screen and a small USDT → BNB swap against the IMG_0215 / IMG_0217 screenshots, in light and dark.
   - An Avalanche request shows "Preview not available on this network" with the amount read from the request.
   - With the network off (airplane mode) the card shows "Preview not available right now", the amount from the request and "Try again"; Confirm still works.
