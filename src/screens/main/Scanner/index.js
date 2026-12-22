@@ -19,16 +19,8 @@ import myStyles from './ScannerStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
-import {
-  selectCurrentCoin,
-  selectUserCoins,
-} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {
-  getQrCoinCandidates,
-  getQrCoinLabel,
-  getQrCoinMismatchMessage,
-} from 'utils/qrScan';
-import {showToast} from 'utils/toast';
+import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {getQrCoinCandidates, getQrCoinLabel} from 'utils/qrScan';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import DeviceInfo from 'react-native-device-info';
 import {TextInput} from 'react-native-paper';
@@ -80,7 +72,6 @@ const Scanner = ({navigation, route}) => {
   const allUserCoins = useSelector(selectUserCoins, shallowEqual);
   const [isSimulator, setIsSimulator] = useState(false);
   const [text, setText] = useState('');
-  const currentCoin = useSelector(selectCurrentCoin);
   // Set while the user is asked which network a scanned code is for: the
   // code names a ticker that several of the wallet's coins share.
   const [networkChoice, setNetworkChoice] = useState(null);
@@ -165,26 +156,18 @@ const Scanner = ({navigation, route}) => {
         page === 'SchedulePayment'
       ) {
         const coinObj = parseCryptoQrCodeString(data);
-        if (page === 'SendFunds') {
-          const mismatch = getQrCoinMismatchMessage(
-            allUserCoins,
-            coinObj?.scheme,
-            currentCoin,
-          );
-          if (mismatch) {
-            showToast({
-              type: 'warningToast',
-              title: 'Check the coin',
-              message: mismatch,
-            });
-          }
-        }
+        // The send screens check the code's coin against their own
+        // (utils/qrScan getQrPrefill): a code for another coin fills in no
+        // amount and shows a warning there.
         navigation.navigate({
           name: route.params.page,
           params: {
             showModal: false,
             qrAddress: coinObj?.address,
             qrAmount: coinObj?.parameters?.amount,
+            qrScheme: coinObj?.scheme,
+            // Solana Pay names a token by its mint.
+            qrSplToken: coinObj?.parameters?.['spl-token'],
             // The memo / destination tag of the code, when it has one.
             ...(coinObj?.memo && page !== 'AddAddress'
               ? {memo: coinObj.memo}
@@ -233,7 +216,6 @@ const Scanner = ({navigation, route}) => {
     },
     [
       allUserCoins,
-      currentCoin,
       navigation,
       openSendForCoin,
       page,

@@ -111,7 +111,7 @@ const BackupWallets = ({navigation}) => {
       await googleDrive.googleSignOut();
       setUserInfo(null);
       if (!notShowToast) {
-        showToast({type: 'successToast', message: 'Logged out successfully'});
+        showToast({type: 'successToast', title: 'Logged out successfully'});
       }
     } catch (err) {
       console.error('Logout failed:', err);

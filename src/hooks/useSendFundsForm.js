@@ -45,9 +45,10 @@ const useSendFundsForm = ({coin, wallet}) => {
     selectedUTXOsValue: transferData?.selectedUTXOsValue,
   });
 
+  const decimals = coin?.decimal;
   const validationSchema = useMemo(
-    () => validationSchemaSendFunds({balanceAmount: availableAmount}),
-    [availableAmount],
+    () => validationSchemaSendFunds({balanceAmount: availableAmount, decimals}),
+    [availableAmount, decimals],
   );
 
   const customRPC = useMemo(
@@ -117,6 +118,7 @@ const useSendFundsForm = ({coin, wallet}) => {
           toAddress: text,
           amount: invoiceAmount,
           currencyAmount: multiplyBNWithFixed(invoiceAmount, currencyRate, 2),
+          isMax: false,
         });
         return;
       }
@@ -128,6 +130,7 @@ const useSendFundsForm = ({coin, wallet}) => {
           toAddress: text,
           amount: '',
           currencyAmount: '',
+          isMax: false,
         });
         return;
       }

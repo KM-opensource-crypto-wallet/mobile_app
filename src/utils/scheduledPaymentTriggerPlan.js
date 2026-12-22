@@ -1,5 +1,9 @@
 import dayjs from 'dayjs';
-import {REPEAT_TYPE, computeOccurrences} from 'utils/scheduleRecurrence';
+import {
+  REPEAT_TYPE,
+  computeOccurrences,
+  isPaidOccurrence,
+} from 'utils/scheduleRecurrence';
 
 /**
  * Pure planning of which notifee trigger notifications should exist for a
@@ -93,7 +97,7 @@ const groupIntoRuns = (occurrences, repeat) => {
   }));
 };
 
-const toOnceEntry = (payment, occurrence) => ({
+const toOnceEntry = (payment, occurrence, isSpare = false) => ({
   kind: TRIGGER_KIND.ONCE,
   id: buildOnceTriggerId(payment.id, occurrence.index),
   paymentId: payment.id,
@@ -101,6 +105,9 @@ const toOnceEntry = (payment, occurrence) => ({
   timestamp: occurrence.timestamp,
   index: occurrence.index,
   total: occurrence.total,
+  // A one-shot beyond the first of a run waiting for its repeat: the first to
+  // go when the device limit is reached.
+  isSpare,
   payment,
 });
 
@@ -116,12 +123,17 @@ const toRepeatEntry = (payment, run, repeat) => ({
 });
 
 const planPayment = (payment, now) => {
+  // An occurrence paid early ("Send now") is not reminded again.
   const future = computeOccurrences({
     scheduledAt: payment?.scheduledAt,
     recurrence: payment?.recurrence,
   })
     .map((timestamp, index, all) => ({timestamp, index, total: all.length}))
-    .filter(occurrence => occurrence.timestamp > now);
+    .filter(
+      occurrence =>
+        occurrence.timestamp > now &&
+        !isPaidOccurrence(payment, occurrence.timestamp),
+    );
   if (!payment?.id || !future.length) {
     return {repeats: [], onces: []};
   }
@@ -152,7 +164,9 @@ const planPayment = (payment, now) => {
     } else {
       run.occurrences
         .slice(0, TRANSITIONAL_ONCE_COUNT)
-        .forEach(occurrence => onces.push(toOnceEntry(payment, occurrence)));
+        .forEach((occurrence, position) =>
+          onces.push(toOnceEntry(payment, occurrence, position > 0)),
+        );
     }
   });
   return {repeats, onces};
@@ -191,18 +205,25 @@ export const countTriggersByPayment = (payments, now = Date.now()) => {
 };
 
 // Last-resort guard so a reconcile can never ask the OS for more than it
-// holds (e.g. payments persisted before the limit check existed). Repeats
-// go first — each is a whole run — then one-shots fill what is left, so the
-// latest-firing one-shots are dropped first. Creation is refused up front
-// when a new payment would cross the limit, so in normal operation this is
-// a no-op.
+// holds (e.g. payments persisted before the limit check existed, or a daily
+// payment paid early, whose one repeat becomes a few one-shots). The spare
+// one-shots of waiting runs are dropped first, the latest first: each run
+// keeps one reminder, so no payment loses its own to another one. Then
+// repeats go first — each is a whole run — and one-shots fill what is left,
+// so the latest-firing one-shots are dropped first. Creation is refused up
+// front when a new payment would cross the limit.
 export const applyTriggerLimit = (plan, limit) => {
   if (plan.total <= limit) {
     return plan;
   }
   const capacity = Math.max(0, limit);
+  const dropped = new Set(
+    plan.onces.filter(entry => entry.isSpare).slice(capacity - plan.total),
+  );
   const repeats = plan.repeats.slice(0, capacity);
-  const onces = plan.onces.slice(0, capacity - repeats.length);
+  const onces = plan.onces
+    .filter(entry => !dropped.has(entry))
+    .slice(0, capacity - repeats.length);
   return {
     repeats,
     onces,

@@ -196,6 +196,50 @@ describe('planScheduledPaymentTriggers', () => {
     );
   });
 
+  it('arms no reminder for an occurrence paid early', () => {
+    // Daily at 15:24, already fired today; tomorrow's was paid with Send now.
+    const paidTomorrow = payment('dp', {
+      recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+      paidThrough: START + DAY,
+    });
+    const plan = planScheduledPaymentTriggers({
+      payments: [paidTomorrow],
+      now: NOW,
+    });
+    // A daily repeat armed now would fire tomorrow at 15:24: the next
+    // reminder is the day after, armed as one-shots until it is in range.
+    expect(plan.repeats).toHaveLength(0);
+    expect(plan.onces.map(o => o.timestamp)).toEqual([
+      START + 2 * DAY,
+      START + 3 * DAY,
+      START + 4 * DAY,
+    ]);
+
+    const oneTime = payment('op', {
+      scheduledAt: NOW + DAY,
+      paidThrough: NOW + DAY,
+    });
+    expect(
+      planScheduledPaymentTriggers({payments: [oneTime], now: NOW}).total,
+    ).toBe(0);
+  });
+
+  // Tomorrow's was paid early; a move to another time zone then puts it an
+  // hour later than it was when it was paid.
+  it('arms no reminder for an occurrence paid before a time-zone change', () => {
+    const plan = planScheduledPaymentTriggers({
+      payments: [
+        payment('tz', {
+          recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+          paidThrough: START + DAY - 60 * 60 * 1000,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(plan.repeats).toHaveLength(0);
+    expect(plan.onces[0].timestamp).toBe(START + 2 * DAY);
+  });
+
   it('counts the cost per payment', () => {
     const counts = countTriggersByPayment([daily, monWedFri, monthly], NOW);
     expect(Object.fromEntries(counts)).toEqual({
@@ -233,6 +277,31 @@ describe('applyTriggerLimit', () => {
       onces: [],
       total: 0,
     });
+  });
+
+  // Paying a daily payment early turns its one repeat into a few one-shots.
+  // At the limit that must not push out another payment's reminder.
+  it('drops the spare one-shots of a waiting run before any other reminder', () => {
+    const paidEarly = payment('dp', {
+      recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+      paidThrough: START + DAY,
+    });
+    const other = payment('other', {scheduledAt: NOW + 20 * DAY});
+    const plan = planScheduledPaymentTriggers({
+      payments: [paidEarly, other],
+      now: NOW,
+    });
+    expect(plan.total).toBe(4);
+    expect(applyTriggerLimit(plan, 3).onces.map(o => o.id)).toEqual([
+      'dp::2',
+      'dp::3',
+      'other::0',
+    ]);
+    expect(applyTriggerLimit(plan, 2).onces.map(o => o.id)).toEqual([
+      'dp::2',
+      'other::0',
+    ]);
+    expect(applyTriggerLimit(plan, 1).onces.map(o => o.id)).toEqual(['dp::2']);
   });
 
   it('is a no-op under the limit', () => {

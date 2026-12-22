@@ -26,7 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 
 ### Security
-- Bitcoin private keys are no longer included in the UTXO and transaction-details requests the app sends to the DOK backend when the Electrum servers can't be reached ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
+- Bitcoin private keys are no longer included in the UTXO and transaction-details requests the app sends to our backend when the Electrum servers can't be reached ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
 - WalletConnect reviews show more of what a request does: permit amounts come only from the signed fields; Solana requests show SOL that funds new accounts, closed token accounts and burns, and flag other System instructions for the wallet; Bitcoin PSBTs show the network fee and flag a missing or unverifiable input amount or a fee above both 10% of the inputs and 10,000 sats; EVM transactions show the gas limit, say when the network fee is set by the wallet at signing, and warn about an unusually high gas limit ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
 - EVM addresses are redacted from error reports and logs, including addresses inside URLs and URL-encoded text ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 

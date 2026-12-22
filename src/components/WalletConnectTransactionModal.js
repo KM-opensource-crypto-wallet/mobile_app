@@ -16,7 +16,7 @@ import {
   Platform,
 } from 'react-native';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
-import {shallowEqual, useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 import Clipboard from '@react-native-clipboard/clipboard';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
@@ -26,7 +26,7 @@ import {selectWalletConnectTransactionData} from 'dok-wallet-blockchain-networks
 import {
   isBatchDelegationExposed,
   selectLivePrivateKey,
-  selectWalletConnectData,
+  selectWalletConnectSessionChains,
   selectWalletConnectSignerCoins,
   selectWalletConnectSignerName,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -53,6 +53,10 @@ import {
   NON_EVM_METHOD_HANDLERS,
 } from 'dok-wallet-blockchain-networks/config/config';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  selectIsRequestFromStoredSession,
+  WALLET_CONNECT_WRONG_ACCOUNT_MESSAGE,
+} from 'dok-wallet-blockchain-networks/helper/walletConnectSessionOwner';
 import {getSolanaFeePayer} from 'dok-wallet-blockchain-networks/helper/solanaTransaction';
 import {describeHederaRequest} from 'dok-wallet-blockchain-networks/helper/hederaWalletConnect';
 import {
@@ -92,7 +96,10 @@ import {
   EVM_MESSAGE_SIGN_METHODS,
   reviewEvmSignMessage,
 } from 'dok-wallet-blockchain-networks/helper/evmSignReview';
-import {reviewNonEvmSignMessage} from 'dok-wallet-blockchain-networks/helper/signMessageReview';
+import {
+  decodeTezosSignMessage,
+  reviewNonEvmSignMessage,
+} from 'dok-wallet-blockchain-networks/helper/signMessageReview';
 import {reviewWalletConnectRequest} from 'dok-wallet-blockchain-networks/helper/walletConnectRequestReview';
 import {
   getWalletConnectVerifyStatus,
@@ -154,6 +161,14 @@ const getMessageData = (method, message) => {
       return {type: 'text', value: message};
     case 'hedera_signMessage':
       return {type: 'text', value: message?.message ?? ''};
+    case 'tezos_sign': {
+      // The text the payload carries; a payload that is not text is shown as
+      // sent.
+      const text = decodeTezosSignMessage(message);
+      return text === null
+        ? {type: 'json', value: message}
+        : {type: 'text', value: text};
+    }
     case 'hedera_signTransaction':
     case 'hedera_signAndExecuteTransaction':
     case 'hedera_executeTransaction':
@@ -384,18 +399,25 @@ const WalletConnectTransactionModal = props => {
   const isFocused = useIsFocused();
   const navigation = useNavigation();
 
-  const walletConnectData = useSelector(selectWalletConnectData, shallowEqual);
   // The wallet this session belongs to: its key signs, whichever wallet is
   // open on screen.
   const signerName = useSelector(selectWalletConnectSignerName(sessionId));
   // That wallet's coins: token names, decimals, icons, balances and prices.
   const signerCoins = useSelector(selectWalletConnectSignerCoins(sessionId));
+  // The session that sent the request must be the one stored for its
+  // pairing: an older one on the same pairing would sign with this wallet.
+  const isFromStoredSession = useSelector(
+    selectIsRequestFromStoredSession(sessionId, topic),
+  );
 
+  // Its chain data for this session: the same wallet as the name and coins.
+  const sessionChains = useSelector(
+    selectWalletConnectSessionChains(sessionId),
+  );
   const walletData = useMemo(() => {
-    const chains = walletConnectData[sessionId];
-    const finalChains = Array.isArray(chains) ? chains : [];
+    const finalChains = Array.isArray(sessionChains) ? sessionChains : [];
     return finalChains.find(item => item.key === chainId);
-  }, [chainId, sessionId, walletConnectData]);
+  }, [chainId, sessionChains]);
   // Bitcoin: every address of the connected type this wallet can sign for, the
   // connected one first. No keys; the thunk finds the same ones for signing.
   const bitcoinAddresses = useMemo(
@@ -767,6 +789,21 @@ const WalletConnectTransactionModal = props => {
   }, [dispatch, id, navigation, topic]);
 
   const approveRequest = async () => {
+    if (!isFromStoredSession) {
+      showToast({
+        type: 'errorToast',
+        title: 'Wrong account',
+        message: WALLET_CONNECT_WRONG_ACCOUNT_MESSAGE,
+      });
+      navigation.pop();
+      rejectSessionRequest({
+        id,
+        topic,
+        error: {code: 5000, message: WALLET_CONNECT_WRONG_ACCOUNT_MESSAGE},
+      });
+      dispatch(clearWalletConnectTransactionData({id}));
+      return;
+    }
     // walletData is persisted without secrets; the live key is gone after an
     // idle lock or when the paired coin was removed. Never hand the thunk an
     // undefined key: it would show a progress toast and fail inside the signer.

@@ -45,6 +45,8 @@ const NOTICE_MESSAGE = {
   coin_missing: symbol =>
     `${symbol || 'This coin'} is no longer in your wallet`,
   open_failed: () => "Couldn't open this scheduled payment. Please try again.",
+  occurrence_settled: () =>
+    'This reminder was already paid or its schedule changed',
 };
 
 const PAYMENT_FILTER = {
@@ -182,14 +184,17 @@ const ViewSchedulePayment = ({navigation, route}) => {
   );
 
   // Same path a reminder tap takes: switch to the coin, refresh it and land
-  // on Transfer prefilled with this payment.
+  // on Transfer prefilled with this payment. `sendNow` makes it pay the
+  // occurrence the card showed (`occurrenceAt`).
   const handleSendNow = useCallback(
-    item => {
+    (item, occurrenceAt) => {
       handleScheduledPaymentNotificationData(
         {
           type: SCHEDULED_PAYMENT_NOTIFICATION_TYPE,
           scheduledPaymentId: item?.id,
           walletClientId,
+          sendNow: true,
+          occurrenceAt,
         },
         'send_now',
       );

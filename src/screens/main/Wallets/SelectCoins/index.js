@@ -325,7 +325,8 @@ const SelectCoins = ({navigation, route}) => {
     if (selectedCoins.size === 0) {
       showToast({
         type: 'errorToast',
-        title: 'Please select at least one coin',
+        title: 'No coin selected',
+        message: 'Please select at least one coin.',
       });
       return;
     }

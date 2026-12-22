@@ -7,6 +7,7 @@ import {
   getQrCoinCandidates,
   getQrCoinLabel,
   getQrCoinMismatchMessage,
+  getQrPrefill,
 } from 'utils/qrScan';
 import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
 
@@ -107,5 +108,135 @@ describe('parseCryptoQrCodeString', () => {
     expect(
       parseCryptoQrCodeString('XRP:rAddr?memo=%E0%A4%A').parameters.memo,
     ).toBe('%E0%A4%A');
+  });
+});
+
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const OTHER_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+const solanaCoins = [
+  {
+    _id: 's1',
+    symbol: 'SOL',
+    type: 'coin',
+    chain_name: 'solana',
+    chain_display_name: 'Solana',
+  },
+  {
+    _id: 's2',
+    symbol: 'USDC',
+    type: 'token',
+    chain_name: 'solana',
+    contractAddress: USDC_MINT,
+  },
+  ...coins,
+];
+const [SOL, USDC_SOLANA] = solanaCoins;
+const ETH = coins[0];
+
+// What a scanned code fills in on the send screen of `coin`.
+const prefill = (data, coin) => {
+  const code = parseCryptoQrCodeString(data);
+  return getQrPrefill({
+    coins: solanaCoins,
+    coin,
+    scheme: code.scheme,
+    splToken: code.parameters?.['spl-token'],
+    amount: code.parameters?.amount,
+  });
+};
+
+describe('getQrPrefill', () => {
+  it('fills the amount when the code is for the coin being sent', () => {
+    expect(prefill('solana:Recipient?amount=10', SOL)).toEqual({
+      amount: '10',
+      warning: null,
+    });
+    expect(
+      prefill(`solana:Recipient?amount=10&spl-token=${USDC_MINT}`, USDC_SOLANA),
+    ).toEqual({amount: '10', warning: null});
+    expect(prefill('ETH:0xabc?amount=2', ETH)).toEqual({
+      amount: '2',
+      warning: null,
+    });
+    // Plain addresses and payment links without a known ticker.
+    expect(prefill('0xabc', ETH)).toEqual({amount: '', warning: null});
+    expect(prefill('bitcoin:bc1q?amount=1', coins[4])).toEqual({
+      amount: '1',
+      warning: null,
+    });
+  });
+
+  it('leaves the amount out when a Solana Pay code asks for a token on the SOL screen', () => {
+    const result = prefill(
+      `solana:Recipient?amount=100&spl-token=${USDC_MINT}`,
+      SOL,
+    );
+    expect(result.amount).toBe('');
+    expect(result.warning).toContain(
+      'This code is for USDC, but you are sending SOL',
+    );
+  });
+
+  it('names a token the wallet does not hold as another Solana token', () => {
+    const result = prefill(
+      `solana:Recipient?amount=5&spl-token=${OTHER_MINT}`,
+      USDC_SOLANA,
+    );
+    expect(result.amount).toBe('');
+    expect(result.warning).toContain(
+      'This code is for another Solana token, but you are sending USDC',
+    );
+  });
+
+  it('leaves the amount out when a plain Solana Pay code is scanned on a token screen', () => {
+    const result = prefill('solana:Recipient?amount=10', USDC_SOLANA);
+    expect(result.amount).toBe('');
+    expect(result.warning).toContain(
+      'This code is for SOL, but you are sending USDC',
+    );
+  });
+
+  it('leaves the amount out when a Solana Pay code is scanned for another chain', () => {
+    const result = prefill('solana:Recipient?amount=10', ETH);
+    expect(result.amount).toBe('');
+    expect(result.warning).toContain(
+      'This code is for Solana, but you are sending ETH',
+    );
+  });
+
+  it('leaves the amount out when the code names another coin of the wallet', () => {
+    const result = prefill('USDT:0xabc?amount=500', ETH);
+    expect(result.amount).toBe('');
+    expect(result.warning).toContain(
+      'This code is for USDT, but you are sending ETH',
+    );
+    expect(result.warning).toContain('amount was not filled in');
+  });
+
+  // A Solana Pay code names its coin by the mint, never by a ticker.
+  it('reads a Solana Pay code by its mint even when a coin is named SOLANA', () => {
+    const namedSolana = {
+      _id: 's3',
+      symbol: 'SOLANA',
+      type: 'token',
+      chain_name: 'ethereum',
+      contractAddress: '0x1111111111111111111111111111111111111111',
+    };
+    const code = parseCryptoQrCodeString('solana:Recipient?amount=10');
+    expect(
+      getQrPrefill({
+        coins: [...solanaCoins, namedSolana],
+        coin: SOL,
+        scheme: code.scheme,
+        amount: code.parameters?.amount,
+      }),
+    ).toEqual({amount: '10', warning: null});
+  });
+
+  it('has nothing to fill in without a code', () => {
+    expect(getQrPrefill({coins: solanaCoins, coin: SOL})).toEqual({
+      amount: '',
+      warning: null,
+    });
   });
 });

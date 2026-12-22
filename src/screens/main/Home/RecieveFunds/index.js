@@ -28,6 +28,7 @@ import {
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import LightningDropDown from 'components/LightningDropDown';
+import InscriptionsNotice from 'components/InscriptionsNotice';
 import {
   getCustomRPCWithData,
   selectAllCustomRpc,
@@ -195,6 +196,7 @@ const RecieveFunds = ({navigation}) => {
         <Text style={styles.title}>
           Receive funds by providing your address or QR code
         </Text>
+        <InscriptionsNotice chainName={currentCoin?.chain_name} isReceive />
         <View style={styles.title}>
           <LightningDropDown
             isLightning={isLightning}

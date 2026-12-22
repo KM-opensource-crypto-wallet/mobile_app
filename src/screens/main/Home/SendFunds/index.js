@@ -13,10 +13,12 @@ import BigNumber from 'bignumber.js';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
 import {v4} from 'uuid';
 import myStyles from './SendFundsStyles';
+import sendFundsFormStyles from 'components/SendFundsForm/SendFundsFormStyles';
 import ModalSend from 'components/ModalSend';
 import {ModalQR} from 'components/ModalQR';
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import SendFundsForm from 'components/SendFundsForm';
+import InscriptionsNotice from 'components/InscriptionsNotice';
 import useSendFundsForm from 'hooks/useSendFundsForm';
 import useSendFormPrefill from 'hooks/useSendFormPrefill';
 import isJson from 'dok-wallet-blockchain-networks/service/isJson';
@@ -31,14 +33,17 @@ import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTrans
 import {
   selectCurrentCoin,
   selectCurrentWallet,
+  selectUserCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   isBatchSupportedChain,
   multiplyBNWithFixed,
+  truncateToCoinDecimals,
   validateBigNumberStr,
 } from 'dok-wallet-blockchain-networks/helper';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import {parseBoolean} from 'utils/common';
+import {getQrPrefill} from 'utils/qrScan';
 import {addBatchTransaction} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
 
 // Legacy QR payload: a JSON object carrying the address. Anything else that
@@ -58,8 +63,10 @@ const getAddressFromQrData = data => {
 const SendFunds = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
+  const formStyles = sendFundsFormStyles(theme);
   const dispatch = useDispatch();
   const currentCoin = useSelector(selectCurrentCoin);
+  const userCoins = useSelector(selectUserCoins);
   const currentWallet = useSelector(selectCurrentWallet);
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
@@ -68,6 +75,8 @@ const SendFunds = ({navigation, route}) => {
   const {
     qrAddress,
     qrAmount,
+    qrScheme,
+    qrSplToken,
     address: linkAddress,
     amount: linkAmount,
     memo: linkMemo,
@@ -78,6 +87,21 @@ const SendFunds = ({navigation, route}) => {
   } = route?.params || {};
   const fieldDisable = parseBoolean(route?.params?.fieldDisable);
   const qrDataAddress = useMemo(() => getAddressFromQrData(qrData), [qrData]);
+  // A scanned code for another coin fills in no amount and shows a warning.
+  const qrPrefill = useMemo(
+    () =>
+      getQrPrefill({
+        coins: userCoins,
+        coin: currentCoin,
+        scheme: qrScheme,
+        splToken: qrSplToken,
+        amount: qrAmount,
+      }),
+    [userCoins, currentCoin, qrScheme, qrSplToken, qrAmount],
+  );
+  const prefillAmount = qrAmount ? qrPrefill.amount : linkAmount;
+  const initialAmount =
+    truncateToCoinDecimals(prefillAmount, currentCoin?.decimal) || '';
   const uuid = useMemo(() => v4(), []);
 
   const [modal, setModal] = useState(false);
@@ -101,6 +125,11 @@ const SendFunds = ({navigation, route}) => {
         currentCoin,
         amount,
         initialAmount: currentCoin?.type !== 'token' && amount,
+        // Max follows the balance on Transfer; a typed, scanned or invoice
+        // amount never goes above itself, also when it is the whole balance.
+        // Coins picked after Max can leave the amount below what is available:
+        // then it is a plain amount again.
+        sendsAll: !!values?.isMax && new BigNumber(amount).gte(availableAmount),
         isSendFunds: true,
         validName: validAddress ? values?.toAddress : null,
         memo,
@@ -131,15 +160,10 @@ const SendFunds = ({navigation, route}) => {
   const formik = useFormik({
     initialValues: {
       toAddress: qrAddress || linkAddress || '',
-      amount: qrAmount || linkAmount || '',
-      currencyAmount:
-        qrAmount || linkAmount
-          ? multiplyBNWithFixed(
-              qrAmount || linkAmount,
-              currentCoin?.currencyRate,
-              2,
-            )
-          : '',
+      amount: initialAmount,
+      currencyAmount: initialAmount
+        ? multiplyBNWithFixed(initialAmount, currentCoin?.currencyRate, 2)
+        : '',
       memo: linkMemo || '',
     },
     validationSchema: form.validationSchema,
@@ -168,11 +192,15 @@ const SendFunds = ({navigation, route}) => {
     formik,
     {
       address: qrAddress || linkAddress || qrDataAddress,
-      amount: qrAmount || linkAmount,
+      amount: prefillAmount,
       memo: linkMemo,
       refreshKey: newDate,
     },
-    {isLightning: form.isLightning, currencyRate: currentCoin?.currencyRate},
+    {
+      isLightning: form.isLightning,
+      currencyRate: currentCoin?.currencyRate,
+      decimals: currentCoin?.decimal,
+    },
   );
 
   useEffect(() => {
@@ -230,6 +258,11 @@ const SendFunds = ({navigation, route}) => {
                   paddingVertical: floatingHeight > 400 ? 40 : 10,
                 }}>
                 <View style={styles.formInput}>
+                  {!!qrPrefill.warning && (
+                    <Text style={formStyles.textConfirm}>
+                      {qrPrefill.warning}
+                    </Text>
+                  )}
                   <SendFundsForm
                     formik={formik}
                     form={form}
@@ -241,6 +274,7 @@ const SendFunds = ({navigation, route}) => {
                     fieldDisable={fieldDisable}
                   />
                 </View>
+                <InscriptionsNotice chainName={currentCoin?.chain_name} />
                 {isBatchSupportedChain(currentCoin?.chain_name) && (
                   <TouchableOpacity
                     disabled={!isValid}

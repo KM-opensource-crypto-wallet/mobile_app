@@ -45,7 +45,6 @@ import {SELL_RETURN_HOST} from 'utils/sellReturnUrl';
 import {initiateSellCryptoTransfer} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
-import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSelectedCountry} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 
 const SellCrypto = ({navigation}) => {
@@ -69,6 +68,9 @@ const SellCrypto = ({navigation}) => {
   const cryptoProviders = useSelector(getSellCryptoProviders);
   const dispatch = useDispatch();
   const [progressDialogVisible, setProgressDialogVisible] = useState(false);
+  // Back from the provider until the sale is checked and set up: an edit
+  // meanwhile would fetch a new quote, which clears the sale's details.
+  const [isCheckingReturn, setIsCheckingReturn] = useState(false);
   const [modalAddCoinsVisible, setModalAddCoinsVisible] = useState(false);
   const [webViewVisible, setWebViewVisible] = useState(false);
   const [webViewUri, setWebViewUri] = useState('');
@@ -184,21 +186,27 @@ const SellCrypto = ({navigation}) => {
   const handleWebViewClose = useCallback(
     async (success, data) => {
       setWebViewVisible(false);
-      if (success) {
-        if (data != null) {
-          dispatch(
-            setTransferDetails({
-              depositAmount: data.baseCurrencyAmount,
-              depositAddress: data.depositWalletAddress,
-              memo: data?.depositWalletAddressTag,
-            }),
-          );
-        } else {
-          await dispatch(fetchSellCryptoPaymentDetails());
+      if (!success) {
+        return;
+      }
+      setIsCheckingReturn(true);
+      try {
+        // `data` is a MoonPay return link; its details are checked against
+        // the backend's there. Other providers' come from the backend.
+        const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
+        if (!resp?.payload?.ok) {
+          Toast.show({
+            type: 'errorToast',
+            text1: 'Sale stopped',
+            text2: resp?.payload?.error,
+          });
+          return;
         }
         dispatch(setCurrentTransferSuccess(false));
-        dispatch(initiateSellCryptoTransfer());
+        await dispatch(initiateSellCryptoTransfer());
         navigation.navigate('Transfer', {fromScreen: 'SellCrypto'});
+      } finally {
+        setIsCheckingReturn(false);
       }
     },
     [dispatch, navigation],
@@ -259,7 +267,10 @@ const SellCrypto = ({navigation}) => {
           <TouchableWithoutFeedback
             style={styles.container}
             onPress={() => Keyboard.dismiss()}>
-            <View style={styles.container}>
+            <View
+              style={styles.container}
+              testID="sellCryptoForm"
+              pointerEvents={isCheckingReturn ? 'none' : 'auto'}>
               <Formik
                 innerRef={formikRef}
                 initialValues={{
@@ -468,7 +479,7 @@ const SellCrypto = ({navigation}) => {
           </TouchableWithoutFeedback>
         </KeyboardAwareScrollView>
       </Portal>
-      <ProgressDialog visible={progressDialogVisible} />
+      <ProgressDialog visible={progressDialogVisible || isCheckingReturn} />
       <WebViewModal
         visible={webViewVisible}
         uri={webViewUri}

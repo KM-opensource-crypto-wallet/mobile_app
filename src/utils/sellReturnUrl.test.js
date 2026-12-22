@@ -4,7 +4,11 @@
  *
  *   npx jest src/utils/sellReturnUrl.test.js
  */
-import {SELL_RETURN_HOST, readSellReturnUrl} from 'utils/sellReturnUrl';
+import {
+  SELL_RETURN_HOST,
+  readSellReturnUrl,
+  sellReturnLinkData,
+} from 'utils/sellReturnUrl';
 
 const QUERY = '?depositWalletAddress=abc&baseCurrencyAmount=1.5';
 
@@ -53,4 +57,22 @@ describe('readSellReturnUrl', () => {
   ])('ignores any other page: %s', url => {
     expect(readSellReturnUrl(url && `${url}${QUERY}`)).toBeNull();
   });
+});
+
+describe('sellReturnLinkData', () => {
+  it('uses the link values for a MoonPay return (it names the transaction)', () => {
+    const query = {
+      transactionId: 'tx-1',
+      depositWalletAddress: 'abc',
+      baseCurrencyAmount: '1.5',
+    };
+    expect(sellReturnLinkData(query)).toBe(query);
+  });
+
+  it.each([{}, {depositWalletAddress: 'abc', baseCurrencyAmount: '1.5'}])(
+    'leaves other providers to the backend lookup: %p',
+    query => {
+      expect(sellReturnLinkData(query)).toBeUndefined();
+    },
+  );
 });

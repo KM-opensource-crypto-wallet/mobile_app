@@ -27,3 +27,12 @@ export const readSellReturnUrl = urlString => {
     return null;
   }
 };
+
+/**
+ * The values of a return link the app may use as they are: only a MoonPay
+ * return, which names its transaction. Every other provider's deposit address
+ * and amount come from our backend (undefined here makes the screen fetch
+ * them), as on web.
+ */
+export const sellReturnLinkData = query =>
+  query?.transactionId ? query : undefined;

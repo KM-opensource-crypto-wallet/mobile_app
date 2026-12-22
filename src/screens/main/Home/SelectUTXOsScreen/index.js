@@ -2,7 +2,10 @@ import {CheckBox} from '@rneui/themed';
 import AddressTypeBadge from 'components/AddressTypeBadge';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import Loading from 'components/Loading';
-import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
+import {
+  getCustomizePublicAddress,
+  sumUtxoValues,
+} from 'dok-wallet-blockchain-networks/helper';
 import {
   clearSelectedUTXOs,
   setCurrentTransferData,
@@ -262,10 +265,7 @@ const SelectUTXOsScreen = ({navigation}) => {
                 const selectedUTXOs = allUTXOs.flatMap(item =>
                   item.data.filter(tx => tx.isSelected),
                 );
-                const selectedUTXOsValue = selectedUTXOs.reduce(
-                  (acc, item) => (acc += item.value),
-                  0,
-                );
+                const selectedUTXOsValue = sumUtxoValues(selectedUTXOs);
                 dispatch(
                   setCurrentTransferData({
                     selectedUTXOsValue,

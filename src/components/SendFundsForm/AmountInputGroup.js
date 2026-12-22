@@ -59,7 +59,8 @@ const AmountField = ({
 /**
  * Crypto amount + fiat amount inputs that mirror each other, each with a Max
  * button. Only `amount` is validated by the schema; both inputs are views of
- * the same value, so both show `errors.amount`.
+ * the same value, so both show `errors.amount`. `isMax` says the amount came
+ * from Max: a typed amount equal to the whole balance is not Max.
  */
 const AmountInputGroup = ({
   formik,
@@ -82,6 +83,7 @@ const AmountInputGroup = ({
       setSendFormFields(setValues, {
         amount,
         currencyAmount: multiplyBNWithFixed(amount, currencyRate, 2),
+        isMax: false,
       });
     },
     [currencyRate, decimal, setValues],
@@ -95,12 +97,13 @@ const AmountInputGroup = ({
       if (!rate.isFinite() || rate.lte(0) || !Number.isInteger(dp) || dp < 0) {
         // No usable rate/decimals: skip the conversion instead of guessing a
         // rate of 1 or feeding NaN into toFixed (which throws).
-        setSendFormFields(setValues, {currencyAmount});
+        setSendFormFields(setValues, {currencyAmount, isMax: false});
         return;
       }
       setSendFormFields(setValues, {
         currencyAmount,
         amount: new BigNumber(currencyAmount || 0).dividedBy(rate).toFixed(dp),
+        isMax: false,
       });
     },
     [currencyRate, decimal, setValues],
@@ -110,6 +113,7 @@ const AmountInputGroup = ({
     setSendFormFields(setValues, {
       amount: availableAmount,
       currencyAmount: availableAmountCurrency,
+      isMax: true,
     });
   }, [availableAmount, availableAmountCurrency, setValues]);
 

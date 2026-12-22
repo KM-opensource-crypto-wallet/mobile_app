@@ -1,6 +1,6 @@
 # How the secure wallet storage works (mobile)
 
-A plain-English walkthrough, with diagrams, of how DOK Wallet / KIML Wallet
+A plain-English walkthrough, with diagrams, of how KIML Wallet
 stores wallet secrets on iOS and Android after the vault-v2 change: how login
 works, where every piece of data lives, what happens on lock, logout, reset
 and upgrade, and what an attacker can and cannot get.

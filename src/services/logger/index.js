@@ -16,7 +16,7 @@ import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/react-native';
 import DeviceInfo from 'react-native-device-info';
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
-import {scrubObject, scrubString, stripQuery} from './scrub';
+import {maskPathIds, scrubObject, scrubString, stripQuery} from './scrub';
 import {ignoreErrors} from './ignoreErrors';
 
 const IS_DEV = typeof __DEV__ !== 'undefined' && __DEV__;
@@ -312,7 +312,7 @@ export const setUserContext = masterClientId => {
 export const getSupportId = () => supportUserId;
 
 // One structured log per failed backend call: method, path, status. No body,
-// no headers, no query string.
+// no headers, no query string, and ids in the path become `:id`.
 export const attachDokApiLogging = axiosInstance => {
   axiosInstance.interceptors.response.use(
     response => response,
@@ -321,7 +321,7 @@ export const attachDokApiLogging = axiosInstance => {
       const response = error?.response;
       logger.warn('dokapi.failed', {
         method: config.method ? String(config.method).toUpperCase() : undefined,
-        path: stripQuery(config.url),
+        path: maskPathIds(stripQuery(config.url)),
         status: response?.status,
         code: error?.code,
         backend_code: response?.data?.code,

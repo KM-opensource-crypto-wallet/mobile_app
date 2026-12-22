@@ -31,16 +31,14 @@ import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/
 import {
   deleteHiddenWalletsScheduledPayments,
   pruneExpiredScheduledPayments,
-  removeScheduledPayment,
   syncScheduledPaymentNotifications,
 } from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
-import {isScheduledPaymentExpired} from 'utils/scheduleRecurrence';
+import {getOccurrenceToOpen} from 'utils/scheduleRecurrence';
 import {getAsyncStorageData, removeAsyncStorageData} from 'utils/asyncStorage';
 import {getAvailableAmount} from 'hooks/useAvailableAmount';
 import {findCoinForScheduledPayment} from 'utils/scheduledPaymentCoin';
 import {
   SCHEDULED_PAYMENT_NOTIFICATION_TYPE,
-  cancelDisplayedRemindersForPayment,
   requestLocalNotificationPermission,
   SCHEDULED_PAYMENT_BACKGROUND_PRESS_STORAGE_KEY,
 } from 'utils/scheduledPaymentNotifications';
@@ -176,6 +174,22 @@ export const LocalNotificationProvider = ({children}) => {
       return;
     }
 
+    // Chosen before the refresh below, which can take long enough for the
+    // occurrence the card showed to pass.
+    const scheduledOccurrenceAt = getOccurrenceToOpen(payment, {
+      sendNow: data.sendNow,
+      shownAt: data.occurrenceAt,
+      weekday: data.weekday,
+    });
+    if (scheduledOccurrenceAt == null) {
+      // The reminder's occurrence is paid or no longer in the schedule:
+      // show the schedule instead of paying another occurrence.
+      landOnHomeThen('ViewSchedulePayment', {
+        showAll: true,
+        notice: 'occurrence_settled',
+      });
+      return;
+    }
     store.dispatch(setCurrentCoin(coin._id));
     try {
       // Balance/fee validation below is only meaningful against a fresh
@@ -215,20 +229,18 @@ export const LocalNotificationProvider = ({children}) => {
       }),
     );
     store.dispatch(setExchangeSuccess(false));
-    landOnHomeThen('Transfer', {fromScreen: 'SendFunds'});
-    // The user has now acted on this reminder, which is the only thing that
-    // ends a fired payment's life - the prune deliberately no longer deletes
-    // merely-expired payments. A repeating series still has occurrences left,
-    // so only a spent one-time payment goes.
-    await cancelDisplayedRemindersForPayment(payment.id);
-    if (isScheduledPaymentExpired(payment)) {
-      store.dispatch(
-        removeScheduledPayment({
-          id: payment.id,
-          walletClientId: wallet.clientId,
-        }),
-      );
-    }
+    // Nothing is removed here: the payment ends, or a repeating one moves on
+    // to its next occurrence, only once Transfer's send has a transaction
+    // hash (completeScheduledPayment). Backing out of Transfer, or a send that
+    // fails, keeps it and its reminders; a payment sent before its time is
+    // not reminded again.
+    // "Send now" pays the occurrence its card showed; a reminder tap pays the
+    // occurrence it reminded of.
+    landOnHomeThen('Transfer', {
+      fromScreen: 'SendFunds',
+      scheduledPaymentId: payment.id,
+      scheduledOccurrenceAt,
+    });
     store.dispatch(syncScheduledPaymentNotifications());
   }, []);
 
