@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 import {
   multiplyBNWithFixed,
   truncateToCoinDecimals,
@@ -13,6 +13,8 @@ import {setSendFormFields} from 'utils/sendFormFields';
  * `refreshKey` (the scanner's newDateToString) re-applies the same address
  * when it is scanned again. An amount from the code or link is cut to the
  * coin's `decimals` (never rounded up), so the form shows what is signed.
+ * A new rate only updates the fiat value of that amount: the form keeps what
+ * the user changed since.
  */
 const useSendFormPrefill = (
   formik,
@@ -20,6 +22,25 @@ const useSendFormPrefill = (
   {isLightning, currencyRate, decimals},
 ) => {
   const {setValues, setFieldTouched} = formik;
+  const rateRef = useRef(currencyRate);
+  const filledAmountRef = useRef(null);
+
+  // Before the prefill below, which reads the rate.
+  useEffect(() => {
+    rateRef.current = currencyRate;
+    const filled = filledAmountRef.current;
+    if (filled) {
+      setValues(prev =>
+        prev.amount === filled
+          ? {
+              ...prev,
+              currencyAmount: multiplyBNWithFixed(filled, currencyRate, 2),
+            }
+          : prev,
+      );
+    }
+  }, [currencyRate, setValues]);
+
   useEffect(() => {
     // A fixed-amount invoice must be paid exactly and locks the amount field,
     // so it outranks any amount carried by the QR/deep link.
@@ -36,12 +57,13 @@ const useSendFormPrefill = (
     if (memo) {
       prefilled.memo = memo;
     }
+    filledAmountRef.current = localAmount || null;
     if (localAmount) {
       prefilled.amount = localAmount;
       prefilled.isMax = false;
       prefilled.currencyAmount = multiplyBNWithFixed(
         localAmount,
-        currencyRate,
+        rateRef.current,
         2,
       );
     }
@@ -59,7 +81,6 @@ const useSendFormPrefill = (
     memo,
     refreshKey,
     isLightning,
-    currencyRate,
     decimals,
     setValues,
     setFieldTouched,

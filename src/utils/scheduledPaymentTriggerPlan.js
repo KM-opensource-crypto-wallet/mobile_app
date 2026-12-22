@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import {
   REPEAT_TYPE,
   computeOccurrences,
-  getPaidThrough,
+  isPaidOccurrence,
 } from 'utils/scheduleRecurrence';
 
 /**
@@ -124,7 +124,6 @@ const toRepeatEntry = (payment, run, repeat) => ({
 
 const planPayment = (payment, now) => {
   // An occurrence paid early ("Send now") is not reminded again.
-  const paidThrough = getPaidThrough(payment);
   const future = computeOccurrences({
     scheduledAt: payment?.scheduledAt,
     recurrence: payment?.recurrence,
@@ -132,7 +131,8 @@ const planPayment = (payment, now) => {
     .map((timestamp, index, all) => ({timestamp, index, total: all.length}))
     .filter(
       occurrence =>
-        occurrence.timestamp > now && occurrence.timestamp > paidThrough,
+        occurrence.timestamp > now &&
+        !isPaidOccurrence(payment, occurrence.timestamp),
     );
   if (!payment?.id || !future.length) {
     return {repeats: [], onces: []};

@@ -224,6 +224,22 @@ describe('planScheduledPaymentTriggers', () => {
     ).toBe(0);
   });
 
+  // Tomorrow's was paid early; a move to another time zone then puts it an
+  // hour later than it was when it was paid.
+  it('arms no reminder for an occurrence paid before a time-zone change', () => {
+    const plan = planScheduledPaymentTriggers({
+      payments: [
+        payment('tz', {
+          recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+          paidThrough: START + DAY - 60 * 60 * 1000,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(plan.repeats).toHaveLength(0);
+    expect(plan.onces[0].timestamp).toBe(START + 2 * DAY);
+  });
+
   it('counts the cost per payment', () => {
     const counts = countTriggersByPayment([daily, monWedFri, monthly], NOW);
     expect(Object.fromEntries(counts)).toEqual({

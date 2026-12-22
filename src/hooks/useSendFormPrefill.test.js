@@ -72,4 +72,61 @@ describe('useSendFormPrefill', () => {
     );
     expect(scanned.current.values.isMax).toBe(false);
   });
+
+  // Prices refresh while the form is open.
+  describe('a new rate', () => {
+    // Async: formik validates after each change.
+    const open = async params => {
+      const ref = {current: null};
+      const Form = ({currencyRate}) => {
+        const formik = useFormik({
+          initialValues: {toAddress: '', amount: '', currencyAmount: ''},
+          onSubmit: () => {},
+        });
+        useSendFormPrefill(formik, params, {currencyRate, decimals: 6});
+        ref.current = formik;
+        return null;
+      };
+      let renderer;
+      await act(async () => {
+        renderer = TestRenderer.create(<Form currencyRate="2" />);
+      });
+      const change = fields =>
+        act(async () => {
+          ref.current.setValues(prev => ({...prev, ...fields}));
+        });
+      const setRate = currencyRate =>
+        act(async () => renderer.update(<Form currencyRate={currencyRate} />));
+      return {ref, change, setRate};
+    };
+
+    it('keeps what the user changed after the scan', async () => {
+      const {ref, change, setRate} = await open({
+        address: 'scanned',
+        amount: '5',
+      });
+      await change({toAddress: 'typed', amount: '7', currencyAmount: '14.00'});
+      await setRate('3');
+      expect(ref.current.values).toMatchObject({
+        toAddress: 'typed',
+        amount: '7',
+        currencyAmount: '14.00',
+      });
+    });
+
+    it('keeps Max, and updates the value of the scanned amount', async () => {
+      const {ref, change, setRate} = await open({
+        address: 'scanned',
+        amount: '5',
+      });
+      expect(ref.current.values.currencyAmount).toBe('10.00');
+      await change({isMax: true});
+      await setRate('3');
+      expect(ref.current.values).toMatchObject({
+        amount: '5',
+        currencyAmount: '15.00',
+        isMax: true,
+      });
+    });
+  });
 });

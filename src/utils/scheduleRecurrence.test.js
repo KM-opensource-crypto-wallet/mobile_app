@@ -343,6 +343,58 @@ describe('paying a scheduled payment', () => {
     }
   });
 
+  // A one-time payment keeps its exact time in every time zone, so another
+  // time means the user moved the payment.
+  it('a reminder for the old time of a moved one-time payment pays nothing', () => {
+    const moved = {
+      scheduledAt: NOW + HOUR,
+      recurrence: {type: REPEAT_TYPE.NONE},
+    };
+    expect(getOccurrenceToOpen(moved, {shownAt: String(NOW)}, NOW)).toBeNull();
+    const shownAt = String(moved.scheduledAt);
+    expect(getOccurrenceToOpen(moved, {shownAt}, NOW)).toBe(moved.scheduledAt);
+  });
+
+  // Paid early, then a move to a time zone where the same occurrence comes
+  // out an hour later than it was when it was paid.
+  it('an occurrence paid before a time-zone change stays paid', () => {
+    const occurrence = NOW + HOUR;
+    const series = {
+      ...daily,
+      scheduledAt: occurrence - 2 * DAY,
+      paidThrough: occurrence - HOUR,
+    };
+    const next = occurrence + DAY;
+    expect(getNextOccurrence(series, NOW).timestamp).toBe(next);
+    expect(getOccurrenceToPay(series, NOW)).toBe(next);
+    const later = occurrence + HOUR;
+    expect(getRemindedOccurrence(series, later)).toBe(next);
+    const shownAt = String(occurrence);
+    expect(getOccurrenceToOpen(series, {shownAt}, later)).toBeNull();
+    const weekday = String(dayjs(occurrence).day());
+    expect(
+      getOccurrenceToOpen(
+        {
+          ...series,
+          scheduledAt: occurrence - 14 * DAY,
+          recurrence: {type: REPEAT_TYPE.WEEKLY, interval: 1},
+        },
+        {weekday},
+        later,
+      ),
+    ).toBeNull();
+  });
+
+  it('an edit that starts the series after the paid occurrence is not paid', () => {
+    const edited = {...daily, paidThrough: daily.scheduledAt - HOUR};
+    expect(getNextOccurrence(edited, NOW).timestamp).toBe(daily.scheduledAt);
+  });
+
+  it('removes a series whose last occurrence was paid before a time-zone change', () => {
+    const last = getLastOccurrence(daily);
+    expect(getPaidScheduleChange(daily, last - HOUR)).toEqual({remove: true});
+  });
+
   it('pays the next occurrence once the due one is paid', () => {
     const running = {
       ...daily,

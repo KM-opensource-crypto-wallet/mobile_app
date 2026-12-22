@@ -168,9 +168,10 @@ const TransactionDetails = ({route, navigation}) => {
   useEffect(() => {
     fetchTransaction();
     const interval = setInterval(() => {
+      // Settled: not asked again. The timer goes on, because an answer still
+      // on its way may say pending.
       const upperStatus = statusRef.current?.toUpperCase();
       if (upperStatus === 'SUCCESS' || upperStatus === 'FAILED') {
-        clearInterval(interval);
         return;
       }
       fetchTransaction();
