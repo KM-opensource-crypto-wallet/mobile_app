@@ -49,13 +49,22 @@ const open = async (params, options) => {
     act(async () => {
       ref.current.setValues(prev => ({...prev, ...fields}));
     });
-  const update = props =>
-    act(async () =>
-      renderer.update(<Form params={params} currencyRate="2" {...props} />),
-    );
+  // What a test does not change stays: a new rate brings no older code back.
+  let shown = {params, currencyRate: '2'};
+  const rerender = props => {
+    shown = {...shown, ...props};
+    renderer.update(<Form {...shown} />);
+  };
+  const update = props => act(async () => rerender(props));
   const setRate = currencyRate => update({currencyRate});
+  // Both in one render, like a price refresh that comes with a key press.
+  const changeWithRate = (fields, currencyRate) =>
+    act(async () => {
+      ref.current.setValues(prev => ({...prev, ...fields}));
+      rerender({currencyRate});
+    });
   const scan = next => update({params: next});
-  return {ref, change, setRate, scan};
+  return {ref, change, changeWithRate, setRate, scan};
 };
 
 describe('useSendFormPrefill', () => {
@@ -150,6 +159,17 @@ describe('useSendFormPrefill', () => {
       }
     });
 
+    it('still updates the scanned amount after a code without an amount', async () => {
+      const form = await open({address: 'addr', amount: '5'});
+      await form.scan({address: 'other'});
+      await form.setRate('3');
+      expect(form.ref.current.values).toMatchObject({
+        toAddress: 'other',
+        amount: '5',
+        currencyAmount: '15.00',
+      });
+    });
+
     it('updates the value of a typed fixed-amount invoice', async () => {
       const {ref, change, setRate} = await open({}, {isLightning: true});
       // 1500u = 0.0015 BTC
@@ -192,6 +212,24 @@ describe('useSendFormPrefill', () => {
       expect(ref.current.values).toMatchObject({
         toAddress: 'other',
         memo: '777',
+      });
+    });
+
+    it('stays deleted when the user deleted it, also back at its address', async () => {
+      const form = await open(scanned);
+      await form.change({memo: ''});
+      await form.change({toAddress: 'friend'});
+      await form.change({toAddress: 'exchange'});
+      expect(memoOf(form.ref)).toBe('');
+    });
+
+    it('goes together with a new rate, and the value is updated', async () => {
+      const form = await open({...scanned, amount: '10'});
+      await form.changeWithRate({toAddress: 'friend'}, '3');
+      expect(form.ref.current.values).toMatchObject({
+        toAddress: 'friend',
+        memo: '',
+        currencyAmount: '30.00',
       });
     });
 
