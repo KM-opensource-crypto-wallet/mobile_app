@@ -13,33 +13,53 @@ import {setSendFormFields} from 'utils/sendFormFields';
  * `refreshKey` (the scanner's newDateToString) re-applies the same address
  * when it is scanned again. An amount from the code or link is cut to the
  * coin's `decimals` (never rounded up), so the form shows what is signed.
- * A new rate only updates the fiat value of that amount: the form keeps what
- * the user changed since.
+ * A new rate only updates the fiat value of that amount, of Max and of a
+ * fixed-amount invoice: the form keeps what the user changed since.
+ * The memo or tag of a code or link belongs to its address: it goes when the
+ * recipient changes, and comes back with that address.
  */
 const useSendFormPrefill = (
   formik,
   {address, amount, memo, refreshKey},
   {isLightning, currencyRate, decimals},
 ) => {
-  const {setValues, setFieldTouched} = formik;
+  const {values, setValues, setFieldTouched} = formik;
+  const {amount: formAmount, isMax} = values;
+  const recipient = values.toAddress?.trim();
   const rateRef = useRef(currencyRate);
   const filledAmountRef = useRef(null);
+  // {address, memo, isAway} of the code or link that brought a memo.
+  const filledMemoRef = useRef(null);
 
-  // Before the prefill below, which reads the rate.
+  // Both before the prefill below: it reads the rate, and they must see the
+  // code or link the form was filled from, not the one that is coming in.
   useEffect(() => {
-    rateRef.current = currencyRate;
-    const filled = filledAmountRef.current;
-    if (filled) {
-      setValues(prev =>
-        prev.amount === filled
-          ? {
-              ...prev,
-              currencyAmount: multiplyBNWithFixed(filled, currencyRate, 2),
-            }
-          : prev,
-      );
+    if (rateRef.current === currencyRate) {
+      return;
     }
-  }, [currencyRate, setValues]);
+    rateRef.current = currencyRate;
+    if (
+      formAmount &&
+      (isMax ||
+        formAmount === filledAmountRef.current ||
+        (isLightning && getBolt11InvoiceAmount(recipient)))
+    ) {
+      setSendFormFields(setValues, {
+        currencyAmount: multiplyBNWithFixed(formAmount, currencyRate, 2),
+      });
+    }
+  }, [currencyRate, formAmount, isMax, isLightning, recipient, setValues]);
+
+  useEffect(() => {
+    const filled = filledMemoRef.current;
+    const isAway = recipient !== filled?.address;
+    if (!filled || filled.isAway === isAway) {
+      return;
+    }
+    filled.isAway = isAway;
+    const [from, to] = isAway ? [filled.memo, ''] : ['', filled.memo];
+    setValues(prev => (prev.memo === from ? {...prev, memo: to} : prev));
+  }, [recipient, setValues]);
 
   useEffect(() => {
     // A fixed-amount invoice must be paid exactly and locks the amount field,
@@ -56,6 +76,9 @@ const useSendFormPrefill = (
     }
     if (memo) {
       prefilled.memo = memo;
+      filledMemoRef.current = address
+        ? {address: address.trim(), memo, isAway: false}
+        : null;
     }
     filledAmountRef.current = localAmount || null;
     if (localAmount) {

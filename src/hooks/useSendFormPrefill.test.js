@@ -25,6 +25,39 @@ const renderPrefilled = (params, options) => {
   return ref;
 };
 
+// A form that stays open. Async: formik validates after each change.
+const open = async (params, options) => {
+  const ref = {current: null};
+  const Form = ({currencyRate, ...props}) => {
+    const formik = useFormik({
+      initialValues: {toAddress: '', amount: '', currencyAmount: '', memo: ''},
+      onSubmit: () => {},
+    });
+    useSendFormPrefill(formik, props.params, {
+      currencyRate,
+      decimals: 8,
+      ...options,
+    });
+    ref.current = formik;
+    return null;
+  };
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Form params={params} currencyRate="2" />);
+  });
+  const change = fields =>
+    act(async () => {
+      ref.current.setValues(prev => ({...prev, ...fields}));
+    });
+  const update = props =>
+    act(async () =>
+      renderer.update(<Form params={params} currencyRate="2" {...props} />),
+    );
+  const setRate = currencyRate => update({currencyRate});
+  const scan = next => update({params: next});
+  return {ref, change, setRate, scan};
+};
+
 describe('useSendFormPrefill', () => {
   it('cuts the amount to the coin decimals, never rounding up', () => {
     const zero = renderPrefilled(
@@ -75,31 +108,6 @@ describe('useSendFormPrefill', () => {
 
   // Prices refresh while the form is open.
   describe('a new rate', () => {
-    // Async: formik validates after each change.
-    const open = async params => {
-      const ref = {current: null};
-      const Form = ({currencyRate}) => {
-        const formik = useFormik({
-          initialValues: {toAddress: '', amount: '', currencyAmount: ''},
-          onSubmit: () => {},
-        });
-        useSendFormPrefill(formik, params, {currencyRate, decimals: 6});
-        ref.current = formik;
-        return null;
-      };
-      let renderer;
-      await act(async () => {
-        renderer = TestRenderer.create(<Form currencyRate="2" />);
-      });
-      const change = fields =>
-        act(async () => {
-          ref.current.setValues(prev => ({...prev, ...fields}));
-        });
-      const setRate = currencyRate =>
-        act(async () => renderer.update(<Form currencyRate={currencyRate} />));
-      return {ref, change, setRate};
-    };
-
     it('keeps what the user changed after the scan', async () => {
       const {ref, change, setRate} = await open({
         address: 'scanned',
@@ -127,6 +135,75 @@ describe('useSendFormPrefill', () => {
         currencyAmount: '15.00',
         isMax: true,
       });
+    });
+
+    it('updates the value of Max, also when it is not the scanned amount', async () => {
+      for (const params of [{address: 'scanned', amount: '5'}, {}]) {
+        const {ref, change, setRate} = await open(params);
+        await change({amount: '10', currencyAmount: '20.00', isMax: true});
+        await setRate('3');
+        expect(ref.current.values).toMatchObject({
+          amount: '10',
+          currencyAmount: '30.00',
+          isMax: true,
+        });
+      }
+    });
+
+    it('updates the value of a typed fixed-amount invoice', async () => {
+      const {ref, change, setRate} = await open({}, {isLightning: true});
+      // 1500u = 0.0015 BTC
+      await change({
+        toAddress: 'lnbc1500u1pvjluez',
+        amount: '0.0015',
+        currencyAmount: '0.00',
+      });
+      await setRate('90000');
+      expect(ref.current.values).toMatchObject({
+        amount: '0.0015',
+        currencyAmount: '135.00',
+      });
+    });
+  });
+
+  // A memo or tag that came with an address is for that address only.
+  describe('the memo of a scanned address', () => {
+    const scanned = {address: 'exchange', memo: '12345'};
+    const memoOf = ref => ref.current.values.memo;
+
+    it('goes when the address changes, and comes back with it', async () => {
+      const {ref, change} = await open(scanned);
+      expect(memoOf(ref)).toBe('12345');
+      await change({toAddress: 'exchangeX'});
+      expect(memoOf(ref)).toBe('');
+      await change({toAddress: 'exchange '});
+      expect(memoOf(ref)).toBe('12345');
+    });
+
+    it('goes when another code without a memo is scanned', async () => {
+      const {ref, scan} = await open(scanned);
+      await scan({address: 'friend'});
+      expect(ref.current.values).toMatchObject({toAddress: 'friend', memo: ''});
+    });
+
+    it('is replaced by the memo of another code', async () => {
+      const {ref, scan} = await open(scanned);
+      await scan({address: 'other', memo: '777'});
+      expect(ref.current.values).toMatchObject({
+        toAddress: 'other',
+        memo: '777',
+      });
+    });
+
+    it('leaves a memo the user typed or scanned on its own', async () => {
+      const typed = await open(scanned);
+      await typed.change({memo: '999'});
+      await typed.change({toAddress: 'friend'});
+      expect(memoOf(typed.ref)).toBe('999');
+
+      const alone = await open({memo: '555'});
+      await alone.change({toAddress: 'friend'});
+      expect(memoOf(alone.ref)).toBe('555');
     });
   });
 });
