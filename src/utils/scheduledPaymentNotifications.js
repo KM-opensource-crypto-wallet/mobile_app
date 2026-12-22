@@ -1,4 +1,5 @@
 import {Platform} from 'react-native';
+import dayjs from 'dayjs';
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
@@ -147,11 +148,15 @@ const buildTriggerNotification = entry => {
       // The occurrence a tap pays. A repeating trigger shows the same data at
       // every firing, so it names none and the tap pays the latest one due; a
       // weekly one says its weekday, because each day has its own trigger.
+      // It also says its time of day, which isSameReminder compares.
       ...(entry.kind === TRIGGER_KIND.ONCE
         ? {occurrenceAt: String(entry.timestamp)}
-        : entry.repeat === TRIGGER_REPEAT.WEEKLY
-        ? {weekday: entry.key}
-        : {}),
+        : {
+            time: dayjs(Number(payment?.scheduledAt)).format('HH:mm'),
+            ...(entry.repeat === TRIGGER_REPEAT.WEEKLY
+              ? {weekday: entry.key}
+              : {}),
+          }),
     },
     android: {
       channelId: SCHEDULED_PAYMENT_CHANNEL_ID,
@@ -170,6 +175,39 @@ const buildTrigger = entry => ({
     ? {repeatFrequency: REPEAT_FREQUENCY_BY_REPEAT[entry.repeat]}
     : {}),
 });
+
+// Whether an armed reminder still says what the payment says now. An edited
+// payment keeps its trigger ids, so only the content tells its old reminders
+// apart. The data carries the time: the trigger's own timestamp does not say
+// it, because a repeat moves on to its next firing on Android only.
+const isSameReminder = (armed, wanted) => {
+  const keys = new Set([
+    ...Object.keys(armed?.data ?? {}),
+    ...Object.keys(wanted.data),
+  ]);
+  return (
+    armed?.title === wanted.title &&
+    armed?.body === wanted.body &&
+    [...keys].every(
+      key => (armed?.data?.[key] ?? '') === (wanted.data[key] ?? ''),
+    )
+  );
+};
+
+const armReminder = async (entry, notification, isReplacing) => {
+  // Arming the same id again replaces the old trigger, except a repeat on
+  // Android: WorkManager updates it but counts the new delay from when the
+  // old one was armed, so it would fire at the wrong time. Cancelled first,
+  // it starts afresh. Only the trigger: a reminder in the tray stays.
+  if (
+    isReplacing &&
+    entry.kind === TRIGGER_KIND.REPEAT &&
+    Platform.OS === 'android'
+  ) {
+    await notifee.cancelTriggerNotification(entry.id);
+  }
+  await notifee.createTriggerNotification(notification, buildTrigger(entry));
+};
 
 // `id` is optional on DisplayedNotification; the payload we created it from
 // always carries one.
@@ -230,12 +268,13 @@ export const cancelDisplayedRemindersForPayment = paymentId =>
 
 /**
  * Make the OS's pending trigger notifications match what the payments in
- * redux (plus `include`) call for: create what is missing, cancel what is
- * stale, leave the rest alone. Idempotent, so it runs on app start,
- * foreground, list focus, after every create / edit / delete / prune and
- * when a reminder is delivered — any of which can change the desired set
- * (a fired one-shot frees a slot, a repeat run may need to hand over to its
- * final one-shot, a far-future run may now be within range of a repeat).
+ * redux (plus `include`) call for: create what is missing, arm again what an
+ * edit has changed, cancel what is stale, leave the rest alone. Idempotent,
+ * so it runs on app start, foreground, list focus, after every create / edit
+ * / delete / prune and when a reminder is delivered — any of which can change
+ * the desired set (a fired one-shot frees a slot, a repeat run may need to
+ * hand over to its final one-shot, a far-future run may now be within range
+ * of a repeat).
  * Returns how many triggers the plan holds for `include`.
  */
 export const reconcileScheduledPaymentNotifications = async (
@@ -248,26 +287,28 @@ export const reconcileScheduledPaymentNotifications = async (
     MAX_PENDING_TRIGGER_NOTIFICATIONS,
   );
   const entries = [...plan.repeats, ...plan.onces];
-  const pendingIds = (await notifee.getTriggerNotificationIds()).filter(
-    parseTriggerId,
+  const armed = new Map(
+    (await notifee.getTriggerNotifications())
+      .map(({notification}) => [notification?.id, notification])
+      .filter(([id]) => parseTriggerId(id)),
   );
-  const {toCreate, toCancel} = diffTriggerIds(
+  const {toCancel} = diffTriggerIds(
     entries.map(entry => entry.id),
-    pendingIds,
+    [...armed.keys()],
   );
-  const toCreateSet = new Set(toCreate);
-  if (toCreate.length) {
+  const toArm = entries
+    .map(entry => ({entry, notification: buildTriggerNotification(entry)}))
+    .filter(
+      ({entry, notification}) =>
+        !isSameReminder(armed.get(entry.id), notification),
+    );
+  if (toArm.length) {
     await ensureAndroidChannel();
   }
   await Promise.all([
-    ...entries
-      .filter(entry => toCreateSet.has(entry.id))
-      .map(entry =>
-        notifee.createTriggerNotification(
-          buildTriggerNotification(entry),
-          buildTrigger(entry),
-        ),
-      ),
+    ...toArm.map(({entry, notification}) =>
+      armReminder(entry, notification, armed.has(entry.id)),
+    ),
     ...toCancel.map(id => notifee.cancelNotification(id)),
   ]);
   // `toCancel` only covers pending triggers; an already-delivered notification
