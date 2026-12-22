@@ -270,6 +270,7 @@ The app integrates with multiple blockchain networks via `dok-wallet-blockchain-
   - in a block → nothing is sent: "Already sent" (`alreadySentError`), and the next press signs a new payment (XRPL and Stellar the same);
   - failed, or past its timeout by both the node height (5 blocks more, for a lookup node that is behind) and the clock → it signs anew;
   - otherwise → the same bytes are sent again.
+  - The same payment can be sent again while an earlier send still waits: a kept copy is never replaced (`keep` returns the one to send) and a send deletes only the copy it worked with (`delete(key, entry)`). XRPL and Stellar judge a lost answer by the send's own payment, not by what is kept at that moment.
 - **A send whose answer was lost** (`helper/sendErrors.js`): `broadcastStep` marks any error of the broadcast step as maybe sent, unless the chain's own classifier reads it as a node refusal. `sendFunds` then shows "Payment not confirmed … It may have been sent: check your history before you try again." On EVM it still records `setFailedTransaction`, so a retry is warned about.
   - **Already-processed answers:** the proxy worker fails a POST over to the next upstream after 7 s and relays that upstream's error. So these count as maybe sent, not as refusals:
     - TON exit code 33, a "not accepted" answer without a readable exit code, and HTTP 429;
