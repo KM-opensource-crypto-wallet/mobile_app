@@ -125,8 +125,11 @@ const SendFunds = ({navigation, route}) => {
         currentCoin,
         amount,
         initialAmount: currentCoin?.type !== 'token' && amount,
-        // Max (the whole available amount) follows the balance on Transfer.
-        sendsAll: new BigNumber(amount).gte(availableAmount),
+        // Max follows the balance on Transfer; a typed, scanned or invoice
+        // amount never goes above itself, also when it is the whole balance.
+        // Coins picked after Max can leave the amount below what is available:
+        // then it is a plain amount again.
+        sendsAll: !!values?.isMax && new BigNumber(amount).gte(availableAmount),
         isSendFunds: true,
         validName: validAddress ? values?.toAddress : null,
         memo,

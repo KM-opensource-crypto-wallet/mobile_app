@@ -118,6 +118,7 @@ const useSendFundsForm = ({coin, wallet}) => {
           toAddress: text,
           amount: invoiceAmount,
           currencyAmount: multiplyBNWithFixed(invoiceAmount, currencyRate, 2),
+          isMax: false,
         });
         return;
       }
@@ -129,6 +130,7 @@ const useSendFundsForm = ({coin, wallet}) => {
           toAddress: text,
           amount: '',
           currencyAmount: '',
+          isMax: false,
         });
         return;
       }

@@ -63,4 +63,13 @@ describe('useSendFormPrefill', () => {
     );
     expect(invoice.current.values.amount).toBe('0.0025');
   });
+
+  // Only the Max button makes a send follow the balance.
+  it('is never Max', () => {
+    const scanned = renderPrefilled(
+      {address: 'addr', amount: '5'},
+      {currencyRate: '1', decimals: 6},
+    );
+    expect(scanned.current.values.isMax).toBe(false);
+  });
 });

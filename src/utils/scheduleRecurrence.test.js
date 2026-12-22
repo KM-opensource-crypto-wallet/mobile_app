@@ -297,10 +297,50 @@ describe('paying a scheduled payment', () => {
     );
     const paid = {...running, paidThrough: NOW - DAY - HOUR};
     expect(getOccurrenceToOpen(paid, {shownAt: older}, NOW)).toBeNull();
-    const moved = String(NOW - DAY);
+    // The payment was moved by more than a clock change can explain.
+    const moved = String(NOW - DAY + 2 * HOUR);
     expect(getOccurrenceToOpen(running, {shownAt: moved}, NOW)).toBeNull();
     // A reminder from before the field: the latest unpaid one that fired.
     expect(getOccurrenceToOpen(running, {}, NOW)).toBe(NOW - HOUR);
+  });
+
+  // A weekly series on two days has one repeating reminder per day. The one
+  // tapped pays the latest occurrence on its own day, also when the other
+  // day's reminder came later.
+  it('a weekly reminder pays the occurrence of its own weekday', () => {
+    const monday = dayjs('2026-09-07T10:00:00').valueOf();
+    const friday = dayjs('2026-09-11T10:00:00').valueOf();
+    const now = friday + HOUR;
+    const series = {
+      scheduledAt: monday,
+      recurrence: {type: REPEAT_TYPE.WEEKLY, interval: 1, weeklyDays: [1, 5]},
+    };
+    const open = (payment, weekday) =>
+      getOccurrenceToOpen(payment, {weekday}, now);
+    expect(open(series, '1')).toBe(monday);
+    expect(open(series, '5')).toBe(friday);
+    // Paid: nothing is chosen, never the other day or the next week.
+    expect(open({...series, paidThrough: monday}, '1')).toBeNull();
+    expect(open({...series, paidThrough: monday}, '5')).toBe(friday);
+    // No occurrence on that day (its days were edited): nothing is chosen.
+    expect(open(series, '3')).toBeNull();
+  });
+
+  // Summer time starts on other dates in the new time zone, so the occurrence
+  // is now an hour from the time the reminder was armed for.
+  it('a reminder from before a time-zone change still finds its occurrence', () => {
+    const running = {...daily, scheduledAt: NOW - 2 * DAY - HOUR};
+    const occurrence = NOW - DAY - HOUR;
+    for (const shift of [HOUR, -HOUR]) {
+      const shownAt = String(occurrence + shift);
+      expect(getOccurrenceToOpen(running, {shownAt}, NOW)).toBe(occurrence);
+      // Paid before or after the change: nothing is chosen.
+      for (const paidThrough of [occurrence, occurrence + shift]) {
+        expect(
+          getOccurrenceToOpen({...running, paidThrough}, {shownAt}, NOW),
+        ).toBeNull();
+      }
+    }
   });
 
   it('pays the next occurrence once the due one is paid', () => {

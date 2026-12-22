@@ -145,9 +145,12 @@ const buildTriggerNotification = entry => {
       scheduledPaymentId: entry.paymentId,
       walletClientId: entry.walletClientId ?? '',
       // The occurrence a tap pays. A repeating trigger shows the same data at
-      // every firing, so it names none and the tap pays the latest one due.
+      // every firing, so it names none and the tap pays the latest one due; a
+      // weekly one says its weekday, because each day has its own trigger.
       ...(entry.kind === TRIGGER_KIND.ONCE
         ? {occurrenceAt: String(entry.timestamp)}
+        : entry.repeat === TRIGGER_REPEAT.WEEKLY
+        ? {weekday: entry.key}
         : {}),
     },
     android: {

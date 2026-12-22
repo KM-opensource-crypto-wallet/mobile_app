@@ -38,6 +38,7 @@ const useSendFormPrefill = (
     }
     if (localAmount) {
       prefilled.amount = localAmount;
+      prefilled.isMax = false;
       prefilled.currencyAmount = multiplyBNWithFixed(
         localAmount,
         currencyRate,

@@ -94,7 +94,7 @@ describe('cancelDisplayedRemindersForPayment', () => {
 
 // A tap pays the occurrence its reminder was for, so each one-shot reminder
 // names it. A repeating trigger shows the same data at every firing, so it
-// names none.
+// names none; a weekly one says which weekday it is for.
 describe('reminder data', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const base = {
@@ -140,5 +140,22 @@ describe('reminder data', () => {
     const repeating = reminders.filter(r => r.trigger.repeatFrequency);
     expect(repeating.length).toBeGreaterThan(0);
     repeating.forEach(r => expect(r.data.occurrenceAt).toBeUndefined());
+  });
+
+  it('names the weekday in a weekly trigger', async () => {
+    const scheduledAt = Date.now() + DAY;
+    const days = [
+      new Date(scheduledAt).getDay(),
+      new Date(scheduledAt + DAY).getDay(),
+    ];
+    const reminders = await armed({
+      ...base,
+      id: 'weekly',
+      scheduledAt,
+      recurrence: {type: REPEAT_TYPE.WEEKLY, interval: 1, weeklyDays: days},
+    });
+    expect(reminders.map(r => r.data.weekday).sort()).toEqual(
+      days.map(String).sort(),
+    );
   });
 });

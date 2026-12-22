@@ -179,6 +179,7 @@ export const LocalNotificationProvider = ({children}) => {
     const scheduledOccurrenceAt = getOccurrenceToOpen(payment, {
       sendNow: data.sendNow,
       shownAt: data.occurrenceAt,
+      weekday: data.weekday,
     });
     if (scheduledOccurrenceAt == null) {
       // The reminder's occurrence is paid or no longer in the schedule:

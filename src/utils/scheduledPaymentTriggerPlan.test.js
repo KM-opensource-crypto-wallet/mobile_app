@@ -263,6 +263,31 @@ describe('applyTriggerLimit', () => {
     });
   });
 
+  // Paying a daily payment early turns its one repeat into a few one-shots.
+  // At the limit that must not push out another payment's reminder.
+  it('drops the spare one-shots of a waiting run before any other reminder', () => {
+    const paidEarly = payment('dp', {
+      recurrence: {type: REPEAT_TYPE.DAILY, interval: 1},
+      paidThrough: START + DAY,
+    });
+    const other = payment('other', {scheduledAt: NOW + 20 * DAY});
+    const plan = planScheduledPaymentTriggers({
+      payments: [paidEarly, other],
+      now: NOW,
+    });
+    expect(plan.total).toBe(4);
+    expect(applyTriggerLimit(plan, 3).onces.map(o => o.id)).toEqual([
+      'dp::2',
+      'dp::3',
+      'other::0',
+    ]);
+    expect(applyTriggerLimit(plan, 2).onces.map(o => o.id)).toEqual([
+      'dp::2',
+      'other::0',
+    ]);
+    expect(applyTriggerLimit(plan, 1).onces.map(o => o.id)).toEqual(['dp::2']);
+  });
+
   it('is a no-op under the limit', () => {
     const plan = planScheduledPaymentTriggers({payments: [daily], now: NOW});
     expect(applyTriggerLimit(plan, 64)).toEqual(plan);
