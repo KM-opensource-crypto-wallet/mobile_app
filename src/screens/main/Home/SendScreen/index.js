@@ -55,6 +55,7 @@ import {
   isStakingChain,
   getStakignKey,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import {
@@ -129,6 +130,9 @@ const SendScreen = ({navigation, route}) => {
   const listOfUnClaimedDeposits = useMemo(() => {
     return currentCoin?.listOfUnClaimedDeposits || [];
   }, [currentCoin]);
+  // Deposits smaller than their fee do not open the window by themselves.
+  const claimableDepositCount =
+    listOfUnClaimedDeposits.filter(isClaimableDeposit).length;
 
   useEffect(() => {
     if (currentCoin?.address) {
@@ -302,12 +306,12 @@ const SendScreen = ({navigation, route}) => {
   ]);
 
   useEffect(() => {
-    if (listOfUnClaimedDeposits?.length && !isLoading) {
+    if (claimableDepositCount && !isLoading) {
       setTimeout(() => {
         unClaimedBottomSheet?.current?.present?.();
       }, 300);
     }
-  }, [isLoading, listOfUnClaimedDeposits?.length]);
+  }, [isLoading, claimableDepositCount]);
   const handleAdd = useCallback(() => {
     dispatch(addEVMAndTronDeriveAddresses());
   }, [dispatch]);

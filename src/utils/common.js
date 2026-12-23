@@ -3,6 +3,11 @@ import {getBuildNumber, getVersion} from 'react-native-device-info';
 import crypto from 'react-native-quick-crypto';
 import {Platform} from 'react-native';
 import {openRedirectLink} from 'utils/redirectLink';
+import {showToast} from 'utils/toast';
+import {
+  hasConflictingPaymentFields,
+  PAYMENT_LINK_CONFLICT_TOAST,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 export const inAppBrowserOptions = IS_ANDROID
   ? {
@@ -96,8 +101,20 @@ const currencyFromSlug = slug => {
 export const getCoinSlug = coin =>
   coin ? `${coin?.chain_name}-${coin?.symbol}`.toLowerCase() : null;
 
-// Returns the payment payload (always including a `currency`, whichever shape
-// the link used) or null when the url is not a payment link.
+// The fields a payment link may set. Nothing else of its query reaches the
+// screens: they take their params from it.
+const PAYMENT_LINK_FIELDS = [
+  'address',
+  'amount',
+  'memo',
+  'meta',
+  'redirect_url',
+  'fieldDisable',
+];
+
+// Returns the payment payload (the fields above and always a `currency`,
+// whichever shape the link used) or null when the url is not a payment link.
+// A link that names a field twice is not used; the user is told.
 export const parsePaymentUrl = url => {
   try {
     if (!url) {
@@ -120,7 +137,17 @@ export const parsePaymentUrl = url => {
     if (!currency || !params?.address) {
       return null;
     }
-    return {...params, currency};
+    if (hasConflictingPaymentFields(url)) {
+      showToast(PAYMENT_LINK_CONFLICT_TOAST);
+      return null;
+    }
+    const payment = {currency};
+    PAYMENT_LINK_FIELDS.forEach(field => {
+      if (params[field] !== undefined) {
+        payment[field] = params[field];
+      }
+    });
+    return payment;
   } catch (e) {
     console.error('Error in parsePaymentUrl', e);
     return null;

@@ -55,7 +55,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import Loading from 'components/Loading';
 import BigNumber from 'bignumber.js';
-import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {
+  calculateEstimateFee,
+  fetchTokenTransferFee,
+} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ScurvedIcon from 'assets/images/icons/S-curved.svg';
 import {
   selectExchangeAmountFrom,
@@ -213,7 +216,7 @@ const buildEstimateFeePayload = (ctx, flags, {feesType}) => ({
 });
 
 // Payload of the sendFunds submit.
-const buildSendFundsPayload = (ctx, flags, {nonce, phrase, navigation}) => ({
+const buildSendFundsPayload = (ctx, flags, {nonce, navigation}) => ({
   to: ctx.toAddress,
   memo: ctx.memo,
   nonce,
@@ -243,7 +246,6 @@ const buildSendFundsPayload = (ctx, flags, {nonce, phrase, navigation}) => ({
   numberOfStakeAccount: flags.isStakingScreen ? ctx.numberOfStakeAccount : null,
   validatorName: flags.isStakingScreen ? ctx.validatorName : null,
   displayValidators: flags.isVoteStakingScreen ? ctx.displayValidators : null,
-  phrase,
   navigation,
 });
 
@@ -271,6 +273,8 @@ const FeeSummaryBox = ({
   isEip1559,
   estimatedFee,
   maxNetworkFee,
+  tokenTransferFee,
+  tokenSymbol,
   children,
 }) => {
   const formatFee = value =>
@@ -303,6 +307,22 @@ const FeeSummaryBox = ({
               value={formatFee(maxNetworkFee)}
             />
           )}
+        </>
+      )}
+      {/* What the token itself takes, in the token; the fees above are paid in
+          the network's coin. Only for a token that takes a fee. */}
+      {!!tokenTransferFee && (
+        <>
+          <InfoRow
+            styles={styles}
+            label={'Token Fee'}
+            value={`${tokenTransferFee.tokenFee} ${tokenSymbol}`}
+          />
+          <InfoRow
+            styles={styles}
+            label={'Receiver Gets'}
+            value={`${tokenTransferFee.receiverGets} ${tokenSymbol}`}
+          />
         </>
       )}
       {maxTotalDisplay != null && (
@@ -593,6 +613,24 @@ const Transfer = ({navigation, route}) => {
     }
   }, [feeSuccess]);
 
+  // Once per payment, beside the network fee and never holding it up: what
+  // the token itself takes from the amount.
+  const tokenFeeCoinId = transferData?.currentCoin?._id;
+  const tokenFeeTo = transferData?.toAddress;
+  const tokenFeeAmount = transferData?.amount;
+  useEffect(() => {
+    if (isSendFundScreen || isSellCryptoScreen) {
+      dispatch(fetchTokenTransferFee());
+    }
+  }, [
+    dispatch,
+    isSendFundScreen,
+    isSellCryptoScreen,
+    tokenFeeCoinId,
+    tokenFeeTo,
+    tokenFeeAmount,
+  ]);
+
   useEffect(() => {
     // VoteStaking was never part of the polling mode set — keep it out so
     // its one-shot estimate isn't re-run every 10s.
@@ -693,14 +731,13 @@ const Transfer = ({navigation, route}) => {
         sendFunds({
           ...buildSendFundsPayload(transferContext, flags, {
             nonce: finalNonce,
-            phrase,
             navigation,
           }),
           onSent,
         }),
       ).unwrap();
     },
-    [dispatch, transferContext, flags, finalNonce, phrase, navigation],
+    [dispatch, transferContext, flags, finalNonce, navigation],
   );
 
   // A scheduled payment ends, or moves on to its next occurrence, as soon as
@@ -813,6 +850,11 @@ const Transfer = ({navigation, route}) => {
     isEip1559,
     estimatedFee: transferData?.estimatedFee,
     maxNetworkFee: transferData?.maxNetworkFee,
+    tokenTransferFee:
+      isSendFundScreen || isSellCryptoScreen
+        ? transferData?.tokenTransferFee
+        : null,
+    tokenSymbol: transferData?.currentCoin?.symbol,
   };
 
   const currencyRate = transferContext.currencyRateForFiat;

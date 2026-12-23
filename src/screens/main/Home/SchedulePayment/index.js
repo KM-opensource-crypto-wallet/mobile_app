@@ -275,6 +275,7 @@ const SchedulePayment = ({navigation, route}) => {
     },
     {
       isLightning: form.isLightning,
+      isMemoSupported: form.isMemoSupported,
       currencyRate: formCoin?.currencyRate,
       decimals: formCoin?.decimal,
     },

@@ -18,9 +18,11 @@ import * as Animatable from 'react-native-animatable';
 import myStyles from './ScannerStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
+import {PAYMENT_LINK_CONFLICT_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getQrCoinCandidates, getQrCoinLabel} from 'utils/qrScan';
+import {showToast} from 'utils/toast';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import DeviceInfo from 'react-native-device-info';
 import {TextInput} from 'react-native-paper';
@@ -42,6 +44,15 @@ const {width: SCREEN_WIDTH, height: SCREEN_HEIGHT} = Dimensions.get('window');
 const screenAspectRatio = SCREEN_HEIGHT / SCREEN_WIDTH;
 
 console.disableYellowBox = true;
+
+// The pages that take an address, and maybe an amount, from a scanned code.
+const ADDRESS_PAGES = [
+  'ManageCoins',
+  'SendFunds',
+  'AddAddress',
+  'SchedulePayment',
+  'Home',
+];
 
 // export let web3wallet: IWeb3Wallet <- Add if using TS
 // export let core: ICore <- Add if using TS
@@ -139,6 +150,12 @@ const Scanner = ({navigation, route}) => {
           },
           pop: true,
         });
+      } else if (
+        ADDRESS_PAGES.includes(page) &&
+        parseCryptoQrCodeString(data)?.hasConflict
+      ) {
+        showToast(PAYMENT_LINK_CONFLICT_TOAST);
+        navigation.goBack();
       } else if (page === 'ManageCoins') {
         const coinObj = parseCryptoQrCodeString(data);
         navigation.navigate({

@@ -11,7 +11,6 @@ import myStyles from './HomeScreenStyles';
 import {Portal, Provider} from 'react-native-paper';
 import {ModalQR} from 'components/ModalQR';
 import {useSelector, useDispatch, shallowEqual} from 'react-redux';
-import isJson from 'dok-wallet-blockchain-networks/service/isJson';
 
 import {ErrorBoundary} from 'react-error-boundary';
 import {captureError} from 'services/logger';
@@ -568,13 +567,6 @@ const HomeScreen = ({navigation, route}) => {
             <ModalQR
               visible={modalVisible}
               hideModal={setmodalVisible}
-              data={
-                route?.params?.data
-                  ? isJson(route?.params?.data)
-                    ? JSON.parse(route?.params?.data).address
-                    : ''
-                  : route?.params?.data
-              }
               qrScheme={qrScheme}
             />
             <NewsBottomSheet

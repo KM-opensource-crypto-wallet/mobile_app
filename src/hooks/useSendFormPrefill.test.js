@@ -36,6 +36,7 @@ const open = async (params, options) => {
     useSendFormPrefill(formik, props.params, {
       currencyRate,
       decimals: 8,
+      isMemoSupported: true,
       ...options,
     });
     ref.current = formik;
@@ -198,6 +199,14 @@ describe('useSendFormPrefill', () => {
       expect(memoOf(ref)).toBe('');
       await change({toAddress: 'exchange '});
       expect(memoOf(ref)).toBe('12345');
+    });
+
+    it('is ignored on a chain without memos', async () => {
+      const {ref} = await open(scanned, {isMemoSupported: false});
+      expect(ref.current.values).toMatchObject({
+        toAddress: 'exchange',
+        memo: '',
+      });
     });
 
     it('goes when another code without a memo is scanned', async () => {
