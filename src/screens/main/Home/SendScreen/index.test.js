@@ -1,7 +1,7 @@
 /**
  * Lightning deposits that wait to be claimed. The window opens by itself only
  * for one that is worth claiming; the row opens it for any, because the window
- * is the only place that shows a small deposit and can refund it.
+ * is the only place that shows a small deposit.
  *
  *   npx jest src/screens/main/Home/SendScreen
  */

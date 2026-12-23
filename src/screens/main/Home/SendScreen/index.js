@@ -486,7 +486,7 @@ const SendScreen = ({navigation, route}) => {
                 </TouchableOpacity>
               )}
               {/* The window does not open by itself for small deposits, and
-                  only there they can be seen and refunded. */}
+                  only there they can be seen. */}
               {listOfUnClaimedDeposits.length > 0 && (
                 <TouchableOpacity
                   style={{

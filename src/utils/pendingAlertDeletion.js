@@ -45,17 +45,27 @@ const writeOwnerIds = ownerIds => {
 export const addPendingAlertOwners = ownerIds =>
   writeOwnerIds([...new Set([...readOwnerIds(), ...ownerIds])]);
 
-export const removePendingAlertOwners = ownerIds =>
-  writeOwnerIds(readOwnerIds().filter(id => !ownerIds.includes(id)));
+// Nothing is written when nothing was removed: a list that could not be read
+// looks empty here, and saving that would lose the ids still in it.
+export const removePendingAlertOwners = ownerIds => {
+  const saved = readOwnerIds();
+  const left = saved.filter(id => !ownerIds.includes(id));
+  if (left.length !== saved.length) {
+    writeOwnerIds(left);
+  }
+};
 
 /**
  * Asks the server again, once per id. `currentOwnerIds`: the ids the account
  * on this device uses now. One of those is here only when the wipe never
- * finished, and its alerts stay.
+ * finished, and its alerts stay, also when it cannot be taken off the list.
  */
 export const retryPendingAlertDeletions = async currentOwnerIds => {
   removePendingAlertOwners(currentOwnerIds);
-  for (const userId of readOwnerIds()) {
+  const removedOwnerIds = readOwnerIds().filter(
+    id => !currentOwnerIds.includes(id),
+  );
+  for (const userId of removedOwnerIds) {
     try {
       await deleteSubscriptionsBulk({userId});
       removePendingAlertOwners([userId]);
