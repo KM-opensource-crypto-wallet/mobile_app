@@ -101,7 +101,11 @@ import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/s
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CoinSyncWidget from 'components/CoinSyncWidget';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
-import {ensureAlertOwner} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {
+  ensureAlertOwner,
+  getAlertOwnerIds,
+} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {retryPendingAlertDeletions} from 'utils/pendingAlertDeletion';
 import {getMasterClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   addBreadcrumb,
@@ -171,6 +175,11 @@ const Main = () => {
       dispatch(ensureAlertOwner());
     }
   }, [masterClientId, dispatch]);
+
+  // Alerts of an account that was removed while the server could not be asked.
+  useEffect(() => {
+    retryPendingAlertDeletions(getAlertOwnerIds(store.getState()));
+  }, []);
 
   useEffect(() => {
     setSentryEnabled(errorReporting === true);
@@ -396,6 +405,35 @@ const Main = () => {
   }, [lockTime]);
 
   useEffect(() => {
+    // Hides the "re-hide in background" wallets again.
+    const rehideWallets = currentRouteName => {
+      const walletClientIdBeforeRehide = selectCurrentWalletClientId(
+        store.getState(),
+      );
+      dispatch(rehideWalletsOnBackground());
+      // BACKGROUND-relock wallets just went hidden+locked outside of
+      // HideWallet's own Save flow - delete the scheduled payments
+      // that their "Delete schedule notifications" setting says to.
+      syncHiddenWalletsScheduledPayments();
+      const walletClientIdAfterRehide = selectCurrentWalletClientId(
+        store.getState(),
+      );
+
+      // Not from the sign-in screen: Home would open without the
+      // password.
+      if (
+        shouldShowHomeAfterRehide({
+          routeName: currentRouteName,
+          walletBefore: walletClientIdBeforeRehide,
+          walletAfter: walletClientIdAfterRehide,
+        })
+      ) {
+        MainNavigation.reset({
+          index: 0,
+          routes: [{name: 'Sidebar'}],
+        });
+      }
+    };
     const subscription = AppLifecycle.addEventListener(
       'change',
       nextAppState => {
@@ -419,6 +457,10 @@ const Main = () => {
             })
           ) {
             addBreadcrumb('app.lifecycle', 'lock');
+            // A trip the app started itself did not hide them on the way out.
+            if (lastBackgroundSelfInitiated.current) {
+              rehideWallets(currentRouteName);
+            }
             setLoginModalVisible(true);
           }
           backgroundAt.current = null;
@@ -441,32 +483,7 @@ const Main = () => {
             selfInitiated: isSelfInitiatedBackground,
           });
           if (!isSelfInitiatedBackground) {
-            const walletClientIdBeforeRehide = selectCurrentWalletClientId(
-              store.getState(),
-            );
-            dispatch(rehideWalletsOnBackground());
-            // BACKGROUND-relock wallets just went hidden+locked outside of
-            // HideWallet's own Save flow - delete the scheduled payments
-            // that their "Delete schedule notifications" setting says to.
-            syncHiddenWalletsScheduledPayments();
-            const walletClientIdAfterRehide = selectCurrentWalletClientId(
-              store.getState(),
-            );
-
-            // Not from the sign-in screen: Home would open without the
-            // password.
-            if (
-              shouldShowHomeAfterRehide({
-                routeName: currentRouteName,
-                walletBefore: walletClientIdBeforeRehide,
-                walletAfter: walletClientIdAfterRehide,
-              })
-            ) {
-              MainNavigation.reset({
-                index: 0,
-                routes: [{name: 'Sidebar'}],
-              });
-            }
+            rehideWallets(currentRouteName);
           }
           // Arming the login modal here (while still backgrounding) used to
           // race the in-app browser's own native modal presentation/dismissal,

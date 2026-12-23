@@ -1,5 +1,6 @@
 import {Linking} from 'react-native';
 import {getSupportId} from 'services/logger';
+import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {
   buildSupportEmailUrl,
   buildSupportTelegramUrl,
@@ -8,9 +9,6 @@ import {
 } from './contactSupport';
 
 jest.mock('services/logger', () => ({getSupportId: jest.fn()}));
-jest.mock('utils/expectedBackground', () => ({
-  markExpectedBackground: jest.fn(),
-}));
 jest.mock('utils/wlData', () => ({
   CONTACT_DETAILS: {
     email: 'support@dokwallet.com',
@@ -59,3 +57,18 @@ it('opens the email and Telegram links', async () => {
   expect(Linking.openURL).toHaveBeenNthCalledWith(1, buildSupportEmailUrl());
   expect(Linking.openURL).toHaveBeenNthCalledWith(2, buildSupportTelegramUrl());
 });
+
+it.each([
+  ['email', openSupportEmail],
+  ['Telegram', openSupportTelegram],
+])(
+  'leaves no mark for a later trip when %s does not open',
+  async (_name, open) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await open();
+    expect(consumeExpectedBackground()).toBe(true);
+    Linking.openURL.mockRejectedValueOnce(new Error('no app for this link'));
+    await open();
+    expect(consumeExpectedBackground()).toBe(false);
+  },
+);

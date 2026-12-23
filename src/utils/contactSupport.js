@@ -1,6 +1,9 @@
 import {Linking} from 'react-native';
 import {CONTACT_DETAILS, WL_APP_NAME} from 'utils/wlData';
-import {markExpectedBackground} from 'utils/expectedBackground';
+import {
+  consumeExpectedBackground,
+  markExpectedBackground,
+} from 'utils/expectedBackground';
 import {getSupportId} from 'services/logger';
 
 // The Support ID is prefilled so support can find the user's Sentry logs
@@ -31,6 +34,7 @@ export const openSupportEmail = async () => {
     markExpectedBackground();
     await Linking.openURL(buildSupportEmailUrl());
   } catch (e) {
+    consumeExpectedBackground();
     console.error('error in open emails', e);
   }
 };
@@ -42,6 +46,7 @@ export const openSupportTelegram = async () => {
       await Linking.openURL(buildSupportTelegramUrl());
     }
   } catch (e) {
+    consumeExpectedBackground();
     console.error('error in open Telegram', e);
   }
 };

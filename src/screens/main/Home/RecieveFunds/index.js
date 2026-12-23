@@ -114,10 +114,10 @@ const RecieveFunds = ({navigation}) => {
         message: address,
       };
       markExpectedBackground();
-      Share.open(shareImageBase64).catch(error => {
-        consumeExpectedBackground();
-        console.log(error);
-      });
+      // iOS can finish sharing without leaving the app: no mark may stay.
+      Share.open(shareImageBase64)
+        .catch(error => console.log(error))
+        .finally(() => consumeExpectedBackground());
     });
     setTimeout(() => {
       setTempState(prevState => !prevState);

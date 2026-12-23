@@ -1,12 +1,19 @@
 import RNRestart from 'react-native-restart';
-import {persistor} from 'redux/store';
+import {persistor, store} from 'redux/store';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {syncScheduledPaymentNotifications} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
-import {deleteAlertsForUserThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {
+  deleteAlertsForUserThunk,
+  getAlertOwnerIds,
+} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import googleDrive from 'utils/googleDriveBackup';
 import {logoutOneSignal} from 'utils/onesignal';
+import {
+  addPendingAlertOwners,
+  removePendingAlertOwners,
+} from 'utils/pendingAlertDeletion';
 import {addBreadcrumb, captureError, setUserContext} from 'services/logger';
 
 const WAIT_FOR_NETWORK_MS = 5000;
@@ -30,6 +37,27 @@ const bestEffort = async (op, task) => {
 };
 
 /**
+ * Deletes the account's price alerts on the server. What the server did not
+ * confirm in time stays noted, and every start asks for it again
+ * (utils/pendingAlertDeletion).
+ */
+const deleteAlerts = async dispatch => {
+  const idsBefore = getAlertOwnerIds(store.getState());
+  addPendingAlertOwners(idsBefore);
+  const result = await withTimeout(
+    dispatch(deleteAlertsForUserThunk()),
+    WAIT_FOR_NETWORK_MS,
+  );
+  // Read again: the alerts may have moved to their own owner id meanwhile.
+  const ownerIds = [...idsBefore, ...getAlertOwnerIds(store.getState())];
+  if (result && deleteAlertsForUserThunk.fulfilled.match(result)) {
+    removePendingAlertOwners(ownerIds);
+  } else {
+    addPendingAlertOwners(ownerIds);
+  }
+};
+
+/**
  * Removes the account from this device: "Delete all data", "Delete
  * Account" and "Forgot password" all end here, so none of them leaves data
  * for the next account. Network steps (alerts, dApp sessions) are best
@@ -39,7 +67,7 @@ const bestEffort = async (op, task) => {
 export const wipeAccountAndRestart = async ({dispatch, reason}) => {
   addBreadcrumb('wallet', 'reset', {reason});
   // Needs the install id, so it runs before anything is cleared.
-  await withTimeout(dispatch(deleteAlertsForUserThunk()), WAIT_FOR_NETWORK_MS);
+  await bestEffort('alerts', () => deleteAlerts(dispatch));
   await bestEffort('walletconnect', () =>
     disconnectAllWalletConnectSessions({timeoutMs: WAIT_FOR_NETWORK_MS}),
   );
