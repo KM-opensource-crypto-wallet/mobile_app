@@ -485,6 +485,23 @@ const SendScreen = ({navigation, route}) => {
                   </Text>
                 </TouchableOpacity>
               )}
+              {/* The window does not open by itself for small deposits, and
+                  only there they can be seen and refunded. */}
+              {listOfUnClaimedDeposits.length > 0 && (
+                <TouchableOpacity
+                  style={{
+                    ...styles.btn,
+                    ...styles.shadow,
+                    marginTop: 24,
+                    marginBottom: 0,
+                    width: '100%',
+                  }}
+                  onPress={() => unClaimedBottomSheet.current?.present?.()}>
+                  <Text style={styles.btnText}>
+                    {`Deposits Waiting (${listOfUnClaimedDeposits.length})`}
+                  </Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={{
                   ...styles.btn,

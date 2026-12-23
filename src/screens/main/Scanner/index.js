@@ -96,6 +96,9 @@ const Scanner = ({navigation, route}) => {
     {photoResolution: 'max'},
   ]);
   const processingQR = useRef(false);
+  // Set once a refused code closes the scanner. The camera reports the code
+  // again until it is gone, and going back twice closes the form behind it.
+  const isClosing = useRef(false);
 
   useEffect(() => {
     // const init = async () => {
@@ -154,6 +157,7 @@ const Scanner = ({navigation, route}) => {
         ADDRESS_PAGES.includes(page) &&
         parseCryptoQrCodeString(data)?.hasConflict
       ) {
+        isClosing.current = true;
         showToast(PAYMENT_LINK_CONFLICT_TOAST);
         navigation.goBack();
       } else if (page === 'ManageCoins') {
@@ -256,7 +260,12 @@ const Scanner = ({navigation, route}) => {
   const onCodeScanned = useCallback(
     async codes => {
       const value = codes[0]?.value;
-      if (value && !processingQR.current && !networkChoice) {
+      if (
+        value &&
+        !processingQR.current &&
+        !isClosing.current &&
+        !networkChoice
+      ) {
         processingQR.current = true;
         onSuccess({
           data: value,
