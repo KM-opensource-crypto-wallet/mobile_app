@@ -12,14 +12,19 @@ import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import {handleUnclaimedData} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {showToast} from 'utils/toast';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
-import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
+import {
+  getDepositKey,
+  isClaimableDeposit,
+} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 
 export const BtcLightningUnclaimedData = ({onDismiss}) => {
   const [activeRejectIndex, setActiveRejectIndex] = useState(null);
   const [destinationAddress, setDestinationAddress] = useState('');
   const [addressValidationError, setAddressValidationError] = useState(false);
   const [loadingIndex, setLoadingIndex] = useState(null);
-  const [confirmationIndex, setConfirmationIndex] = useState(null);
+  // The deposit whose password window is open. Not its place in the list,
+  // which can change while the password is asked.
+  const [confirmingKey, setConfirmingKey] = useState(null);
   const currentCoin = useSelector(selectCurrentCoin);
   const unClaimedData = useMemo(() => {
     return currentCoin?.listOfUnClaimedDeposits || [];
@@ -32,7 +37,7 @@ export const BtcLightningUnclaimedData = ({onDismiss}) => {
   const handleApprove = useCallback(
     async (item, index) => {
       try {
-        setConfirmationIndex(null);
+        setConfirmingKey(null);
         setLoadingIndex(index);
         const unClaimedDataLength = unClaimedData?.length;
         await dispatch(
@@ -294,7 +299,7 @@ export const BtcLightningUnclaimedData = ({onDismiss}) => {
                     !isClaimable && styles.buttonDisabled,
                   ]}
                   disabled={!isClaimable}
-                  onPress={() => setConfirmationIndex(index)}>
+                  onPress={() => setConfirmingKey(getDepositKey(item))}>
                   <IoniconIcon
                     name="checkmark-circle-outline"
                     size={20}
@@ -308,9 +313,9 @@ export const BtcLightningUnclaimedData = ({onDismiss}) => {
         )}
         <ModalConfirmTransaction
           hideModal={() => {
-            setConfirmationIndex(null);
+            setConfirmingKey(null);
           }}
-          visible={confirmationIndex === index}
+          visible={isClaimable && confirmingKey === getDepositKey(item)}
           onSuccess={() => handleApprove(item, index)}
         />
       </View>

@@ -8,6 +8,7 @@ import {Text, TouchableOpacity} from 'react-native';
 import {BtcLightningUnclaimedData} from 'components/BtcLightningUnclaimedData';
 
 let mockDeposits = [];
+let mockIsWindowOpen = false;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => jest.fn(),
@@ -23,16 +24,21 @@ jest.mock('dok-wallet-blockchain-networks/config/config', () => ({config: {}}));
 jest.mock('dok-wallet-blockchain-networks/helper', () => ({
   getCustomizePublicAddress: value => value,
 }));
-jest.mock('components/ModalConfirmTransaction', () => () => null);
+jest.mock('components/ModalConfirmTransaction', () => ({visible}) => {
+  mockIsWindowOpen = mockIsWindowOpen || visible;
+  return null;
+});
 jest.mock('react-native-vector-icons/Ionicons', () => () => null);
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));
 
+let tree;
+afterEach(() => act(() => tree.unmount()));
+
 const render = deposits => {
   mockDeposits = deposits;
-  let tree;
   act(() => {
     tree = TestRenderer.create(<BtcLightningUnclaimedData />);
   });
@@ -55,4 +61,43 @@ it.each([
       {txid: 'a', vout: 0, amount: '0.00005', fees: '0', receivedAmount},
     ]),
   ).toEqual({isTooSmallShown: isBlocked, isApproveDisabled: isBlocked});
+});
+
+describe('while the password for one deposit is asked', () => {
+  const first = {
+    txid: 'a',
+    vout: 0,
+    amount: '0.00005',
+    fees: '0',
+    receivedAmount: '0.00004',
+  };
+  const second = {...first, txid: 'b'};
+
+  it.each([
+    ['stays open for the same deposit', [second, first], true],
+    ['closes when the deposit is gone', [second], false],
+    [
+      'closes when the fee now uses the deposit up',
+      [{...first, receivedAmount: '0'}, second],
+      false,
+    ],
+  ])('%s', (_, depositsNow, isOpen) => {
+    mockDeposits = [first, second];
+    act(() => {
+      tree = TestRenderer.create(<BtcLightningUnclaimedData />);
+    });
+    const [approveFirst] = tree.root
+      .findAllByType(TouchableOpacity)
+      .filter(button =>
+        button
+          .findAllByType(Text)
+          .some(text => text.props.children === 'Approve'),
+      );
+    act(() => approveFirst.props.onPress());
+    expect(mockIsWindowOpen).toBe(true);
+    mockDeposits = depositsNow;
+    mockIsWindowOpen = false;
+    act(() => tree.update(<BtcLightningUnclaimedData />));
+    expect(mockIsWindowOpen).toBe(isOpen);
+  });
 });

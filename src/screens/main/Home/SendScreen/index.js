@@ -306,11 +306,13 @@ const SendScreen = ({navigation, route}) => {
   ]);
 
   useEffect(() => {
-    if (claimableDepositCount && !isLoading) {
-      setTimeout(() => {
-        unClaimedBottomSheet?.current?.present?.();
-      }, 300);
+    if (!claimableDepositCount || isLoading) {
+      return undefined;
     }
+    const timer = setTimeout(() => {
+      unClaimedBottomSheet?.current?.present?.();
+    }, 300);
+    return () => clearTimeout(timer);
   }, [isLoading, claimableDepositCount]);
   const handleAdd = useCallback(() => {
     dispatch(addEVMAndTronDeriveAddresses());

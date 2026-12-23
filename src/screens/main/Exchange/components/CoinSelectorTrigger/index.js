@@ -16,13 +16,16 @@ const CoinSelectorTrigger = ({option, onPress}) => {
   const chainName = option?.options?.chain_display_name;
   // Set only when another coin has the same symbol and network.
   const contractLabel = option?.options?.contract_label;
+  const spokenName = [symbol, contractLabel].filter(Boolean).join(', ');
 
   return (
     <TouchableOpacity
       style={styles.container}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={symbol ? `Change coin, ${symbol}` : 'Select coin'}>
+      accessibilityLabel={
+        symbol ? `Change coin, ${spokenName}` : 'Select coin'
+      }>
       {!!icon && (
         <View style={styles.iconBox}>
           <FastImage
