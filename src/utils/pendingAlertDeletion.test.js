@@ -23,9 +23,9 @@ jest.mock('react-native-mmkv', () => {
   };
   return {
     createMMKV: () => ({
-      getString: key => {
+      getAllKeys: () => {
         failOnce('read');
-        return mockSaved[key];
+        return Object.keys(mockSaved);
       },
       set: (key, value) => {
         failOnce('write');
@@ -43,7 +43,14 @@ jest.mock('dok-wallet-blockchain-networks/service/dokApi', () => ({
 }));
 jest.mock('services/logger', () => ({captureError: jest.fn()}));
 
-const saved = () => JSON.parse(mockSaved.ownerIds ?? '[]');
+const save = ids => {
+  Object.keys(mockSaved).forEach(key => delete mockSaved[key]);
+  ids.forEach(id => {
+    mockSaved[`owner:${id}`] = true;
+  });
+};
+const saved = () =>
+  Object.keys(mockSaved).map(key => key.replace(/^owner:/, ''));
 const askedFor = () =>
   deleteSubscriptionsBulk.mock.calls.map(([{userId}]) => userId);
 
@@ -51,7 +58,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockFailNext.read = false;
   mockFailNext.write = false;
-  mockSaved.ownerIds = JSON.stringify(['in-use', 'removed']);
+  save(['in-use', 'removed']);
   deleteSubscriptionsBulk.mockResolvedValue(undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -81,10 +88,16 @@ it('leaves a list it cannot read alone', async () => {
   await retryPendingAlertDeletions(['in-use']);
   expect(saved()).toContain('removed');
 
-  mockSaved.ownerIds = JSON.stringify(['removed', 'other']);
+  save(['removed', 'other']);
   mockFailNext.read = true;
   removePendingAlertOwners(['other']);
   expect(saved()).toContain('removed');
+});
+
+it('keeps the ids of an earlier wipe when the list cannot be read while adding', () => {
+  mockFailNext.read = true;
+  addPendingAlertOwners(['new']);
+  expect(saved()).toEqual(['in-use', 'removed', 'new']);
 });
 
 it('adds an id once', () => {

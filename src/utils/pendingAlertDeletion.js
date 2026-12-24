@@ -12,7 +12,9 @@ import {deleteSubscriptionsBulk} from 'dok-wallet-blockchain-networks/service/do
 import {captureError} from 'services/logger';
 
 export const PENDING_ALERT_DELETION_STORE_ID = 'dok.pendingAlertDeletion';
-const OWNER_IDS_KEY = 'ownerIds';
+// One entry per id, so adding or removing one never has to read, and could
+// never lose, the others.
+const OWNER_KEY_PREFIX = 'owner:';
 
 let store;
 const getStore = () => {
@@ -22,38 +24,30 @@ const getStore = () => {
 
 const readOwnerIds = () => {
   try {
-    const saved = JSON.parse(getStore().getString(OWNER_IDS_KEY) || '[]');
-    return Array.isArray(saved) ? saved : [];
+    return getStore()
+      .getAllKeys()
+      .filter(key => key.startsWith(OWNER_KEY_PREFIX))
+      .map(key => key.slice(OWNER_KEY_PREFIX.length));
   } catch (e) {
     captureError(e, {tags: {area: 'wipe', op: 'pending_alerts_read'}});
     return [];
   }
 };
 
-const writeOwnerIds = ownerIds => {
-  try {
-    if (ownerIds.length) {
-      getStore().set(OWNER_IDS_KEY, JSON.stringify(ownerIds));
-    } else {
-      getStore().remove(OWNER_IDS_KEY);
+const changeEach = (ownerIds, change) =>
+  ownerIds.forEach(id => {
+    try {
+      change(getStore(), `${OWNER_KEY_PREFIX}${id}`);
+    } catch (e) {
+      captureError(e, {tags: {area: 'wipe', op: 'pending_alerts_write'}});
     }
-  } catch (e) {
-    captureError(e, {tags: {area: 'wipe', op: 'pending_alerts_write'}});
-  }
-};
+  });
 
 export const addPendingAlertOwners = ownerIds =>
-  writeOwnerIds([...new Set([...readOwnerIds(), ...ownerIds])]);
+  changeEach(ownerIds, (saved, key) => saved.set(key, true));
 
-// Nothing is written when nothing was removed: a list that could not be read
-// looks empty here, and saving that would lose the ids still in it.
-export const removePendingAlertOwners = ownerIds => {
-  const saved = readOwnerIds();
-  const left = saved.filter(id => !ownerIds.includes(id));
-  if (left.length !== saved.length) {
-    writeOwnerIds(left);
-  }
-};
+export const removePendingAlertOwners = ownerIds =>
+  changeEach(ownerIds, (saved, key) => saved.remove(key));
 
 /**
  * Asks the server again, once per id. `currentOwnerIds`: the ids the account

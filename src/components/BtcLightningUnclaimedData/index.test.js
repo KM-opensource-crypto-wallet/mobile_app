@@ -72,16 +72,12 @@ describe('while the password for one deposit is asked', () => {
     receivedAmount: '0.00004',
   };
   const second = {...first, txid: 'b'};
-
-  it.each([
-    ['stays open for the same deposit', [second, first], true],
-    ['closes when the deposit is gone', [second], false],
-    [
-      'closes when the fee now uses the deposit up',
-      [{...first, receivedAmount: '0'}, second],
-      false,
-    ],
-  ])('%s', (_, depositsNow, isOpen) => {
+  const show = deposits => {
+    mockDeposits = deposits;
+    mockIsWindowOpen = false;
+    act(() => tree.update(<BtcLightningUnclaimedData />));
+  };
+  const askForFirst = () => {
     mockDeposits = [first, second];
     act(() => {
       tree = TestRenderer.create(<BtcLightningUnclaimedData />);
@@ -95,9 +91,29 @@ describe('while the password for one deposit is asked', () => {
       );
     act(() => approveFirst.props.onPress());
     expect(mockIsWindowOpen).toBe(true);
-    mockDeposits = depositsNow;
-    mockIsWindowOpen = false;
-    act(() => tree.update(<BtcLightningUnclaimedData />));
+  };
+
+  it.each([
+    ['was gone', [second]],
+    ['was too small', [{...first, receivedAmount: '0'}, second]],
+  ])('does not open again by itself for a deposit that %s', (_, meanwhile) => {
+    askForFirst();
+    show(meanwhile);
+    show([first, second]);
+    expect(mockIsWindowOpen).toBe(false);
+  });
+
+  it.each([
+    ['stays open for the same deposit', [second, first], true],
+    ['closes when the deposit is gone', [second], false],
+    [
+      'closes when the fee now uses the deposit up',
+      [{...first, receivedAmount: '0'}, second],
+      false,
+    ],
+  ])('%s', (_, depositsNow, isOpen) => {
+    askForFirst();
+    show(depositsNow);
     expect(mockIsWindowOpen).toBe(isOpen);
   });
 });
