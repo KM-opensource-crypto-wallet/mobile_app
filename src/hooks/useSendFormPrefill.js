@@ -15,6 +15,9 @@ import {setSendFormFields} from 'utils/sendFormFields';
  * coin's `decimals` (never rounded up), so the form shows what is signed.
  * A new rate only updates the fiat value of that amount, of Max and of a
  * fixed-amount invoice: the form keeps what the user changed since.
+ * A code for another coin (`isOtherCoin`) fills in no amount and takes out the
+ * one in the form, also Max: it was meant for another recipient, and the
+ * screen says that no amount was filled in.
  * The memo or tag of a code or link belongs to its address: it goes when the
  * recipient changes, and comes back with that address, unless the user
  * deleted or changed it before. On a chain without memos it is ignored
@@ -22,7 +25,7 @@ import {setSendFormFields} from 'utils/sendFormFields';
  */
 const useSendFormPrefill = (
   formik,
-  {address, amount, memo: givenMemo, refreshKey},
+  {address, amount, memo: givenMemo, refreshKey, isOtherCoin},
   {isLightning, isMemoSupported, currencyRate, decimals},
 ) => {
   // The form shows no memo field for the other chains: a memo there would be
@@ -104,6 +107,11 @@ const useSendFormPrefill = (
         rateRef.current,
         2,
       );
+    } else if (isOtherCoin) {
+      filledAmountRef.current = null;
+      prefilled.amount = '';
+      prefilled.isMax = false;
+      prefilled.currencyAmount = '';
     }
     setSendFormFields(setValues, prefilled);
     const timer = setTimeout(() => {
@@ -118,6 +126,7 @@ const useSendFormPrefill = (
     amount,
     memo,
     refreshKey,
+    isOtherCoin,
     isLightning,
     decimals,
     setValues,

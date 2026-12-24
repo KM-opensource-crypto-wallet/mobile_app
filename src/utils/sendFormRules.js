@@ -1,5 +1,9 @@
 import BigNumber from 'bignumber.js';
 import {
+  leavesTooLittleDot,
+  POLKADOT_KEEP_MESSAGE,
+} from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
+import {
   parseXrpDestinationTag,
   XRP_TAG_ERROR,
 } from 'dok-wallet-blockchain-networks/helper/xrpTag';
@@ -18,13 +22,12 @@ export const validateChainRules = ({chain_name, values, availableAmount}) => {
 
   if (
     chain_name === 'polkadot' &&
-    availableAmountBN.minus(amount).lt(new BigNumber(1.1)) &&
-    !availableAmountBN.eq(amount)
+    leavesTooLittleDot({balance: availableAmountBN, amount})
   ) {
     return {
       toast: {
         title: 'Polkadot warning',
-        message: 'Required minimum 1 DOT or send total amount',
+        message: POLKADOT_KEEP_MESSAGE,
       },
     };
   }

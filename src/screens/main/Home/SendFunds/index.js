@@ -69,7 +69,8 @@ const SendFunds = ({navigation, route}) => {
     meta,
   } = route?.params || {};
   const fieldDisable = parseBoolean(route?.params?.fieldDisable);
-  // A scanned code for another coin fills in no amount and shows a warning.
+  // A scanned code for another coin leaves the form without an amount and
+  // shows a warning.
   const qrPrefill = useMemo(
     () =>
       getQrPrefill({
@@ -176,6 +177,7 @@ const SendFunds = ({navigation, route}) => {
       amount: prefillAmount,
       memo: linkMemo,
       refreshKey: newDate,
+      isOtherCoin: !!qrPrefill.warning,
     },
     {
       isLightning: form.isLightning,
