@@ -55,6 +55,7 @@ import {
   isStakingChain,
   getStakignKey,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import {
@@ -129,6 +130,9 @@ const SendScreen = ({navigation, route}) => {
   const listOfUnClaimedDeposits = useMemo(() => {
     return currentCoin?.listOfUnClaimedDeposits || [];
   }, [currentCoin]);
+  // Deposits smaller than their fee do not open the window by themselves.
+  const claimableDepositCount =
+    listOfUnClaimedDeposits.filter(isClaimableDeposit).length;
 
   useEffect(() => {
     if (currentCoin?.address) {
@@ -302,12 +306,14 @@ const SendScreen = ({navigation, route}) => {
   ]);
 
   useEffect(() => {
-    if (listOfUnClaimedDeposits?.length && !isLoading) {
-      setTimeout(() => {
-        unClaimedBottomSheet?.current?.present?.();
-      }, 300);
+    if (!claimableDepositCount || isLoading) {
+      return undefined;
     }
-  }, [isLoading, listOfUnClaimedDeposits?.length]);
+    const timer = setTimeout(() => {
+      unClaimedBottomSheet?.current?.present?.();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [isLoading, claimableDepositCount]);
   const handleAdd = useCallback(() => {
     dispatch(addEVMAndTronDeriveAddresses());
   }, [dispatch]);
@@ -476,6 +482,23 @@ const SendScreen = ({navigation, route}) => {
                     {
                       'Click here to copy the private key. Ensure that you keep your private key secure.'
                     }
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {/* The window does not open by itself for small deposits, and
+                  only there they can be seen. */}
+              {listOfUnClaimedDeposits.length > 0 && (
+                <TouchableOpacity
+                  style={{
+                    ...styles.btn,
+                    ...styles.shadow,
+                    marginTop: 24,
+                    marginBottom: 0,
+                    width: '100%',
+                  }}
+                  onPress={() => unClaimedBottomSheet.current?.present?.()}>
+                  <Text style={styles.btnText}>
+                    {`Deposits Waiting (${listOfUnClaimedDeposits.length})`}
                   </Text>
                 </TouchableOpacity>
               )}

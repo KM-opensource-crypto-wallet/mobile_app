@@ -1,4 +1,5 @@
 import {LogLevel, OneSignal} from 'react-native-onesignal';
+import {v4} from 'uuid';
 import {ONESIGNAL_APP_ID} from 'utils/wlData';
 
 let _initialized = false;
@@ -50,7 +51,15 @@ export const initOneSignal = async () => {
   }
 };
 
+// Gives this phone a new OneSignal user, so nothing sent to the old one (the
+// transaction notifications of a removed account) arrives here. logout() alone
+// does nothing for a user without an external id, and we never give OneSignal
+// one: a random id is signed in first.
 export const logoutOneSignal = () => {
+  if (!ONESIGNAL_APP_ID) {
+    return;
+  }
+  OneSignal.login(v4());
   OneSignal.logout();
 };
 

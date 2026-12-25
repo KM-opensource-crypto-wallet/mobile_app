@@ -96,8 +96,13 @@ const AmountInputGroup = ({
       const dp = Number(decimal);
       if (!rate.isFinite() || rate.lte(0) || !Number.isInteger(dp) || dp < 0) {
         // No usable rate/decimals: skip the conversion instead of guessing a
-        // rate of 1 or feeding NaN into toFixed (which throws).
-        setSendFormFields(setValues, {currencyAmount, isMax: false});
+        // rate of 1 or feeding NaN into toFixed (which throws). The coin amount
+        // is what is sent, so the one from before must not stay either.
+        setSendFormFields(setValues, {
+          currencyAmount,
+          amount: '',
+          isMax: false,
+        });
         return;
       }
       setSendFormFields(setValues, {

@@ -121,8 +121,10 @@ const SchedulePayment = ({navigation, route}) => {
     qrSplToken,
     memo: scannedMemo,
     newDateToString,
-    scheduledPayment: editingPayment,
   } = route?.params || {};
+  // Kept from the first render: the scanner comes back with params of its own,
+  // and a form that forgot what it edits would save a second payment.
+  const [editingPayment] = useState(route?.params?.scheduledPayment);
   const isEditMode = !!editingPayment?.id;
 
   // A scheduled payment stores chain + asset, not a coin id, and the coin
@@ -155,7 +157,8 @@ const SchedulePayment = ({navigation, route}) => {
       initialValues.scheduledDate,
     ],
   );
-  // A scanned code for another coin fills in no amount and shows a warning.
+  // A scanned code for another coin leaves the form without an amount and
+  // shows a warning.
   const qrPrefill = useMemo(
     () =>
       getQrPrefill({
@@ -272,9 +275,11 @@ const SchedulePayment = ({navigation, route}) => {
       amount: qrPrefill.amount,
       memo: scannedMemo,
       refreshKey: newDateToString,
+      isOtherCoin: !!qrPrefill.warning,
     },
     {
       isLightning: form.isLightning,
+      isMemoSupported: form.isMemoSupported,
       currencyRate: formCoin?.currencyRate,
       decimals: formCoin?.decimal,
     },

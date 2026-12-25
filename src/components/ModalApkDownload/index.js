@@ -4,7 +4,10 @@ import {Modal, Portal, Text} from 'react-native-paper';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalApkDownload';
 import {WL_APP_NAME} from 'utils/wlData';
-import {markExpectedBackground} from 'utils/expectedBackground';
+import {
+  consumeExpectedBackground,
+  markExpectedBackground,
+} from 'utils/expectedBackground';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -126,6 +129,7 @@ const ModalApkDownload = ({visible}) => {
                 markExpectedBackground();
                 await Linking.openURL(link);
               } catch (e) {
+                consumeExpectedBackground();
                 console.error('Error opening kimlwallet.com', e);
               }
             }}>

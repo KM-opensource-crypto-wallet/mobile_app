@@ -36,6 +36,7 @@ import {
 import {
   findHiddenWalletByCode,
   rearrangeWallet,
+  refreshCoins,
   setCurrentWalletClientId,
   sortWallets,
   revealHiddenWallet,
@@ -349,6 +350,7 @@ const Wallets = ({navigation}) => {
                           consumePendingHiddenScheduledPayment(item.clientId);
                       }
                       dispatch(setCurrentWalletClientId(item.clientId));
+                      dispatch(refreshCoins({walletClientId: item.clientId}));
                       if (!resumedScheduledPayment) {
                         navigation.popTo('Sidebar', {
                           screen: 'Home',

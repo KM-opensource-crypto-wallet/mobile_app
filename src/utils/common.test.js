@@ -1,4 +1,7 @@
 import {getCoinSlug, getQueryParams, parsePaymentUrl} from './common';
+import {showToast} from 'utils/toast';
+
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 
 const ADDR = '0xF8eC8f7f7D5Ece27130227Bd7846ef24e86E8091';
 const QS = `address=${ADDR}&amount=0.01`;
@@ -107,6 +110,57 @@ describe('parsePaymentUrl: rejections', () => {
         `https://dokwallet.app/home?redirect=/home/send/send-funds&${QS}&currency=ethereum:ETH`,
       ),
     ).toBeNull();
+  });
+});
+
+describe('parsePaymentUrl: only the known fields', () => {
+  const LINK =
+    'https://dokwallet.app/wallet/home/send/ethereum-eth/send-funds?';
+
+  it('drops everything else the link carries', () => {
+    expect(
+      parsePaymentUrl(
+        `${LINK}${QS}&redirect_url=https://x.io&meta=e30=&showModal=true&data=abc&qrAddress=other&qrScheme=eth&newDateToString=1`,
+      ),
+    ).toEqual({
+      address: ADDR,
+      amount: '0.01',
+      currency: 'ethereum:eth',
+      redirect_url: 'https://x.io',
+      meta: 'e30=',
+    });
+  });
+
+  it.each([
+    ['address', `${LINK}${QS}&address=0xother`],
+    ['amount', `${LINK}${QS}&amount=9`],
+    ['memo', `${LINK}${QS}&memo=1&memo=2`],
+    [
+      'currency',
+      `https://dokwallet.app/home/send/send-funds?${QS}&currency=ethereum:ETH&currency=tron:TRX`,
+    ],
+  ])('does not use a link with two values for %s', (_field, url) => {
+    showToast.mockClear();
+    expect(parsePaymentUrl(url)).toBeNull();
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Payment link not used'}),
+    );
+  });
+
+  it('uses a link that repeats the same value', () => {
+    showToast.mockClear();
+    expect(parsePaymentUrl(`${LINK}${QS}&amount=0.01`)).toMatchObject({
+      amount: '0.01',
+    });
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about a repeated field on another page', () => {
+    showToast.mockClear();
+    expect(
+      parsePaymentUrl('https://dokwallet.app/home?address=a&address=b'),
+    ).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
 

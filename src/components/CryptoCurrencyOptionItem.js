@@ -31,7 +31,11 @@ const CryptoCurrencyOptionItem = ({item}) => {
           )}
         </View>
         {item?.options?.symbol && (
-          <Text style={myStyles.text}>{item?.options?.title}</Text>
+          <Text style={myStyles.text}>
+            {[item?.options?.title, item?.options?.contract_label]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
         )}
       </View>
     </View>

@@ -14,7 +14,10 @@ jest.mock('react-native-restart', () => ({
   __esModule: true,
   default: {restart: jest.fn(() => mockCalls.push('restart'))},
 }));
-jest.mock('redux/store', () => ({persistor: {}}));
+jest.mock('redux/store', () => ({
+  persistor: {},
+  store: {getState: () => ({})},
+}));
 jest.mock('redux/storage/wipe', () => ({
   wipeAllLocalData: jest.fn(async () => {
     mockCalls.push('wipeAllLocalData');
@@ -31,8 +34,17 @@ jest.mock(
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice',
-  () => ({deleteAlertsForUserThunk: () => ({type: 'deleteAlerts'})}),
+  () => {
+    const deleteAlertsForUserThunk = () => ({type: 'deleteAlerts'});
+    deleteAlertsForUserThunk.fulfilled = {
+      match: action => action.type === 'deleteAlerts/fulfilled',
+    };
+    return {deleteAlertsForUserThunk, getAlertOwnerIds: () => ['owner-1']};
+  },
 );
+jest.mock('dok-wallet-blockchain-networks/service/dokApi', () => ({
+  deleteSubscriptionsBulk: jest.fn(),
+}));
 jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
   disconnectAllWalletConnectSessions: jest.fn(async () => {
     mockCalls.push('disconnectWalletConnect');
@@ -59,6 +71,8 @@ import {wipeAccountAndRestart} from 'utils/wipeAccount';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import googleDrive from 'utils/googleDriveBackup';
+import {retryPendingAlertDeletions} from 'utils/pendingAlertDeletion';
+import {deleteSubscriptionsBulk} from 'dok-wallet-blockchain-networks/service/dokApi';
 
 const dispatch = jest.fn(action => {
   mockCalls.push(action.type);
@@ -108,5 +122,47 @@ describe('wipeAccountAndRestart', () => {
     await done;
     jest.useRealTimers();
     expect(mockCalls.at(-1)).toBe('restart');
+  });
+
+  describe('transaction notifications the server did not delete', () => {
+    const wipe = deleteAnswer =>
+      wipeAccountAndRestart({
+        dispatch: action =>
+          action.type === 'deleteAlerts' ? deleteAnswer() : dispatch(action),
+        reason: 'delete_all_data',
+      });
+    const start = () => retryPendingAlertDeletions(['owner-of-new-account']);
+
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      deleteSubscriptionsBulk.mockReset();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('are asked for at every start until the server confirms', async () => {
+      await wipe(async () => ({type: 'deleteAlerts/rejected'}));
+      deleteSubscriptionsBulk.mockRejectedValueOnce(new Error('offline'));
+      await start();
+      deleteSubscriptionsBulk.mockResolvedValue({status: 200});
+      await start();
+      await start();
+      expect(deleteSubscriptionsBulk.mock.calls).toEqual([
+        [{userId: 'owner-1'}],
+        [{userId: 'owner-1'}],
+      ]);
+    });
+
+    it('are not asked for again when the server confirmed', async () => {
+      await wipe(async () => ({type: 'deleteAlerts/fulfilled'}));
+      await start();
+      expect(deleteSubscriptionsBulk).not.toHaveBeenCalled();
+    });
+
+    it('stay when the account is still on the device', async () => {
+      await wipe(async () => ({type: 'deleteAlerts/rejected'}));
+      await retryPendingAlertDeletions(['owner-1']);
+      await start();
+      expect(deleteSubscriptionsBulk).not.toHaveBeenCalled();
+    });
   });
 });

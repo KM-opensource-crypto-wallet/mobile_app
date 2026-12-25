@@ -311,6 +311,18 @@ const myStyles = theme =>
       minHeight: 50,
     },
 
+    buttonDisabled: {
+      opacity: 0.4,
+    },
+
+    tooSmallText: {
+      color: theme.gray,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: 'Roboto-Regular',
+      marginBottom: 12,
+    },
+
     buttonPrimaryText: {
       color: theme.title,
       fontSize: 15,

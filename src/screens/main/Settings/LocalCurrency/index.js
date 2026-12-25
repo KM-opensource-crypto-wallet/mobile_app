@@ -10,7 +10,10 @@ import {useContext, useEffect, useRef, useState} from 'react';
 import {ThemeContext} from 'theme/ThemeContext';
 import Icon from 'react-native-vector-icons/FontAwesome';
 import ThemedIcon from 'components/ThemedIcon';
-import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  refreshAllWalletsCoins,
+  refreshCoins,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 
 const LocalCurrency = () => {
   const {theme} = useContext(ThemeContext);
@@ -23,7 +26,9 @@ const LocalCurrency = () => {
   useEffect(() => {
     if (localCurrency && isButtonClick.current) {
       isButtonClick.current = false;
-      dispatch(refreshCoins());
+      // The change drops the rates of every wallet: the open one is refreshed
+      // first, then all of them.
+      dispatch(refreshCoins()).then(() => dispatch(refreshAllWalletsCoins()));
     }
   }, [dispatch, localCurrency]);
 
@@ -34,6 +39,11 @@ const LocalCurrency = () => {
           style={styles.list}
           key={index}
           onPress={() => {
+            // Setting it drops every known rate until the refresh below, which
+            // only follows a change.
+            if (item.id === localCurrency) {
+              return;
+            }
             isButtonClick.current = true;
             dispatch(setLocalCurrency(item.id));
           }}>

@@ -36,6 +36,7 @@ const open = async (params, options) => {
     useSendFormPrefill(formik, props.params, {
       currencyRate,
       decimals: 8,
+      isMemoSupported: true,
       ...options,
     });
     ref.current = formik;
@@ -186,6 +187,60 @@ describe('useSendFormPrefill', () => {
     });
   });
 
+  // The screen then says "Its amount was not filled in": an amount that is
+  // still in the form was meant for another recipient.
+  describe('a code for another coin', () => {
+    const otherCoin = {address: 'other', amount: '', isOtherCoin: true};
+    const EMPTY = {
+      toAddress: 'other',
+      amount: '',
+      currencyAmount: '',
+      isMax: false,
+    };
+
+    it('takes out Max', async () => {
+      const {ref, change, scan} = await open({address: 'friend'});
+      await change({amount: '7', currencyAmount: '14.00', isMax: true});
+      await scan(otherCoin);
+      expect(ref.current.values).toMatchObject(EMPTY);
+    });
+
+    it('takes out the amount of the code before it', async () => {
+      const {ref, scan} = await open({address: 'friend', amount: '5'});
+      await scan(otherCoin);
+      expect(ref.current.values).toMatchObject(EMPTY);
+    });
+
+    it('takes out the amount again when it is scanned again', async () => {
+      const {ref, change, scan} = await open({...otherCoin, refreshKey: '1'});
+      await change({amount: '7', currencyAmount: '14.00'});
+      await scan({...otherCoin, refreshKey: '2'});
+      expect(ref.current.values).toMatchObject(EMPTY);
+    });
+
+    it('keeps what the user types after it, also at a new rate', async () => {
+      const {ref, change, setRate} = await open(otherCoin);
+      await change({amount: '7', currencyAmount: '14.00'});
+      await setRate('3');
+      expect(ref.current.values).toMatchObject({
+        amount: '7',
+        currencyAmount: '14.00',
+      });
+    });
+
+    it('leaves the amount alone for a code of the same coin without one', async () => {
+      const {ref, change, scan} = await open({address: 'friend'});
+      await change({amount: '7', currencyAmount: '14.00', isMax: true});
+      await scan({address: 'shop', amount: '', isOtherCoin: false});
+      expect(ref.current.values).toMatchObject({
+        toAddress: 'shop',
+        amount: '7',
+        currencyAmount: '14.00',
+        isMax: true,
+      });
+    });
+  });
+
   // A memo or tag that came with an address is for that address only.
   describe('the memo of a scanned address', () => {
     const scanned = {address: 'exchange', memo: '12345'};
@@ -198,6 +253,14 @@ describe('useSendFormPrefill', () => {
       expect(memoOf(ref)).toBe('');
       await change({toAddress: 'exchange '});
       expect(memoOf(ref)).toBe('12345');
+    });
+
+    it('is ignored on a chain without memos', async () => {
+      const {ref} = await open(scanned, {isMemoSupported: false});
+      expect(ref.current.values).toMatchObject({
+        toAddress: 'exchange',
+        memo: '',
+      });
     });
 
     it('goes when another code without a memo is scanned', async () => {

@@ -72,4 +72,17 @@ describe('onesignal', () => {
     await initOneSignal();
     expect(OneSignal.initialize).toHaveBeenCalledTimes(1);
   });
+
+  it('gives the phone a new user when the account is removed', () => {
+    const {logoutOneSignal} = load();
+    logoutOneSignal();
+    logoutOneSignal();
+    const ids = OneSignal.login.mock.calls.map(([id]) => id);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(OneSignal.login.mock.invocationCallOrder[0]).toBeLessThan(
+      OneSignal.logout.mock.invocationCallOrder[0],
+    );
+    expect(OneSignal.logout).toHaveBeenCalledTimes(2);
+  });
 });

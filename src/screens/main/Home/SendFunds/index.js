@@ -1,4 +1,4 @@
-import React, {useContext, useEffect, useMemo, useState} from 'react';
+import React, {useContext, useMemo, useState} from 'react';
 import {
   Keyboard,
   Text,
@@ -15,13 +15,11 @@ import {v4} from 'uuid';
 import myStyles from './SendFundsStyles';
 import sendFundsFormStyles from 'components/SendFundsForm/SendFundsFormStyles';
 import ModalSend from 'components/ModalSend';
-import {ModalQR} from 'components/ModalQR';
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import SendFundsForm from 'components/SendFundsForm';
 import InscriptionsNotice from 'components/InscriptionsNotice';
 import useSendFundsForm from 'hooks/useSendFundsForm';
 import useSendFormPrefill from 'hooks/useSendFormPrefill';
-import isJson from 'dok-wallet-blockchain-networks/service/isJson';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {IS_ANDROID, useFloatingHeight} from 'utils/dimensions';
 import {ThemeContext} from 'theme/ThemeContext';
@@ -46,20 +44,6 @@ import {parseBoolean} from 'utils/common';
 import {getQrPrefill} from 'utils/qrScan';
 import {addBatchTransaction} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
 
-// Legacy QR payload: a JSON object carrying the address. Anything else that
-// is present but not JSON yields '' (nothing to prefill, ModalQR stays empty).
-const getAddressFromQrData = data => {
-  if (!data) {
-    return data;
-  }
-  if (!isJson(data)) {
-    return '';
-  }
-  // isJson accepts the literal `null`, which would throw on `.address`.
-  const parsed = JSON.parse(data);
-  return parsed ? parsed.address : '';
-};
-
 const SendFunds = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
@@ -83,11 +67,10 @@ const SendFunds = ({navigation, route}) => {
     newDateToString: newDate,
     redirect_url,
     meta,
-    data: qrData,
   } = route?.params || {};
   const fieldDisable = parseBoolean(route?.params?.fieldDisable);
-  const qrDataAddress = useMemo(() => getAddressFromQrData(qrData), [qrData]);
-  // A scanned code for another coin fills in no amount and shows a warning.
+  // A scanned code for another coin leaves the form without an amount and
+  // shows a warning.
   const qrPrefill = useMemo(
     () =>
       getQrPrefill({
@@ -105,7 +88,6 @@ const SendFunds = ({navigation, route}) => {
   const uuid = useMemo(() => v4(), []);
 
   const [modal, setModal] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
 
   const form = useSendFundsForm({coin: currentCoin, wallet: currentWallet});
   const {availableAmount} = form;
@@ -164,7 +146,7 @@ const SendFunds = ({navigation, route}) => {
       currencyAmount: initialAmount
         ? multiplyBNWithFixed(initialAmount, currentCoin?.currencyRate, 2)
         : '',
-      memo: linkMemo || '',
+      memo: (form.isMemoSupported && linkMemo) || '',
     },
     validationSchema: form.validationSchema,
     onSubmit: async (values, helpers) => {
@@ -191,21 +173,19 @@ const SendFunds = ({navigation, route}) => {
   useSendFormPrefill(
     formik,
     {
-      address: qrAddress || linkAddress || qrDataAddress,
+      address: qrAddress || linkAddress,
       amount: prefillAmount,
       memo: linkMemo,
       refreshKey: newDate,
+      isOtherCoin: !!qrPrefill.warning,
     },
     {
       isLightning: form.isLightning,
+      isMemoSupported: form.isMemoSupported,
       currencyRate: currentCoin?.currencyRate,
       decimals: currentCoin?.decimal,
     },
   );
-
-  useEffect(() => {
-    setModalVisible(route.params?.showModal || false);
-  }, [route]);
 
   const addToBatch = async () => {
     const values = formik.values;
@@ -312,11 +292,6 @@ const SendFunds = ({navigation, route}) => {
           visible={modal}
           hideModal={setModal}
           navigation={navigation}
-        />
-        <ModalQR
-          visible={modalVisible}
-          hideModal={setModalVisible}
-          data={qrDataAddress}
         />
         <ModalAddressPoisoningWarning
           visible={!!form.poisonWarning}

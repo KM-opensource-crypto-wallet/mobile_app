@@ -32,6 +32,7 @@ const STATUS_CONFIG = {
   SUCCESS: {color: '#16A34A', bg: '#F0FDF4', label: 'Success'},
   FAILED: {color: '#DC2626', bg: '#FEF2F2', label: 'Failed'},
   FAIL: {color: '#DC2626', bg: '#FEF2F2', label: 'Failed'},
+  RETURNED: {color: '#EA580C', bg: '#FFF7ED', label: 'Returned'},
   PENDING: {color: '#D97706', bg: '#FFFBEB', label: 'Pending'},
   QUEUE: {color: '#6B7280', bg: '#F3F4F6', label: 'Queue'},
 };

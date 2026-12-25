@@ -20,13 +20,37 @@ describe('validateChainRules', () => {
   });
 
   describe('polkadot', () => {
-    it('warns when the remainder would drop under the 1.1 DOT reserve', () => {
-      const result = validateChainRules({
-        chain_name: 'polkadot',
-        values: {amount: '9.5'},
-        availableAmount: '10',
+    it('warns when less than 0.01 DOT would be left', () => {
+      expect(
+        validateChainRules({
+          chain_name: 'polkadot',
+          values: {amount: '9.995'},
+          availableAmount: '10',
+        }),
+      ).toEqual({
+        toast: {
+          title: 'Polkadot warning',
+          message: 'Leave at least 0.01 DOT or send the total amount',
+        },
       });
-      expect(result.toast.title).toBe('Polkadot warning');
+    });
+    it('allows a send that leaves less than 1 DOT', () => {
+      expect(
+        validateChainRules({
+          chain_name: 'polkadot',
+          values: {amount: '9.5'},
+          availableAmount: '10',
+        }),
+      ).toBeNull();
+    });
+    it('leaves an amount above the balance to the balance check', () => {
+      expect(
+        validateChainRules({
+          chain_name: 'polkadot',
+          values: {amount: '11'},
+          availableAmount: '10',
+        }),
+      ).toBeNull();
     });
     it('allows sending the full balance', () => {
       expect(
