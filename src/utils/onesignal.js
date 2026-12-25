@@ -52,9 +52,9 @@ export const initOneSignal = async () => {
 };
 
 // Gives this phone a new OneSignal user, so nothing sent to the old one (the
-// price alerts of a removed account) arrives here. logout() alone does nothing
-// for a user without an external id, and we never give OneSignal one: a random
-// id is signed in first.
+// transaction notifications of a removed account) arrives here. logout() alone
+// does nothing for a user without an external id, and we never give OneSignal
+// one: a random id is signed in first.
 export const logoutOneSignal = () => {
   if (!ONESIGNAL_APP_ID) {
     return;

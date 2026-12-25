@@ -169,7 +169,7 @@ const Main = () => {
     setUserContext(masterClientId);
   }, [masterClientId]);
 
-  // Price alerts get an owner id of their own, once (best effort).
+  // Transaction notifications get an owner id of their own, once (best effort).
   useEffect(() => {
     if (masterClientId) {
       dispatch(ensureAlertOwner());

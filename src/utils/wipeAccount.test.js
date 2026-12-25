@@ -124,7 +124,7 @@ describe('wipeAccountAndRestart', () => {
     expect(mockCalls.at(-1)).toBe('restart');
   });
 
-  describe('price alerts the server did not delete', () => {
+  describe('transaction notifications the server did not delete', () => {
     const wipe = deleteAnswer =>
       wipeAccountAndRestart({
         dispatch: action =>

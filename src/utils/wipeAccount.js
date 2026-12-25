@@ -37,8 +37,8 @@ const bestEffort = async (op, task) => {
 };
 
 /**
- * Deletes the account's price alerts on the server. What the server did not
- * confirm in time stays noted, and every start asks for it again
+ * Deletes the account's transaction notifications on the server. What the
+ * server did not confirm in time stays noted, and every start asks for it again
  * (utils/pendingAlertDeletion).
  */
 const deleteAlerts = async dispatch => {

@@ -1,5 +1,6 @@
 /*
- * Price alerts of a removed account that the server still has to delete.
+ * Transaction notifications ("alerts") of a removed account that the server
+ * still has to delete.
  *
  * "Delete all data" asks the server to delete the account's alerts. Without
  * network that request is lost, and the ids the alerts belong to are wiped
