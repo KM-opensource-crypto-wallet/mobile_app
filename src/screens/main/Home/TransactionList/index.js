@@ -133,7 +133,7 @@ const TransactionList = () => {
             return false;
           }
         } else if (filterValue === 'Pending') {
-          if (tx.status?.toUpperCase() === 'SUCCESS') {
+          if (['SUCCESS', 'RETURNED'].includes(tx.status?.toUpperCase())) {
             return false;
           }
         }

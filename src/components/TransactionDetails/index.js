@@ -43,7 +43,9 @@ const STATUS_CONFIG = {
   SUCCESS: {label: 'Success', color: '#71C441'},
   PENDING: {label: 'Pending', color: '#ffcc00'},
   FAILED: {label: 'Failed', color: '#FF4444'},
+  RETURNED: {label: 'Returned', color: '#FF9800'},
 };
+const SETTLED_STATUSES = ['SUCCESS', 'FAILED', 'RETURNED'];
 
 const selectCoinRecentTransaction = (state, coinId) =>
   coinId
@@ -174,8 +176,7 @@ const TransactionDetails = ({route, navigation}) => {
     const interval = setInterval(() => {
       // Settled: not asked again. The timer goes on, because an answer still
       // on its way may say pending.
-      const upperStatus = statusRef.current?.toUpperCase();
-      if (upperStatus === 'SUCCESS' || upperStatus === 'FAILED') {
+      if (SETTLED_STATUSES.includes(statusRef.current?.toUpperCase())) {
         return;
       }
       fetchTransaction();

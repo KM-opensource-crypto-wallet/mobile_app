@@ -109,6 +109,17 @@ it('keeps asking when a slow first answer says pending', async () => {
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
 });
 
+it('shows a payment that went back, and does not ask for it again', async () => {
+  await open('RETURNED');
+  const page = renderer.root
+    .findAll(node => node.type === 'Text')
+    .map(node => [node.props.children].flat().join(''))
+    .join('\n');
+  expect(page).toContain('Returned');
+  await act(async () => jest.advanceTimersByTime(90000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
 it('shows how a stake ended, and keeps its own amount', async () => {
   fetchTransactionByHash.mockImplementation(() => ({
     unwrap: async () => ({
