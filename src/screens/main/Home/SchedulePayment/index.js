@@ -121,8 +121,10 @@ const SchedulePayment = ({navigation, route}) => {
     qrSplToken,
     memo: scannedMemo,
     newDateToString,
-    scheduledPayment: editingPayment,
   } = route?.params || {};
+  // Kept from the first render: the scanner comes back with params of its own,
+  // and a form that forgot what it edits would save a second payment.
+  const [editingPayment] = useState(route?.params?.scheduledPayment);
   const isEditMode = !!editingPayment?.id;
 
   // A scheduled payment stores chain + asset, not a coin id, and the coin

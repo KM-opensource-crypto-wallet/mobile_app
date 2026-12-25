@@ -19,7 +19,7 @@ jest.mock('react-native-paper', () => ({TextInput: () => null}));
 
 const coin = {currencyRate: '2', decimal: 6};
 
-const renderForm = () => {
+const renderForm = (formCoin = coin) => {
   const formikRef = {current: null};
   const Form = () => {
     const formik = useFormik({
@@ -30,7 +30,7 @@ const renderForm = () => {
     return (
       <AmountInputGroup
         formik={formik}
-        coin={coin}
+        coin={formCoin}
         localCurrency="USD"
         availableAmount="1.5"
         availableAmountCurrency="3.00"
@@ -55,6 +55,17 @@ const renderForm = () => {
 
 const CRYPTO = 0;
 const FIAT = 1;
+
+// The coin amount is what is sent: it must not stay from before.
+it.each([[0], [undefined]])(
+  'has no coin amount for a typed fiat amount without a rate (%s)',
+  async currencyRate => {
+    const form = renderForm({...coin, currencyRate});
+    await form.type(CRYPTO, '1');
+    await form.type(FIAT, '50');
+    expect(form.values()).toMatchObject({amount: '', currencyAmount: '50'});
+  },
+);
 
 describe('AmountInputGroup isMax', () => {
   it.each([

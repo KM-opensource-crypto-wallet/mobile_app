@@ -33,6 +33,7 @@ import {
   isPendingTransactionSupportedChain,
   isTransactionListLimit100,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import Loading from 'components/Loading';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
@@ -133,7 +134,7 @@ const TransactionList = () => {
             return false;
           }
         } else if (filterValue === 'Pending') {
-          if (['SUCCESS', 'RETURNED'].includes(tx.status?.toUpperCase())) {
+          if (isSettledStatus(tx.status)) {
             return false;
           }
         }
