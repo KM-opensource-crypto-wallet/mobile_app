@@ -38,6 +38,7 @@ import {
   truncateToCoinDecimals,
   validateBigNumberStr,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getInvalidAddressMessage} from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import {parseBoolean} from 'utils/common';
 import {getQrPrefill} from 'utils/qrScan';
@@ -158,7 +159,10 @@ const SendFunds = ({navigation, route}) => {
         values.toAddress,
       );
       if (!resolvedAddress) {
-        helpers.setFieldError('toAddress', 'address is not valid');
+        helpers.setFieldError(
+          'toAddress',
+          getInvalidAddressMessage(currentCoin?.chain_name),
+        );
         return;
       }
       form.checkPoisoningThenProceed(resolvedAddress, () =>
@@ -191,7 +195,10 @@ const SendFunds = ({navigation, route}) => {
       // Bypasses handleSubmit, so the field must be touched for the error
       // to show.
       formik.setFieldTouched('toAddress', true, false);
-      formik.setFieldError('toAddress', 'address is not valid');
+      formik.setFieldError(
+        'toAddress',
+        getInvalidAddressMessage(currentCoin?.chain_name),
+      );
       return;
     }
     form.checkPoisoningThenProceed(resolvedAddress, () => {

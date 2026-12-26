@@ -50,3 +50,11 @@ it.each([
   expect(form.availableAmount).toBe(amount);
   expect(form.pickedUtxos.selectedUTXOs).toBe(used);
 });
+
+// Staked DOT is not in the available amount, but it keeps the account alive.
+it('lets a small rest of DOT go when staked DOT stays', () => {
+  const dot = {chain_name: 'polkadot', address: '1me', decimal: 10};
+  const stops = coin => formOf(coin).applyChainRules({amount: '3.995'});
+  expect(stops({...dot, totalAmount: '10', minimumBalance: '6'})).toBe(false);
+  expect(stops({...dot, totalAmount: '4'})).toBe(true);
+});
