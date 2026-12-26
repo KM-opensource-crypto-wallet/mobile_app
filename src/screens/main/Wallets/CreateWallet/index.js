@@ -289,7 +289,16 @@ const CreateWallet = ({navigation, route}) => {
             });
           } catch (e) {
             setIsLoading(false);
-            console.error('error in create wallet', e.stack);
+            console.error('error in create wallet', e?.stack ?? e);
+            showToast({
+              type: 'errorToast',
+              title: e?.userTitle || 'Wallet not imported',
+              // Only a text written for the user: others are technical.
+              message:
+                e?.userTitle || typeof e === 'string'
+                  ? e?.message ?? e
+                  : 'Something went wrong. Please try again.',
+            });
           }
         } else {
           // Navigate to SelectCoins screen for new wallet or mnemonic import

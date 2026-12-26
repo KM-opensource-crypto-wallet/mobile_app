@@ -40,7 +40,10 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
         if (chainName && privateKey) {
           // here is is fine if mnemonic and custom rpc not passed because wallet is not created
           const chain = getChain(chainName);
-          const isValid = await chain.isValidPrivateKey({privateKey});
+          const isValid = await chain.isValidPrivateKey({
+            privateKey,
+            chain_name: chainName,
+          });
           if (isValid) {
             navigation.navigate('CreateWallet', {
               privateKey: values.privateKey,
@@ -49,7 +52,10 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
           } else {
             formikRef.current?.setFieldError(
               'privateKey',
-              'Invalid privateKey',
+              chain.getPrivateKeyProblem?.({
+                privateKey,
+                chain_name: chainName,
+              }) || 'Invalid privateKey',
             );
           }
         }

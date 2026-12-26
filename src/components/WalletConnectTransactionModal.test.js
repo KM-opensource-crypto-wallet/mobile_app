@@ -187,6 +187,19 @@ describe('Bitcoin', () => {
     expect(isConfirmDisabled(screen)).toBe(false);
   });
 
+  // The signer works the fee out again and refuses one that is higher.
+  it.each([
+    ['the fee on the screen', {state: 'ready', fee}, '100'],
+    ['no fee when none is known', {state: 'failed', fee: null}, undefined],
+  ])('gives the signer %s', async (_name, networkFee, expected) => {
+    walletConnect.mockClear();
+    const screen = await send(networkFee);
+    await act(async () =>
+      screen.root.findByType('ConfirmModal').props.onSuccess(),
+    );
+    expect(walletConnect.mock.calls[0][0].shownFeeSats).toBe(expected);
+  });
+
   it('blocks Confirm when the wallet cannot cover the payment', async () => {
     const screen = await send({
       state: 'ready',
