@@ -15,7 +15,6 @@ import {validateBigNumberStr} from 'dok-wallet-blockchain-networks/helper';
 import {
   isWalletHiddenAndLocked,
   selectAllWallets,
-  selectCurrentCoin,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   refreshCurrentCoin,
@@ -70,6 +69,16 @@ const landOnHomeThen = (name, params) => {
     routes: [{name: 'Sidebar'}, params ? {name, params} : {name}],
   });
 };
+
+// The payment's coin isn't in the wallet, so the list's default current-token
+// filter would hide the very item being looked for. The notice rides on the
+// route: a toast raised here would be swallowed by the closing LoginModal.
+const showCoinMissing = payment =>
+  landOnHomeThen('ViewSchedulePayment', {
+    showAll: true,
+    notice: 'coin_missing',
+    noticeSymbol: payment.asset?.symbol || '',
+  });
 
 // Where index.js's headless notifee.onBackgroundEvent parks a scheduled-
 // payment PRESS it received while the app was backgrounded (not killed) —
@@ -162,15 +171,7 @@ export const LocalNotificationProvider = ({children}) => {
 
     const coin = findCoinForScheduledPayment(wallet, payment);
     if (!coin) {
-      // The payment's coin isn't in the wallet, so the list's default
-      // current-token filter would hide the very item being looked for. Same
-      // reason as the notice above: a toast raised here would be swallowed by
-      // the closing LoginModal.
-      landOnHomeThen('ViewSchedulePayment', {
-        showAll: true,
-        notice: 'coin_missing',
-        noticeSymbol: payment.asset?.symbol || '',
-      });
+      showCoinMissing(payment);
       return;
     }
 
@@ -195,7 +196,14 @@ export const LocalNotificationProvider = ({children}) => {
       // Balance/fee validation below is only meaningful against a fresh
       // balance — the notification may fire hours or days after the coin
       // snapshot in redux was last refreshed.
-      await store.dispatch(refreshCurrentCoin({})).unwrap();
+      await store
+        .dispatch(
+          refreshCurrentCoin({
+            currentCoin: coin,
+            walletClientId: wallet.clientId,
+          }),
+        )
+        .unwrap();
     } catch (e) {
       console.warn(
         'Failed to refresh coin before scheduled payment transfer',
@@ -203,7 +211,23 @@ export const LocalNotificationProvider = ({children}) => {
       );
     }
 
-    const freshCoin = selectCurrentCoin(store.getState()) || coin;
+    // The refresh can take seconds. Meanwhile the user can open another coin
+    // or wallet, hide this one or switch the coin off: take the payment's own
+    // wallet and coin again, never the open ones.
+    const freshWallet = selectAllWallets(store.getState()).find(
+      w => w.clientId === wallet.clientId,
+    );
+    if (!freshWallet || isWalletHiddenAndLocked(freshWallet)) {
+      landOnHome();
+      return;
+    }
+    const freshCoin = findCoinForScheduledPayment(freshWallet, payment);
+    if (!freshCoin) {
+      showCoinMissing(payment);
+      return;
+    }
+    store.dispatch(setCurrentWalletClientId(freshWallet.clientId));
+    store.dispatch(setCurrentCoin(freshCoin._id));
     store.dispatch(
       updateCurrentTransferData({
         toAddress: payment.recipientAddress,

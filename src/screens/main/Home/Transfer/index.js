@@ -148,7 +148,7 @@ const buildTransferContext = ({
     coinForEstimate: isExchangeScreen ? selectedFromAsset : null,
     // currencyRate of the fiat total block
     currencyRateForFiat:
-      (isSendFundScreen || isStakingScreen
+      (isSendFundScreen || isStakingScreen || isSellCryptoScreen
         ? transferData?.currentCoin?.currencyRate
         : isExchangeScreen
         ? selectedFromAsset?.currencyRate
@@ -213,6 +213,8 @@ const buildEstimateFeePayload = (ctx, flags, {feesType}) => ({
   isMaxCheckbox: flags.isDeactivateStaking ? ctx.isMaxCheckbox : null,
   feesType,
   estimateGas: ctx.estimateGas,
+  // No toasts: the reason of a failed try is on the screen.
+  isRefresh: true,
 });
 
 // Payload of the sendFunds submit.
@@ -604,14 +606,18 @@ const Transfer = ({navigation, route}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isWithdrawStaking, isDeactivateStaking, isStakingRewards]);
 
-  // Latch the render/poll state machine on the first successful estimate.
-  // Transfer can mount while the first estimate is still in flight, so this
-  // fires whenever feeSuccess arrives rather than at mount.
+  // How the newest estimate ended, the first one and every poll alike. A
+  // failed one starts the poll too, so the screen recovers on a later tick.
+  // Without a coin there is nothing to ask for: the payment was refused
+  // before this screen.
+  const hasTransferCoin = !!transferData?.currentCoin;
   useEffect(() => {
     if (feeSuccess) {
       setEstimateStatus('success');
+    } else if (hasTransferCoin && !isLoading && !isExchangeLoading) {
+      setEstimateStatus('failed');
     }
-  }, [feeSuccess]);
+  }, [feeSuccess, hasTransferCoin, isLoading, isExchangeLoading]);
 
   // Once per payment, beside the network fee and never holding it up: what
   // the token itself takes from the amount.
@@ -634,7 +640,7 @@ const Transfer = ({navigation, route}) => {
   useEffect(() => {
     // VoteStaking was never part of the polling mode set — keep it out so
     // its one-shot estimate isn't re-run every 10s.
-    if (estimateStatus === 'success' && !isVoteStakingScreen) {
+    if (estimateStatus !== 'pending' && !isVoteStakingScreen) {
       let interval = setInterval(() => {
         if (
           !isFetchingRef.current &&
@@ -653,19 +659,13 @@ const Transfer = ({navigation, route}) => {
             ),
           )
             .unwrap()
-            .then(resp => {
+            // calculateEstimateFee rethrows expired-quote errors; the slice
+            // already set customError, which the screen shows.
+            .catch(() => {})
+            .finally(() => {
+              // Without this the polling would stop for good.
               setIsFetchingFeesAgain(false);
               isFetchingRef.current = false;
-              setEstimateStatus(resp ? 'success' : 'failed');
-            })
-            .catch(() => {
-              // calculateEstimateFee rethrows expired-quote errors; the slice
-              // already set customError, so flipping estimateStatus swaps the
-              // form for that message. Reset the in-flight flags or polling
-              // would stop permanently.
-              setIsFetchingFeesAgain(false);
-              isFetchingRef.current = false;
-              setEstimateStatus('failed');
             });
         }
       }, 10000);
@@ -766,6 +766,11 @@ const Transfer = ({navigation, route}) => {
     return {onSent: scheduledPaymentId ? onSent : undefined, finish};
   }, [dispatch, scheduledPaymentId, scheduledOccurrenceAt]);
 
+  // A custom fee stays as it was typed: no new estimate while it is chosen.
+  const resumeFeePolling = useCallback(() => {
+    isPauseCalculateFees.current = selectedFeesTypeRef.current === 'custom';
+  }, [selectedFeesTypeRef]);
+
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
     await delay(300);
@@ -807,7 +812,7 @@ const Transfer = ({navigation, route}) => {
     } finally {
       // Resume fee polling after a failed/expired send; a successful send
       // navigates away and unmounts anyway.
-      isPauseCalculateFees.current = false;
+      resumeFeePolling();
     }
   }, [
     meta,
@@ -815,6 +820,7 @@ const Transfer = ({navigation, route}) => {
     submitTransferData,
     quoteExpiresAt,
     readShownTransfer,
+    resumeFeePolling,
     trackScheduledPayment,
   ]);
 
@@ -1241,7 +1247,7 @@ const Transfer = ({navigation, route}) => {
       <ModalConfirmTransaction
         hideModal={() => {
           setShowConfirmModal(false);
-          isPauseCalculateFees.current = false;
+          resumeFeePolling();
         }}
         visible={showConfirmModal}
         onSuccess={onSuccess}
@@ -1251,11 +1257,14 @@ const Transfer = ({navigation, route}) => {
         onClose={() => setShowDuplicateModal(false)}
       />
 
-      {/* Advanced Options Bottom Sheet */}
-      <AdvancedFeesSheet
-        ref={advancedOptionsSheetRef}
-        {...advancedFeesSheetProps}
-      />
+      {/* Advanced Options Bottom Sheet. Not over the error of a failed
+          estimate: a fee picked there would bring the old one back. */}
+      {estimateStatus !== 'failed' && (
+        <AdvancedFeesSheet
+          ref={advancedOptionsSheetRef}
+          {...advancedFeesSheetProps}
+        />
+      )}
     </DokSafeAreaView>
   );
 };

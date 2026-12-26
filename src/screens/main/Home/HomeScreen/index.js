@@ -26,7 +26,6 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   checkBatchDelegation,
-  setCurrentCoin,
   sortCurrentWalletCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {VerifyInfoModal} from 'components/VerifyInfo';
@@ -66,6 +65,7 @@ import {
   setSelectedConversation,
 } from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
 import {XMTP} from 'utils/xmtp';
+import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
 import {
@@ -255,16 +255,24 @@ const HomeScreen = ({navigation, route}) => {
         .unwrap()
         .then(data => {
           if (data?.coinId) {
-            dispatch(setCurrentCoin(data?.coinId));
             setTimeout(() => {
-              navigation.navigate('SendFunds', {
-                ...paymentData,
-                amount: paymentData?.amount,
-                address: paymentData?.address,
-                memo: paymentData?.memo,
-                date: new Date().toISOString(),
+              const isOpened = openSendForm({
+                dispatch,
+                navigation,
+                coinId: data.coinId,
+                params: {
+                  ...paymentData,
+                  amount: paymentData?.amount,
+                  address: paymentData?.address,
+                  memo: paymentData?.memo,
+                  date: new Date().toISOString(),
+                },
               });
-              dispatch(setPaymentData(null));
+              if (isOpened) {
+                dispatch(setPaymentData(null));
+              } else {
+                setAddCoinModalVisible(true);
+              }
             }, 1000);
           } else {
             setAddCoinModalVisible(true);
@@ -403,9 +411,13 @@ const HomeScreen = ({navigation, route}) => {
     if (qrAddress && qrScheme) {
       const foundCoin = foundCoinInCurrentWallet(currentWallet, qrScheme);
       if (foundCoin !== null) {
-        dispatch(setCurrentCoin(foundCoin?._id));
         setTimeout(() => {
-          navigation.navigate('SendFunds', {qrAddress, qrAmount});
+          openSendForm({
+            dispatch,
+            navigation,
+            coinId: foundCoin?._id,
+            params: {qrAddress, qrAmount},
+          });
         }, 500);
       }
     }

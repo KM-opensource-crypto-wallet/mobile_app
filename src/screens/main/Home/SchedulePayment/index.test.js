@@ -126,3 +126,13 @@ it('makes a new payment when it was opened for one', async () => {
   expect(mockForm.coin).toBe(mockOpenCoin);
   expect(await submit()).toBeUndefined();
 });
+
+it('never edits a payment in another coin than its own', async () => {
+  submitScheduledPayment.mockClear();
+  await open({scheduledPayment: {...PAYMENT, asset: {symbol: 'USDT'}}});
+  // The coin was switched off: not the open coin, whose amount would be saved
+  // as USDT.
+  expect(mockForm.coin).toBeUndefined();
+  await act(async () => mockForm.formik.submitForm());
+  expect(submitScheduledPayment).not.toHaveBeenCalled();
+});

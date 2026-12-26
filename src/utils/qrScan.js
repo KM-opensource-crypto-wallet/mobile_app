@@ -1,3 +1,5 @@
+import {isEVMChain} from 'dok-wallet-blockchain-networks/helper';
+
 /*
  * Picking the coin for a scanned payment code (pure).
  *
@@ -24,21 +26,54 @@ export const getQrCoinLabel = coin =>
 const mismatchMessage = (asked, sending) =>
   `This code is for ${asked}, but you are sending ${sending}. Its amount was not filled in. Check the coin before you continue.`;
 
+// "Binance Smart Chain", "binance_smart_chain" and "web+cardano" as one key.
+const nameKey = value =>
+  upper(value)
+    .replace(/^WEB\+/, '')
+    .replace(/[^A-Z0-9]/g, '');
+
+// Names other wallets write for a network, besides its own name.
+const NETWORK_ALIASES = {
+  BSC: 'binance_smart_chain',
+  BINANCE: 'binance_smart_chain',
+  SMARTCHAIN: 'binance_smart_chain',
+  MATIC: 'polygon',
+  XRPL: 'ripple',
+  LIGHTNING: 'bitcoin_lightning',
+};
+
+const isBitcoinAddressType = chainName =>
+  /^bitcoin(_legacy|_segwit|_taproot|_lightning)?$/.test(chainName || '');
+
+const isNetworkOf = (asked, coin) =>
+  asked === nameKey(coin?.chain_name) ||
+  asked === nameKey(coin?.chain_display_name) ||
+  NETWORK_ALIASES[asked] === coin?.chain_name ||
+  (asked === 'BITCOIN' && isBitcoinAddressType(coin?.chain_name));
+
 /**
- * A warning when the code names another coin of this wallet than the one
- * being sent, otherwise null. Codes without a ticker the wallet knows
- * (plain addresses, payment links such as "bitcoin:") never warn.
+ * A warning when the code names another coin or network than the one being
+ * sent, otherwise null. The wallet need not hold the coin of the code.
+ *
+ * The name of a network ("ethereum:") asks for its own coin, so an amount
+ * there means nothing for a token. Without an amount it only names where the
+ * address is: that is fine for every coin of the network, and "ethereum:" for
+ * every EVM network, because the address is the same there.
  */
-export const getQrCoinMismatchMessage = (coins, scheme, currentCoin) => {
-  const ticker = upper(scheme);
-  const sending = upper(currentCoin?.symbol);
-  if (!ticker || !sending || ticker === sending) {
+export const getQrCoinMismatchMessage = (scheme, coin, amount) => {
+  const asked = nameKey(scheme);
+  const sending = upper(coin?.symbol);
+  if (!asked || !sending || asked === nameKey(sending)) {
     return null;
   }
-  if (!getQrCoinCandidates(coins, scheme).length) {
+  const isAddressOnly = !amount;
+  if (isNetworkOf(asked, coin) && (isAddressOnly || coin?.type !== 'token')) {
     return null;
   }
-  return mismatchMessage(ticker, sending);
+  if (asked === 'ETHEREUM' && isAddressOnly && isEVMChain(coin?.chain_name)) {
+    return null;
+  }
+  return mismatchMessage(upper(scheme), sending);
 };
 
 const SOLANA_PAY_SCHEME = 'SOLANA';
@@ -84,6 +119,6 @@ export const getQrPrefill = ({coins, coin, scheme, splToken, amount}) => {
   const warning =
     upper(scheme) === SOLANA_PAY_SCHEME
       ? getSolanaPayMismatchMessage(coins, scheme, splToken, coin)
-      : getQrCoinMismatchMessage(coins, scheme, coin);
+      : getQrCoinMismatchMessage(scheme, coin, amount);
   return {amount: warning ? '' : amount || '', warning};
 };

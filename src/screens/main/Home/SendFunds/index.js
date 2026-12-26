@@ -27,7 +27,6 @@ import {
   calculateEstimateFee,
   updateCurrentTransferData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
-import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
 import {
   selectCurrentCoin,
   selectCurrentWallet,
@@ -53,7 +52,6 @@ const SendFunds = ({navigation, route}) => {
   const userCoins = useSelector(selectUserCoins);
   const currentWallet = useSelector(selectCurrentWallet);
   const localCurrency = useSelector(getLocalCurrency);
-  const transferData = useSelector(getTransferData);
   const floatingHeight = useFloatingHeight();
 
   const {
@@ -115,8 +113,7 @@ const SendFunds = ({navigation, route}) => {
         isSendFunds: true,
         validName: validAddress ? values?.toAddress : null,
         memo,
-        selectedUTXOs: transferData?.selectedUTXOs,
-        selectedUTXOsValue: transferData?.selectedUTXOsValue,
+        ...form.pickedUtxos,
       }),
     );
     dispatch(
@@ -128,7 +125,7 @@ const SendFunds = ({navigation, route}) => {
         contractAddress: currentCoin?.contractAddress,
         balance: availableAmount,
         memo,
-        selectedUTXOs: transferData?.selectedUTXOs,
+        selectedUTXOs: form.pickedUtxos.selectedUTXOs,
       }),
     );
     dispatch(setExchangeSuccess(false));

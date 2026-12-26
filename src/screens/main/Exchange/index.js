@@ -44,6 +44,7 @@ import {
 import {
   getExchange,
   getExchangeApproveLoading,
+  getExchangePermitAllowanceLoading,
   getExchangePermitApproveLoading,
   selectProviderRows,
   selectIsQuoteFetching,
@@ -114,6 +115,7 @@ const Exchange = ({navigation}) => {
     slippage,
     lastQuotedAmount,
     selectedFromWallet,
+    openWalletClientId,
     fromBalanceLoading,
   } = useSelector(getExchange);
   const providerRows = useSelector(selectProviderRows);
@@ -124,6 +126,9 @@ const Exchange = ({navigation}) => {
   const exchangeApproveLoading = useSelector(getExchangeApproveLoading);
   const exchangePermitApproveLoading = useSelector(
     getExchangePermitApproveLoading,
+  );
+  const exchangePermitAllowanceLoading = useSelector(
+    getExchangePermitAllowanceLoading,
   );
   const localCurrency = useSelector(getLocalCurrency);
   const fiatSymbol = currencySymbol[localCurrency] || '$';
@@ -172,29 +177,36 @@ const Exchange = ({navigation}) => {
   );
 
   const getCoinDetails = useCallback(
-    option => getSwapCoinDetails({option, allWallets, currentWalletClientId}),
+    (option, chosen) =>
+      getSwapCoinDetails({option, allWallets, currentWalletClientId, chosen}),
     [allWallets, currentWalletClientId],
   );
 
+  // `chosen`: the wallet picked before, when the same coin is taken over (see
+  // getSwapCoinDetails).
   const onChangeFromValues = useCallback(
-    item => {
+    (item, chosen) => {
       const {possibleCoinDetails, selectedCoinDetails, selectedWalletDetails} =
-        getCoinDetails(item);
+        getCoinDetails(item, chosen);
       dispatch(
         setExchangeFields({
           selectedCoinFromOptions: item,
           possibleFromCoin: possibleCoinDetails,
           selectedFromAsset: selectedCoinDetails,
           selectedFromWallet: selectedWalletDetails,
+          openWalletClientId: currentWalletClientId,
         }),
       );
     },
-    [getCoinDetails, dispatch],
+    [getCoinDetails, dispatch, currentWalletClientId],
   );
 
   const onChangeToValues = useCallback(
-    item => {
-      const {possibleCoinDetails, selectedCoinDetails} = getCoinDetails(item);
+    (item, chosen) => {
+      const {possibleCoinDetails, selectedCoinDetails} = getCoinDetails(
+        item,
+        chosen,
+      );
       const customPayload = {
         label: 'Custom',
         value: 'Custom',
@@ -205,11 +217,15 @@ const Exchange = ({navigation}) => {
           selectedCoinToOptions: item,
           possibleToCoins: [...possibleCoinDetails, customPayload],
           selectedToAsset: selectedCoinDetails,
+          openWalletClientId: currentWalletClientId,
         }),
       );
     },
-    [dispatch, getCoinDetails],
+    [dispatch, getCoinDetails, currentWalletClientId],
   );
+
+  const chosenFrom = {walletClientId: selectedFromWallet?.clientId};
+  const chosenTo = {address: selectedToAsset?.address};
 
   const onSelectCoin = useCallback(
     (item, direction) => {
@@ -260,11 +276,15 @@ const Exchange = ({navigation}) => {
   useEffect(() => {
     if (isFocused) {
       setIsQuoteLocked(false);
+      const isSameWallet = openWalletClientId === currentWalletClientId;
       if (selectedCoinToOptions) {
-        onChangeToValues(selectedCoinToOptions);
+        onChangeToValues(selectedCoinToOptions, isSameWallet ? chosenTo : null);
       }
       if (selectedCoinFromOptions) {
-        onChangeFromValues(selectedCoinFromOptions);
+        onChangeFromValues(
+          selectedCoinFromOptions,
+          isSameWallet ? chosenFrom : null,
+        );
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,15 +332,15 @@ const Exchange = ({navigation}) => {
     [dispatch],
   );
 
-  const onFlip = useCallback(() => {
+  const onFlip = () => {
     const fromOption = structuredClone(selectedCoinToOptions);
     const toOption = structuredClone(selectedCoinFromOptions);
     const newAmountFrom = validateNumber(amountTo) ? `${amountTo}` : '';
     if (fromOption) {
-      onChangeFromValues(fromOption);
+      onChangeFromValues(fromOption, chosenTo);
     }
     if (toOption) {
-      onChangeToValues(toOption);
+      onChangeToValues(toOption, chosenFrom);
     }
     dispatch(
       setExchangeFields({
@@ -334,15 +354,7 @@ const Exchange = ({navigation}) => {
     if (newAmountFrom) {
       debouncedFetchQuotes(newAmountFrom);
     }
-  }, [
-    dispatch,
-    amountTo,
-    selectedCoinFromOptions,
-    selectedCoinToOptions,
-    onChangeFromValues,
-    onChangeToValues,
-    debouncedFetchQuotes,
-  ]);
+  };
 
   const onSelectFraction = useCallback(
     fraction => {
@@ -538,6 +550,8 @@ const Exchange = ({navigation}) => {
   } = useAddressPoisoningCheck(selectedToAsset?.chain_name);
 
   const handleSubmit = async () => {
+    // An open keyboard would go on typing into the locked form.
+    Keyboard.dismiss();
     setIsQuoteLocked(true);
     dispatch(setCurrentTransferSuccess(false));
     setIsPreparingAllowance(true);
@@ -636,11 +650,14 @@ const Exchange = ({navigation}) => {
   // Paused off-focus too: the Exchange drawer screen stays mounted beneath
   // Transfer, and a background refresh there would rewrite amountTo/provider
   // under the confirmation screen the user is reading.
-  const refreshPaused =
-    !isFocused ||
+  // Nothing on the form may change while the order, or the approval for it,
+  // is under way: the confirm screen would show the change, not the order.
+  const isFormLocked =
     isPreparingAllowance ||
     exchangeApproveLoading ||
+    exchangePermitAllowanceLoading ||
     exchangePermitApproveLoading;
+  const refreshPaused = !isFocused || isFormLocked;
 
   return (
     <DokSafeAreaView style={styles.container}>
@@ -649,7 +666,9 @@ const Exchange = ({navigation}) => {
           contentContainerStyle={styles.contentContainerStyle}
           keyboardShouldPersistTaps={'always'}>
           <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
-            <View>
+            <View
+              testID="swap-form"
+              pointerEvents={isFormLocked ? 'none' : 'auto'}>
               <SwapCard
                 label="You pay"
                 coinOption={selectedCoinFromOptions}
@@ -854,6 +873,7 @@ const Exchange = ({navigation}) => {
             availableAmount={selectedFromAsset?.totalAmount}
             chainName={selectedFromAsset?.chain_name}
             chainSymbol={selectedFromAsset?.chain_symbol}
+            walletClientId={selectedFromWallet?.clientId}
             approveLoading={exchangeApproveLoading}
             onContinue={onAllowanceContinue}
           />
@@ -866,6 +886,7 @@ const Exchange = ({navigation}) => {
             availableAmount={selectedFromAsset?.totalAmount}
             chainName={selectedFromAsset?.chain_name}
             chainSymbol={selectedFromAsset?.chain_symbol}
+            walletClientId={selectedFromWallet?.clientId}
             approveLoading={exchangePermitApproveLoading}
             onContinue={onPermitAllowanceContinue}
           />
