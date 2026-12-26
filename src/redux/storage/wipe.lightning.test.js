@@ -5,6 +5,8 @@
  *   npx jest src/redux/storage/wipe.lightning.test.js
  */
 const mockSteps = [];
+// The brand data needs images that only exist in the app.
+jest.mock('utils/wlData', () => ({wlName: 'kimlwallet'}));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: jest.fn(async () => {
     mockSteps.push('disconnectLightning');

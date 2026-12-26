@@ -189,3 +189,14 @@ it('a successful registration resets the backoff', async () => {
     'Network request failed',
   );
 });
+
+test('after a wipe the app registers a new key', async () => {
+  await sendRequest();
+  const before = await storedKeyId();
+  expect(before).toBeTruthy();
+  await integrity.clearIntegrityRegistration();
+  expect(await storedKeyId()).toBeNull();
+  const request = await sendRequest();
+  expect(await storedKeyId()).not.toBe(before);
+  expect(request.headers['x-integrity-key-id']).toBe(await storedKeyId());
+});

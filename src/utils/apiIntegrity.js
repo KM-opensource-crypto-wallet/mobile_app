@@ -504,6 +504,21 @@ const clearAndroidRegistration = async () => {
   await removeStorageValue(INTEGRITY_STORAGE_KEYS.androidRegistered);
 };
 
+// "Delete all data": the next account must not show our server the id of the
+// one before. The app then registers a new key. Every entry is tried; the first
+// failure is rethrown afterwards.
+export const clearIntegrityRegistration = async () => {
+  cachedIosKeyId = null;
+  cachedAndroidKeyId = null;
+  const results = await Promise.allSettled(
+    Object.values(INTEGRITY_STORAGE_KEYS).map(removeStorageValue),
+  );
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) {
+    throw failed.reason;
+  }
+};
+
 const ensureKimlwalletAndroidRegistered = async () => {
   if (androidRegistrationPermanentlyFailed) {
     throw new Error('Android registration permanently failed this session');

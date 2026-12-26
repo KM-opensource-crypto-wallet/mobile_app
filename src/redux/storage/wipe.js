@@ -4,8 +4,9 @@
 //
 // Order: purge (stop the persistoid writing) → vault → MMKV file → its key →
 // legacy blob → WalletConnect storage → Lightning connections and their data
-// → error-report choice. Each step is independent so a failure in one still lets the
-// rest run; errors are collected and the first is rethrown at the end.
+// → ids of the app check → error-report choice. Each step is independent so a
+// failure in one still lets the rest run; errors are collected and the first
+// is rethrown at the end.
 import {deleteMMKV, existsMMKV} from 'react-native-mmkv';
 import {deleteItem} from 'react-native-sensitive-info';
 import * as secureStore from 'security/secureStore';
@@ -16,6 +17,7 @@ import {
   clearErrorReportingChoice,
 } from 'services/logger';
 import {Platform} from 'react-native';
+import {clearIntegrityRegistration} from 'utils/apiIntegrity';
 import {clearLegacySecureStorage} from 'myWallet/wallet.service';
 import {
   disconnectAllLightning,
@@ -94,6 +96,7 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
     await disconnectAllLightning();
     await removeLightningStorage();
   });
+  await attempt('appCheck', clearIntegrityRegistration);
   // The plain copy index.js reads to start Sentry before the store opens.
   await attempt('errorReporting', clearErrorReportingChoice);
 
