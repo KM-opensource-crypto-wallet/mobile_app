@@ -141,6 +141,7 @@ const LoginComponent = ({onClose, visible}) => {
             index: 0,
             routes: [{name: 'ResetWallet', params: {isFromOnBoarding: true}}],
           });
+          onClose?.();
         }
       } catch (error) {
         outcome = BIOMETRIC_OUTCOMES.TERMINAL;
@@ -184,6 +185,7 @@ const LoginComponent = ({onClose, visible}) => {
     hasWallet,
     redirectSuccess,
     navigation,
+    onClose,
   ]);
 
   useEffect(() => {
