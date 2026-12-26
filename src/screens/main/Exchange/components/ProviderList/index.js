@@ -72,7 +72,8 @@ const ProviderList = ({
       ) : (
         <View style={styles.stateBox}>
           <Text style={styles.stateText}>
-            No provider supports this pair yet. Try a different coin or network.
+            There are no offers for this pair and amount now. Try another
+            amount, coin or network, or try again later.
           </Text>
         </View>
       )}

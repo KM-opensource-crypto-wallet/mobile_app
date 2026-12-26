@@ -30,11 +30,11 @@ import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import Toast from 'react-native-toast-message';
 import {setCryptoProviderLoading} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import ModalAddCoins from 'components/ModalAddCoins';
-import BigNumber from 'bignumber.js';
 import {
   multiplyBNWithFixed,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import {URLData} from 'utils/wlData';
 import {getCoinSlug} from 'utils/common';
 
@@ -201,15 +201,11 @@ const ReceivePaymentUrl = () => {
                         name="currencyAmount"
                         onChangeText={text => {
                           const tempValues = validateNumberInInput(text, 2);
-                          const tempAmount = new BigNumber(tempValues)
-                            .dividedBy(
-                              new BigNumber(selectedCoin?.currencyRate),
-                            )
-                            .toFixed(
-                              selectedCoin?.decimal
-                                ? Number(selectedCoin?.decimal)
-                                : 8,
-                            );
+                          const tempAmount = getCoinAmountFromFiat(
+                            tempValues,
+                            selectedCoin?.currencyRate,
+                            selectedCoin?.decimal,
+                          );
                           setFieldValue('currencyAmount', tempValues);
                           setFieldValue('amount', tempAmount);
                         }}

@@ -12,6 +12,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {IS_ANDROID} from 'utils/dimensions';
 import {readSellReturnUrl, sellReturnLinkData} from 'utils/sellReturnUrl';
+import {showToast} from 'utils/toast';
 import myStyles from './WebViewModalStyles';
 
 const getHost = urlString => {
@@ -69,6 +70,12 @@ export const WebViewModal = props => {
     // text of the error are logged.
     console.warn('WebView error:', nativeEvent?.code, nativeEvent?.description);
     closeModal(false);
+    showToast({
+      type: 'errorToast',
+      title: 'Page not loaded',
+      message:
+        'The page of the provider could not be loaded. Check your connection and try again.',
+    });
   };
 
   return (

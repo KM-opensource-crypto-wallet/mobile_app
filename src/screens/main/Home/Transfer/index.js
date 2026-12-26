@@ -880,7 +880,12 @@ const Transfer = ({navigation, route}) => {
   const priceValue = currentRateBN.multipliedBy(amountBN);
   const fiatEstimateFee = transferData?.fiatEstimateFee || '0';
   const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
+  // Rewards and stakes come in: only the fee is paid.
+  const isComingBack =
+    isStakingRewards || isWithdrawStaking || isDeactivateStaking;
+  const totalValue = (
+    isComingBack ? fiatEstimateFeeBN : priceValue.plus(fiatEstimateFeeBN)
+  ).toFixed(2);
 
   const renderSendFundUI = () => {
     return (
@@ -1024,13 +1029,17 @@ const Transfer = ({navigation, route}) => {
   const renderStakingUI = () => {
     return (
       <View style={styles.formInput}>
-        <Text style={styles.amountTitle}>{`-${transferData?.amount || 0} ${
-          transferData?.currentCoin?.symbol || ''
+        <Text style={styles.amountTitle}>{`${isComingBack ? '+' : '-'}${
+          transferData?.amount || 0
+        } ${
+          transferData?.rewardSymbol || transferData?.currentCoin?.symbol || ''
         }`}</Text>
-        <Text style={styles.boxBalance}>
-          {currencySymbol[localCurrency] || ''}
-          {priceValue?.toFixed(2) || '0'}
-        </Text>
+        {!transferData?.rewardSymbol && (
+          <Text style={styles.boxBalance}>
+            {currencySymbol[localCurrency] || ''}
+            {priceValue?.toFixed(2) || '0'}
+          </Text>
+        )}
         <View style={styles.box}>
           <InfoRow
             styles={styles}
@@ -1040,7 +1049,10 @@ const Transfer = ({navigation, route}) => {
           <InfoRow
             styles={styles}
             label={'Asset'}
-            value={`${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}
+            value={
+              transferData?.rewardSymbol ||
+              `${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`
+            }
           />
           <InfoRow
             styles={styles}

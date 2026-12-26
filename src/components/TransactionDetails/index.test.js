@@ -137,6 +137,19 @@ it.each([
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
 });
 
+// COMP for staked USDC.
+it('names the coin of a reward', async () => {
+  await open('SUCCESS', {
+    isStakingRewards: true,
+    amount: '1.5',
+    rewardSymbol: 'COMP',
+  });
+  const page = renderer.root
+    .findAll(node => node.type === 'Text')
+    .map(node => [node.props.children].flat().join(''));
+  expect(page).toContain('1.5 COMP');
+});
+
 it('shows how a stake ended, and keeps its own amount', async () => {
   fetchTransactionByHash.mockImplementation(() => ({
     unwrap: async () => ({

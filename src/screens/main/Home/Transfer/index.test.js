@@ -115,7 +115,13 @@ let screen;
 const page = fromScreen => (
   <Transfer
     navigation={{setOptions: jest.fn(), navigate: jest.fn()}}
-    route={{params: {fromScreen}}}
+    route={{
+      params: {
+        fromScreen,
+        isStakingRewards: mockState.isStakingRewards,
+        isDeactivateStaking: mockState.isDeactivateStaking,
+      },
+    }}
   />
 );
 const open = async (state, fromScreen = 'SendFunds') => {
@@ -136,6 +142,8 @@ const open = async (state, fromScreen = 'SendFunds') => {
       success: false,
       isLoading: false,
       customError: null,
+      isStakingRewards: false,
+      isDeactivateStaking: false,
     },
     state,
   );
@@ -205,6 +213,36 @@ it('stays open when an answer is dropped because a newer one was asked', async (
   // The mocked thunk answers null, as a dropped one does.
   await wait(TICK);
   expect(texts()).toContain('-2 ETH');
+});
+
+// COMP for staked USDC: it comes in, and the rate of USDC says nothing about it.
+it('shows a reward as an income in its own coin', async () => {
+  await open({success: true, isStakingRewards: true}, 'Staking');
+  await change(
+    {
+      transferData: {
+        ...mockState.transferData,
+        fiatEstimateFee: '1',
+        rewardSymbol: 'COMP',
+      },
+    },
+    'Staking',
+  );
+  expect(texts()).toEqual(expect.arrayContaining(['+2 COMP', 'COMP']));
+  expect(texts().filter(text => /\d\.00$/.test(text))).toEqual(['$1.00']);
+});
+
+it('does not count the coins that come back as a cost', async () => {
+  await open({success: true, isDeactivateStaking: true}, 'Staking');
+  await change(
+    {transferData: {...mockState.transferData, fiatEstimateFee: '1'}},
+    'Staking',
+  );
+  expect(texts()).toContain('+2 ETH');
+  expect(texts().filter(text => /\d\.00$/.test(text))).toEqual([
+    '$,4000.00',
+    '$1.00',
+  ]);
 });
 
 it('does not ask for a payment that was refused before this screen', async () => {

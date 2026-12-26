@@ -594,7 +594,8 @@ const TransactionDetails = ({route, navigation}) => {
             <Text style={styles.txType}>{stakingLabel}</Text>
             {!!transaction.amount && (
               <Text style={[styles.amount, {color: amountColor}]}>
-                {transaction.amount} {currentCoin?.symbol}
+                {transaction.amount}{' '}
+                {transaction.rewardSymbol || currentCoin?.symbol}
               </Text>
             )}
             {transaction.totalCourse != null && (
