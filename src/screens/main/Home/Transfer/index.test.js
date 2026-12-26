@@ -7,6 +7,7 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import Transfer from './index';
 
@@ -243,6 +244,14 @@ it('does not count the coins that come back as a cost', async () => {
     '$,4000.00',
     '$1.00',
   ]);
+});
+
+it('says what a batch switches on, and only a batch', async () => {
+  await open({success: true}, 'BatchTransaction');
+  expect(texts()).toContain(BATCH_PERMISSION_NOTE);
+  act(() => screen.unmount());
+  await open({success: true});
+  expect(texts()).not.toContain(BATCH_PERMISSION_NOTE);
 });
 
 it('does not ask for a payment that was refused before this screen', async () => {

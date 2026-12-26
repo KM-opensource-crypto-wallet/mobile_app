@@ -76,6 +76,7 @@ import {
 import {
   setPaymentData,
   setRouteStateData,
+  setWcUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {
   getIsWalletConnectInitialized,
@@ -87,7 +88,7 @@ import {isChatOptions} from 'dok-wallet-blockchain-networks/redux/settings/setti
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
-import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {connectToSite} from 'utils/connectToSite';
 import {LOGO_SINGLE, LOGO_SINGLE_DARK} from 'utils/wlData';
 import AddCoins from 'components/AddCoins';
 import AddCircle from 'assets/images/icons/add-circle.svg';
@@ -244,9 +245,11 @@ const HomeScreen = ({navigation, route}) => {
 
   useEffect(() => {
     if (wcUri && isWalletConnectInitialized) {
-      createWalletConnection({uri: wcUri});
+      // A link works once: it must not be tried again when Home opens again.
+      dispatch(setWcUri(''));
+      connectToSite(wcUri);
     }
-  }, [wcUri, isWalletConnectInitialized]);
+  }, [wcUri, isWalletConnectInitialized, dispatch]);
 
   useEffect(() => {
     setAddCoinModalVisible(false);

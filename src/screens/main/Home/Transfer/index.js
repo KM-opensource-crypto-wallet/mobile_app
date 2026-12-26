@@ -77,6 +77,7 @@ import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {handleTransferRedirect} from 'utils/common';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import dayjs from 'dayjs';
 import {showToast} from 'utils/toast';
@@ -1130,6 +1131,7 @@ const Transfer = ({navigation, route}) => {
             localCurrency={localCurrency}
           />
         ))}
+        <Text style={styles.title}>{BATCH_PERMISSION_NOTE}</Text>
         <FeeSummaryBox {...feeSummaryProps} />
       </View>
     );

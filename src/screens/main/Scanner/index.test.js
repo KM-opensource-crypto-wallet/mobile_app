@@ -7,6 +7,7 @@
  */
 import TestRenderer, {act} from 'react-test-renderer';
 import Scanner from 'screens/main/Scanner';
+import {connectToSite} from 'utils/connectToSite';
 import {showToast} from 'utils/toast';
 
 let mockOnCodeScanned;
@@ -36,6 +37,7 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
   createWalletConnection: jest.fn(),
 }));
+jest.mock('utils/connectToSite', () => ({connectToSite: jest.fn()}));
 jest.mock('utils/qrScan', () => ({}));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('react-native-device-info', () => ({

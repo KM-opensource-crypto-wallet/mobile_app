@@ -50,5 +50,8 @@ export const press = (renderer, value) => {
   if (!node) {
     throw new Error(`Nothing to press for "${value}"`);
   }
-  act(() => node.props.onPress());
+  // No promise back: an async handler goes on in the test's next act().
+  act(() => {
+    node.props.onPress();
+  });
 };

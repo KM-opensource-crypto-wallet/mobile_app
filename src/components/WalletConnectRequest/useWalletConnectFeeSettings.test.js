@@ -70,6 +70,11 @@ describe('useWalletConnectFeeSettings', () => {
     expect(latest.saved).toBeNull();
   });
 
+  it("offers the site's own nonce, which is used when the field stays empty", async () => {
+    await mount({tx: {...tx, nonce: '0x9'}});
+    expect(latest.sheetProps.noncePlaceholder).toBe('9');
+  });
+
   it('starts Custom from Recommended and saves the overrides on Save', async () => {
     await mount();
     act(() => latest.sheetProps.onSelectFeesType('custom'));

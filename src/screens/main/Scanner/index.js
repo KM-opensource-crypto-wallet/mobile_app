@@ -26,7 +26,7 @@ import {showToast} from 'utils/toast';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import DeviceInfo from 'react-native-device-info';
 import {TextInput} from 'react-native-paper';
-import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {connectToSite} from 'utils/connectToSite';
 import {
   Camera,
   useCameraDevice,
@@ -141,7 +141,7 @@ const Scanner = ({navigation, route}) => {
         data?.slice(0, 2) === 'wc' &&
         walletConnect
       ) {
-        createWalletConnection({uri: data}).then();
+        connectToSite(data);
         navigation.popTo('Sidebar', {
           screen: 'Home',
         });

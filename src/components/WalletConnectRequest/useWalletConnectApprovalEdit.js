@@ -43,6 +43,7 @@ const useWalletConnectApprovalEdit = ({
   request,
   chainName,
   coins,
+  customRpcUrl,
 }) => {
   const sheetRef = useRef(null);
   const editable = useMemo(() => findEditableApproval(request), [request]);
@@ -60,6 +61,7 @@ const useWalletConnectApprovalEdit = ({
       editable,
       chainName,
       coins: coinsRef.current,
+      customRpcUrl,
     }).then(result => {
       if (active) {
         setToken(result?.fungible ? result : null);
