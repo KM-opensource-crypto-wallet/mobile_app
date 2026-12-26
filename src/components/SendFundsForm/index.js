@@ -2,6 +2,7 @@ import React, {useCallback, useContext} from 'react';
 import {Keyboard, Text, View} from 'react-native';
 import {ThemeContext} from 'theme/ThemeContext';
 import RecipientAddressInput from 'components/RecipientAddressInput';
+import {getKeptBackNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import AvailableBalanceHeader from './AvailableBalanceHeader';
 import AmountInputGroup from './AmountInputGroup';
 import MemoInput from './MemoInput';
@@ -51,6 +52,7 @@ const SendFundsForm = ({
         availableAmountCurrency={form.availableAmountCurrency}
         symbol={coin?.symbol}
         localCurrency={localCurrency}
+        note={getKeptBackNote(coin)}
       />
       <View style={styles.boxInput}>
         <Text style={styles.listTitle}>{recipientLabel}</Text>

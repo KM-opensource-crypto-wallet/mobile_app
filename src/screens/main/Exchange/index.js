@@ -74,6 +74,10 @@ import {
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
 import {
+  getAvailableAmount,
+  getKeptBackNote,
+} from 'dok-wallet-blockchain-networks/helper/availableAmount';
+import {
   buildExchangePairKey,
   createDebounced,
   getSmartDefaultAmount,
@@ -356,9 +360,15 @@ const Exchange = ({navigation}) => {
     }
   };
 
+  // Without the part the network keeps in the account (XRP, Stellar).
+  const availableFrom = getAvailableAmount({
+    totalAmount: selectedFromAsset?.totalAmount,
+    minimumBalance: selectedFromAsset?.minimumBalance,
+  });
+
   const onSelectFraction = useCallback(
     fraction => {
-      const balance = new BigNumber(selectedFromAsset?.totalAmount ?? NaN);
+      const balance = new BigNumber(availableFrom);
       if (!balance.isFinite() || balance.lte(0)) {
         return;
       }
@@ -369,11 +379,7 @@ const Exchange = ({navigation}) => {
         .toFixed();
       handleAmountChange(amount);
     },
-    [
-      handleAmountChange,
-      selectedFromAsset?.totalAmount,
-      selectedFromAsset?.decimal,
-    ],
+    [handleAmountChange, availableFrom, selectedFromAsset?.decimal],
   );
 
   const onPressProvider = useCallback(
@@ -429,8 +435,7 @@ const Exchange = ({navigation}) => {
     new BigNumber(minimumValue).gt(amountFromBN)
   );
   const isBalanceLess =
-    amountFromBN.isFinite() &&
-    new BigNumber(selectedFromAsset?.totalAmount ?? 0).lt(amountFromBN);
+    amountFromBN.isFinite() && new BigNumber(availableFrom).lt(amountFromBN);
   const isCustomAddressRequire = customOption === 'Custom' && !customAddress;
 
   const balanceDisplay = validateNumber(selectedFromAsset?.totalAmount)
@@ -483,7 +488,9 @@ const Exchange = ({navigation}) => {
       disabledReason = {text: 'Enter an amount to swap.'};
     } else if (isBalanceLess) {
       disabledReason = {
-        text: `You don't have enough ${fromSymbolText}. Your balance is ${balanceDisplay} ${fromSymbolText}.`,
+        text: `You don't have enough ${fromSymbolText}. Your balance is ${balanceDisplay} ${fromSymbolText}. ${getKeptBackNote(
+          selectedFromAsset,
+        )}`.trim(),
       };
     } else if (isMinimumValueGreater) {
       disabledReason = {
@@ -690,7 +697,7 @@ const Exchange = ({navigation}) => {
                   coinSelectorSheetRef.current?.present('from')
                 }
                 hasError={isBalanceLess}>
-                {new BigNumber(selectedFromAsset?.totalAmount ?? 0).gt(0) && (
+                {new BigNumber(availableFrom).gt(0) && (
                   <AmountChips
                     onSelectFraction={onSelectFraction}
                     disabled={fromBalanceLoading}

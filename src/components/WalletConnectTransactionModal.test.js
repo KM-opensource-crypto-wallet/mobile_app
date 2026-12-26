@@ -404,3 +404,24 @@ describe('a Tezos message', () => {
     expect(texts(screen).join(' ')).not.toContain(micheline);
   });
 });
+
+// The wallet signs the text as the site wrote it, so that is what is shown.
+it('shows an XRP message as it is signed, also when it looks like hex', async () => {
+  const xrp = {
+    key: 'xrpl:0',
+    chain_name: 'ripple',
+    chain_symbol: 'XRP',
+    symbol: 'XRP',
+    type: 'coin',
+    decimal: 6,
+    address: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+  };
+  const screen = await open({
+    method: 'xrpl_signMessage',
+    params: {message: '0x4C6F6720696E'},
+    walletData: xrp,
+    networkFee: {state: 'none', fee: null},
+  });
+  expect(texts(screen)).toContain('0x4C6F6720696E');
+  expect(texts(screen).join(' ')).not.toContain('Log in');
+});
