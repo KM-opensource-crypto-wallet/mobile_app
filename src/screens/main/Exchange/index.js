@@ -60,6 +60,7 @@ import {
   fetchExchangeAllowance,
   fetchExchangePermitAllowance,
   fetchExchangeQuotes,
+  fetchSwapMaxAmount,
   fetchPairMinimums,
   refreshExchangeFromBalance,
   setExchangeFields,
@@ -83,6 +84,7 @@ import {
   getSmartDefaultAmount,
   getSwapCoinDetails,
 } from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
+import {getSlippageProblem} from 'dok-wallet-blockchain-networks/helper/slippage';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {currencySymbol} from 'data/currency';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
@@ -366,20 +368,45 @@ const Exchange = ({navigation}) => {
     minimumBalance: selectedFromAsset?.minimumBalance,
   });
 
+  // What the open slippage field holds; null while it is closed.
+  const [slippageDraft, setSlippageDraft] = React.useState(null);
+  // MAX of a network's own coin keeps the fee back, which has to be asked for.
+  const [isMaxLoading, setIsMaxLoading] = React.useState(false);
+  const onSelectMax = useCallback(async () => {
+    setIsMaxLoading(true);
+    const amount = await dispatch(fetchSwapMaxAmount())
+      .unwrap()
+      .catch(() => null);
+    setIsMaxLoading(false);
+    if (amount !== null) {
+      handleAmountChange(amount);
+    }
+  }, [dispatch, handleAmountChange]);
+
   const onSelectFraction = useCallback(
     fraction => {
       const balance = new BigNumber(availableFrom);
       if (!balance.isFinite() || balance.lte(0)) {
         return;
       }
-      const decimals = Math.min(Number(selectedFromAsset?.decimal) || 8, 8);
+      if (fraction === 1 && selectedFromAsset?.type !== 'token') {
+        onSelectMax();
+        return;
+      }
+      const decimals = Math.min(Number(selectedFromAsset?.decimal ?? 8), 8);
       const amount = balance
         .multipliedBy(fraction)
         .decimalPlaces(decimals, BigNumber.ROUND_DOWN)
         .toFixed();
       handleAmountChange(amount);
     },
-    [handleAmountChange, availableFrom, selectedFromAsset?.decimal],
+    [
+      handleAmountChange,
+      onSelectMax,
+      availableFrom,
+      selectedFromAsset?.decimal,
+      selectedFromAsset?.type,
+    ],
   );
 
   const onPressProvider = useCallback(
@@ -452,6 +479,9 @@ const Exchange = ({navigation}) => {
   // a rateId/provider that belongs to the previous amount.
   const isQuoteStaleForAmount = amountFrom !== lastQuotedAmount;
 
+  const slippageProblem =
+    slippageDraft === null ? '' : getSlippageProblem(slippageDraft);
+
   // The amounts and provider of a quote outlive a coin that was switched off.
   const isButtonDisabled =
     !selectedFromAsset?.symbol ||
@@ -463,7 +493,9 @@ const Exchange = ({navigation}) => {
     isBalanceLess ||
     isCustomAddressRequire ||
     isQuoteFetching ||
+    isMaxLoading ||
     isQuoteStaleForAmount ||
+    !!slippageProblem ||
     !!quoteError;
 
   // Permit2 exists only on EVM; the allowance (approve) flow covers both
@@ -484,6 +516,11 @@ const Exchange = ({navigation}) => {
     const fromSymbolText = selectedFromAsset?.symbol?.toUpperCase() || '';
     if (!selectedFromAsset?.symbol || !selectedToAsset?.symbol) {
       disabledReason = {text: 'Select the coins you want to swap.'};
+    } else if (isMaxLoading) {
+      disabledReason = {
+        text: 'Working out the largest amount…',
+        transient: true,
+      };
     } else if (!validateNumber(amountFrom)) {
       disabledReason = {text: 'Enter an amount to swap.'};
     } else if (isBalanceLess) {
@@ -502,6 +539,8 @@ const Exchange = ({navigation}) => {
       disabledReason = {
         text: 'Enter the address that will receive the funds.',
       };
+    } else if (slippageProblem) {
+      disabledReason = {text: slippageProblem};
     } else if (isQuoteFetching || isQuoteStaleForAmount) {
       disabledReason = {text: 'Fetching the latest quote…', transient: true};
     } else if (quoteError) {
@@ -616,6 +655,12 @@ const Exchange = ({navigation}) => {
 
   // A custom receiving address gets the same look-alike check as a send.
   const onPressSubmit = () => {
+    if (slippageDraft !== null) {
+      // The tap closes the field, which can bring new offers: the order is
+      // the next tap.
+      Keyboard.dismiss();
+      return;
+    }
     if (customOption === 'Custom' && customAddress) {
       checkPoisoningThenProceed(customAddress, handleSubmit);
       return;
@@ -700,7 +745,7 @@ const Exchange = ({navigation}) => {
                 {new BigNumber(availableFrom).gt(0) && (
                   <AmountChips
                     onSelectFraction={onSelectFraction}
-                    disabled={fromBalanceLoading}
+                    disabled={fromBalanceLoading || isMaxLoading}
                   />
                 )}
               </SwapCard>
@@ -787,18 +832,20 @@ const Exchange = ({navigation}) => {
                   {' Add coins to this wallet'}
                 </Text>
               </Text>
-              {!!selectedExchangeChain &&
-                (backendSlippage !== undefined && backendSlippage !== null
-                  ? true
-                  : !!slippage) && (
-                  <View style={styles.detailsCard}>
-                    <SlippageEditor
-                      slippage={slippage}
-                      backendSlippage={backendSlippage}
-                      onCommit={onCommitSlippage}
-                    />
-                  </View>
-                )}
+              {/* A value the user set stays here also when no provider can
+              swap with it: else it could not be changed back. */}
+              {((backendSlippage !== undefined && backendSlippage !== null) ||
+                !!slippage ||
+                slippageDraft !== null) && (
+                <View style={styles.detailsCard}>
+                  <SlippageEditor
+                    slippage={slippage}
+                    backendSlippage={backendSlippage}
+                    onCommit={onCommitSlippage}
+                    onDraftChange={setSlippageDraft}
+                  />
+                </View>
+              )}
               <ProviderList
                 rows={providerRows}
                 isFetching={isQuoteFetching}

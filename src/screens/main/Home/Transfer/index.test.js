@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text} from 'react-native';
+import {Text, TouchableOpacity} from 'react-native';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import Transfer from './index';
 
@@ -147,6 +147,10 @@ const change = async (state, fromScreen = 'SendFunds') => {
   Object.assign(mockState, state);
   await act(async () => screen.update(page(fromScreen)));
 };
+const confirm = () =>
+  screen.root
+    .findAllByType(TouchableOpacity)
+    .find(({props}) => 'disabled' in props);
 const wait = ms => act(async () => jest.advanceTimersByTime(ms));
 const texts = () =>
   screen.root.findAllByType(Text).map(node => [node.props.children].join(''));
@@ -247,4 +251,18 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({}, 'SellCrypto');
   expect(texts().join('\n')).toContain('4001.00');
+});
+
+it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {
+  const problem = 'You can send up to 1.9 ETH.';
+  const orderFunds = {balance: '2', symbol: 'ETH'};
+  await open({success: true}, 'SellCrypto');
+  mockState.transferData = {...mockState.transferData, orderFunds};
+  await change({}, 'SellCrypto');
+  expect(texts().join('\n')).toContain(problem);
+  expect(confirm().props.disabled).toBe(true);
+  mockState.transferData = {...mockState.transferData, amount: '1.9'};
+  await change({}, 'SellCrypto');
+  expect(texts().join('\n')).not.toContain(problem);
+  expect(confirm().props.disabled).toBe(false);
 });

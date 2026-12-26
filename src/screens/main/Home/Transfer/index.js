@@ -86,6 +86,7 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
+import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 
 // Single source of truth for the per-mode values that the estimate-fee poll,
 // sendFunds submit, duplicate-transaction check and fiat display all read.
@@ -838,15 +839,24 @@ const Transfer = ({navigation, route}) => {
     setShowConfirmModal(true);
     isPauseCalculateFees.current = true;
   };
-  const isDisabled = isBalanceNotAvailable(
-    transferData?.selectedUTXOsValue || balance,
-    transferData?.transactionFee,
-    isExchangeScreen && selectedFromAsset?.type === 'coin'
-      ? amountFrom
-      : isBatchTransaction
-      ? nativeBalanceForBatchTransactions
-      : null,
+  // A swap or a sale is paid with its amount or not at all.
+  const orderProblem = getOrderFundsProblem(
+    transferData,
+    transferContext.amountForSend,
   );
+  const isDisabled =
+    !!orderProblem ||
+    isBalanceNotAvailable(
+      transferData?.selectedUTXOsValue || balance,
+      transferData?.transactionFee,
+      isExchangeScreen && selectedFromAsset?.type === 'coin'
+        ? amountFrom
+        : isSellCryptoScreen && transferData?.currentCoin?.type === 'coin'
+        ? transferData?.amount
+        : isBatchTransaction
+        ? nativeBalanceForBatchTransactions
+        : null,
+    );
 
   const feeSummaryProps = {
     styles,
@@ -1195,10 +1205,10 @@ const Transfer = ({navigation, route}) => {
                   </TouchableOpacity>
                 )}
               {isDisabled && (
-                <Text
-                  style={
-                    styles.errorText
-                  }>{`You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}</Text>
+                <Text style={styles.errorText}>
+                  {orderProblem ||
+                    `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+                </Text>
               )}
               {isQuoteExpired && (
                 <Text style={styles.errorText}>

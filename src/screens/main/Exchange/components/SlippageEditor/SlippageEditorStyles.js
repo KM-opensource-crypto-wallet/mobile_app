@@ -31,6 +31,12 @@ const myStyles = theme =>
       minWidth: 40,
       textAlign: 'right',
     },
+    note: {
+      color: 'red',
+      fontSize: 12,
+      fontFamily: 'Roboto-Regular',
+      marginBottom: 4,
+    },
     editIcon: {
       marginLeft: 6,
     },
