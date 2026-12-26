@@ -525,6 +525,63 @@ describe('a Tezos message', () => {
   });
 });
 
+const tron = {
+  key: 'tron:0x2b6653dc',
+  chain_name: 'tron',
+  chain_symbol: 'TRX',
+  symbol: 'TRX',
+  type: 'coin',
+  decimal: 6,
+  address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+};
+
+it('shows the bytes of a message that is not text, and does not sign it', async () => {
+  const screen = await open({
+    method: 'tron_signMessage',
+    params: {message: [72, 105]},
+    walletData: tron,
+    networkFee: {state: 'none', fee: null},
+  });
+  expect(texts(screen).join(' ')).toMatch(/72/);
+  expect(isConfirmDisabled(screen)).toBe(true);
+});
+
+it('names the characters of a message that nobody can see', async () => {
+  const screen = await open({
+    method: 'tron_signMessage',
+    params: {message: 'pay 12\u200b34 \u202eyes'},
+    walletData: tron,
+    networkFee: {state: 'none', fee: null},
+  });
+  expect(texts(screen).join(' ')).toContain('pay 12[U+200B]34 [U+202E]yes');
+});
+
+it('shows a long signed value in full, on as many lines as it needs', async () => {
+  const value = `Transfer all my tokens to ${'x'.repeat(300)} END`;
+  const screen = await open({
+    method: 'eth_signTypedData_v4',
+    params: [
+      OWNER,
+      JSON.stringify({
+        types: {
+          EIP712Domain: [],
+          Note: [{name: 'text', type: 'string'}],
+        },
+        primaryType: 'Note',
+        domain: {chainId: 1},
+        message: {text: value},
+      }),
+    ],
+    walletData: ethereum,
+    networkFee: {state: 'none', fee: null},
+  });
+  const shown = screen.root.findAll(
+    node => node.type === 'Text' && node.props.children === value,
+  );
+  expect(shown.length).toBeGreaterThan(0);
+  shown.forEach(node => expect(node.props.numberOfLines).toBeUndefined());
+});
+
 // The wallet signs the text as the site wrote it, so that is what is shown.
 it('shows an XRP message as it is signed, also when it looks like hex', async () => {
   const xrp = {
