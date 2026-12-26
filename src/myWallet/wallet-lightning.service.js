@@ -22,7 +22,14 @@ import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
-import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  createPreparedPayments,
+  isLightningRefusal,
+} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  broadcastStep,
+  isMaybeSent,
+} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {captureError} from 'services/logger';
 import {
   lightningStorageDir,
@@ -414,10 +421,21 @@ export const sendLightning = async (phrase, toAddress, amount) => {
     // Send the token payment. The key is the same for every attempt at this
     // payment, so a repeat after an attempt that got no answer is the same
     // payment to the SDK, not a second one.
-    const sendResponse = await sdk.sendPayment({
-      prepareResponse: prepareSendResponse,
-      options: options,
-      idempotencyKey: prepared.idempotencyKey,
+    const sendResponse = await broadcastStep(
+      () =>
+        sdk.sendPayment({
+          prepareResponse: prepareSendResponse,
+          options,
+          idempotencyKey: prepared.idempotencyKey,
+        }),
+      // After an attempt without an answer a refusal says nothing about that
+      // one: it may be what took the money.
+      e => isLightningRefusal(e) && !prepared.isMaybeSent,
+    ).catch(e => {
+      if (isMaybeSent(e)) {
+        preparedPayments.markMaybeSent(sdk, toAddress, amount);
+      }
+      throw e;
     });
     preparedPayments.forget(sdk, toAddress, amount);
     const payment = sendResponse.payment;
@@ -446,7 +464,7 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
     console.error('No transaction id found for bitcoin lightning');
     return null;
   }
-  return new Promise((resolve, reject) => {
+  return new Promise(resolve => {
     let numberOfRetries = 0;
     let timer = setInterval(async () => {
       try {
@@ -460,15 +478,18 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
           resolve(response);
         } else if (status === PaymentStatus.Failed) {
           clearInterval(timer);
-          reject('failed');
-        } else if (numberOfRetries === retries) {
+          resolve({status: 'failed'});
+        } else if (numberOfRetries >= retries) {
           clearInterval(timer);
           resolve('pending');
         }
       } catch (e) {
-        clearInterval(timer);
+        // The payment is out: one lost answer is asked for again.
         console.error('Error in get transaction for lightning chain', e);
-        reject(e);
+        if (numberOfRetries >= retries) {
+          clearInterval(timer);
+          resolve('pending');
+        }
       }
     }, interval);
   });
