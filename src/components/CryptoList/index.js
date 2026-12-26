@@ -41,14 +41,14 @@ export const CryptoList = ({
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const dispatch = useDispatch();
-  const previousWalletName = useRef('');
+  const previousWalletId = useRef('');
 
   useEffect(() => {
-    if (currentWallet?.walletName !== previousWalletName.current) {
-      previousWalletName.current = currentWallet?.walletName;
+    if (currentWallet?.clientId !== previousWalletId.current) {
+      previousWalletId.current = currentWallet?.clientId;
       setSearchQuery('');
     }
-  }, [currentWallet?.walletName]);
+  }, [currentWallet?.clientId]);
 
   useEffect(() => {
     if (searchQuery?.trim()) {

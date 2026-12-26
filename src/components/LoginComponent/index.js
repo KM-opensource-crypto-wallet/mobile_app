@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import {TextInput} from 'react-native-paper';
 import {Formik} from 'formik';
-import {useSelector, useDispatch} from 'react-redux';
+import {useSelector, useDispatch, useStore} from 'react-redux';
 import {
   logInSuccess,
   fingerprintAuthSuccess,
@@ -33,7 +33,7 @@ import {
   unlockWithPassword,
 } from 'security/unlockFlow';
 import myStyles from './LoginScreenStyles';
-import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {hasVisibleWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {isNoUpdateAvailable} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {LOGO, LOGO_DARK, WL_APP_NAME} from 'utils/wlData';
 import ModalInfo from 'components/ModalInfo';
@@ -58,6 +58,7 @@ const LoginComponent = ({onClose, visible}) => {
   const {consumePendingLoginRedirect} = useLocalNotification();
 
   const dispatch = useDispatch();
+  const store = useStore();
   const [hide, setHide] = useState(true);
   const [wrong, setWrong] = useState(false);
   const [modal, setModal] = useState(false);
@@ -69,7 +70,6 @@ const LoginComponent = ({onClose, visible}) => {
   // "use fingerprint" affordance for after a cancelled/failed prompt.
   const [biometricReady, setBiometricReady] = useState(false);
   const fingerprint = useSelector(isFingerprint);
-  const allWallets = useSelector(selectAllWallets);
   const isNoAppUpdate = useSelector(isNoUpdateAvailable);
   const appState = useRef(AppState.currentState);
   const rateLimitCheck = useSelector(isWalletReset);
@@ -93,9 +93,13 @@ const LoginComponent = ({onClose, visible}) => {
     }
   }, [consumePendingLoginRedirect, dispatch, navigation, onClose]);
 
-  const hasWallet = useCallback(() => {
-    return allWallets?.length !== 0;
-  }, [allWallets]);
+  // Asked after the unlock, which can hide a wallet again. Someone who has
+  // hidden wallets only creates or imports one first: Home would open a
+  // hidden one.
+  const hasWallet = useCallback(
+    () => hasVisibleWallet(store.getState()),
+    [store],
+  );
 
   // Biometric unlock reads the DEK from the biometric-bound secure item; the
   // OS shows its own prompt. When the setting is on but the item is missing

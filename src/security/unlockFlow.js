@@ -1,14 +1,16 @@
 // Login orchestration on top of the vault. Thunks, so screens `await
 // dispatch(unlockWithPassword(pw))` and branch on the thrown VaultError code.
 //
-// completeUnlock: hydrate secrets into the wallets slice → refuse wallets that
-// still have no key (vault.missing_secrets) → mark the session unlocked →
+// completeUnlock: hydrate secrets into the wallets slice → refuse when no
+// wallet has a key (vault.missing_secrets), else name the ones without one →
+// mark the session unlocked →
 // finalise the legacy migration (2 → 3) → create the biometric copy of the DEK
 // if the setting is on but the item is missing (Android after migration, or
 // after an enrollment change invalidated it).
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {
+  addHiddenWalletPlaceholders,
   clearWalletSecrets,
   hydrateWalletSecrets,
   reassignCurrentWalletIfHidden,
@@ -40,6 +42,11 @@ import {
   withoutVaultWallets,
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 import {
+  canOpenOtherWallets,
+  leaveWalletsWithoutKeys,
+} from 'dok-wallet-blockchain-networks/security/walletsWithoutKeys';
+import {
+  forgetWallet,
   isWalletSealed,
   loadSealedWallets,
   prepareHiddenWalletsForUnlock,
@@ -164,7 +171,7 @@ const rollbackUnlock = dispatch => {
 
 // Rebuilds, in the background, the wallets the saved list lost. Counts only
 // in the report: the entries carry the phrases and keys.
-const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+const recoverLostWallets = (dispatch, {carry, rebuild, hidden, deleted}) => {
   const kept = Object.keys(carry).length;
   if (kept || deleted.length) {
     captureError(new Error('Vault holds wallets the wallet list does not'), {
@@ -173,6 +180,9 @@ const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
       extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
     });
   }
+  if (hidden.length) {
+    dispatch(addHiddenWalletPlaceholders({wallets: hidden}));
+  }
   if (rebuild.length) {
     const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
     dispatch(recoverVaultOnlyWallets({entries}));
@@ -180,6 +190,7 @@ const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
 };
 
 const completeUnlock = async (dispatch, getState, payload, via) => {
+  let missing;
   try {
     // Hidden wallets whose keys are sealed with their code stay sealed:
     // only their code's check values go back into memory. A wallet left
@@ -201,7 +212,7 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
       dispatch(setWalletHideSettings(settings));
     }
     const allWallets = getState().wallets?.allWallets;
-    const missing = findWalletsWithoutKeys(allWallets).filter(
+    missing = findWalletsWithoutKeys(allWallets).filter(
       clientId =>
         !(
           isWalletSealed(clientId) &&
@@ -218,7 +229,10 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
           ...describeMissingSecrets(missing, payload, allWallets),
         },
       });
-      throw new MissingSecretsError(missing);
+      // The others open; these are named below.
+      if (!canOpenOtherWallets(missing, payload)) {
+        throw new MissingSecretsError(missing);
+      }
     }
   } catch (error) {
     rollbackUnlock(dispatch);
@@ -232,8 +246,10 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
     getState().wallets?.allWallets,
     getState().wallets?.deletedWalletIds,
   );
+  vaultOnly.deleted.forEach(forgetWallet);
   vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
     carryForward: vaultOnly.carry,
+    deleted: vaultOnly.deleted,
   });
   // Wallet housekeeping that needs the keys in place (was pre-unlock in main.js):
   // privacy mode re-points each coin to its default derive address AND that
@@ -249,13 +265,18 @@ const completeUnlock = async (dispatch, getState, payload, via) => {
   dispatch(resetAttempts());
   addBreadcrumb('auth', 'vault.unlocked', {via});
   recoverLostWallets(dispatch, vaultOnly);
-  try {
-    const mmkv = await bootstrapStorage();
-    await finalizeLegacyMigration({mmkv, getState});
-  } catch (error) {
-    captureError(error, {
-      tags: {area: 'storage', op: 'migrate', step: 'finalize'},
-    });
+  if (missing.length) {
+    // The old storage stays: it can hold the only copy of their keys.
+    dispatch(leaveWalletsWithoutKeys(missing));
+  } else {
+    try {
+      const mmkv = await bootstrapStorage();
+      await finalizeLegacyMigration({mmkv, getState});
+    } catch (error) {
+      captureError(error, {
+        tags: {area: 'storage', op: 'migrate', step: 'finalize'},
+      });
+    }
   }
   await ensureBiometricEnrolled(getState);
 };

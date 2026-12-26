@@ -30,6 +30,7 @@ import ThemedIcon from 'components/ThemedIcon';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ModalDelete from 'components/ModalDelete';
 import {
+  isLastPublicWallet,
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectVisibleWalletNames,
@@ -76,7 +77,6 @@ const CreateWallet = ({navigation, route}) => {
   // const currentWalletName = currentWallet.name;
   // const allCoins = useSelector(getAllCoins);
   // const allWallets = useSelector(getWallets);
-  const defaultNewWalletName = currentWallet?.walletName; //`Wallet ${allWallets.length}`;
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   // const key = useSelector(getNewKey);
@@ -118,7 +118,8 @@ const CreateWallet = ({navigation, route}) => {
     isScanningThisWallet || (isScanAvailable && !isScanningOtherWallet);
 
   const [wrong, setWrong] = useState(false);
-  const isCurrentWallet = walletName === defaultNewWalletName;
+  // By id: two wallets can have the same name.
+  const isCurrentWallet = walletClientId === currentWalletClientId;
   //------------------ for goBack -------------------//
   // const currentRoutes = useNavigationState((state) => state.routes);
 
@@ -216,6 +217,15 @@ const CreateWallet = ({navigation, route}) => {
         type: 'warningToast',
         title: 'Wallet is hidden',
         message: 'Reveal it with its secret code before deleting it.',
+      });
+      return;
+    }
+    if (isLastPublicWallet(allWallets, walletClientId)) {
+      showToast({
+        type: 'warningToast',
+        title: 'Wallet not deleted',
+        message:
+          'All your other wallets are hidden or have no keys. Create or import another wallet first.',
       });
       return;
     }

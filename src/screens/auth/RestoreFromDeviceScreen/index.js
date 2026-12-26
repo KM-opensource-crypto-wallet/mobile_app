@@ -1,12 +1,13 @@
 import React, {useContext, useState} from 'react';
 import {Keyboard, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {TextInput} from 'react-native-paper';
-import {useDispatch} from 'react-redux';
+import {useDispatch, useStore} from 'react-redux';
 import {
   fingerprintAuthSuccess,
   loadingOff,
   loadingOn,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
+import {hasVisibleWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {isInvalidPassword} from 'security/unlockFlow';
 import {RESTORE_ERROR_CODES, restoreFromVault} from 'security/vaultRecovery';
 import {showToast} from 'utils/toast';
@@ -14,6 +15,15 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import myStyles from 'screens/auth/RegistrationScreen/RegistrationScreenStyles';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
+
+const restoredMessage = ({wallets, skipped}) => {
+  if (!wallets) {
+    return 'Create or import a wallet to go on. A wallet you have hidden opens with its secret code.';
+  }
+  return skipped
+    ? `Restored ${wallets} wallets. ${skipped} had no keys to restore.`
+    : `Restored ${wallets} wallets. Add any other coins you used from Manage coins.`;
+};
 
 // Onboarding found a vault without an account: the wallets' keys are still on
 // this device. The old password rebuilds the wallets (security/vaultRecovery).
@@ -23,6 +33,7 @@ export const RestoreFromDeviceScreen = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
+  const store = useStore();
   const [password, setPassword] = useState('');
   const [hide, setHide] = useState(true);
   const [error, setError] = useState(null);
@@ -37,16 +48,21 @@ export const RestoreFromDeviceScreen = ({navigation}) => {
     setBusy(true);
     dispatch(loadingOn());
     try {
-      const {wallets, skipped} = await dispatch(restoreFromVault(password));
+      const counts = await dispatch(restoreFromVault(password));
       dispatch(fingerprintAuthSuccess(true));
       showToast({
         type: 'successToast',
         title: 'Wallets restored',
-        message: skipped
-          ? `Restored ${wallets} wallets. ${skipped} had no keys to restore.`
-          : `Restored ${wallets} wallets. Add any other coins you used from Manage coins.`,
+        message: restoredMessage(counts),
       });
-      navigation.reset({index: 0, routes: [{name: 'Sidebar'}]});
+      navigation.reset({
+        index: 0,
+        routes: [
+          hasVisibleWallet(store.getState())
+            ? {name: 'Sidebar'}
+            : {name: 'ResetWallet', params: {isFromOnBoarding: true}},
+        ],
+      });
     } catch (e) {
       if (isInvalidPassword(e)) {
         setError('Wrong password. Use the password you had before.');
