@@ -11,11 +11,7 @@ import {
 } from 'dok-wallet-blockchain-networks/helper';
 import {IS_ANDROID} from 'utils/dimensions';
 import myStyles from './NotificationConfigStepStyles';
-import {
-  coinKey,
-  isAmountBelowThreshold,
-  MAX_ALERTS,
-} from 'utils/notificationAlertHelpers';
+import {coinKey, MAX_ALERTS} from 'utils/notificationAlertHelpers';
 
 const NotificationConfigStep = ({
   selectedCoinEntries,
@@ -23,6 +19,7 @@ const NotificationConfigStep = ({
   addressMap,
   currentMinAmount,
   onMinAmountChange,
+  isBelowThreshold,
   amountError,
   notifyOnReceive,
   onReceiveChange,
@@ -130,12 +127,11 @@ const NotificationConfigStep = ({
           }
         />
         {!!amountError && <Text style={styles.textConfirm}>{amountError}</Text>}
-        {currentEntry &&
-          isAmountBelowThreshold(currentMinAmount, currentEntry.coin) && (
-            <Text style={styles.warningText}>
-              Amount is below $10 equivalent — you may receive very few alerts
-            </Text>
-          )}
+        {isBelowThreshold && (
+          <Text style={styles.warningText}>
+            Amount is below $10 equivalent — you may receive very few alerts
+          </Text>
+        )}
 
         {/* Toggles */}
         <View style={styles.toggleRow}>

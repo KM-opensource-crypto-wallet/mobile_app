@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   Dimensions,
+  Linking,
   View,
   StyleSheet,
 } from 'react-native';
@@ -97,6 +98,7 @@ const Scanner = ({navigation, route}) => {
     {photoAspectRatio: screenAspectRatio},
     {photoResolution: 'max'},
   ]);
+  const [isCameraRefused, setIsCameraRefused] = useState(false);
   const processingQR = useRef(false);
   // Set once a refused code closes the scanner. The camera reports the code
   // again until it is gone, and going back twice closes the form behind it.
@@ -298,10 +300,24 @@ const Scanner = ({navigation, route}) => {
     // no stale mark can suppress a later, genuine background (on iOS the
     // dialog never fires 'background', so the mark would otherwise linger).
     markExpectedBackground();
-    requestPermission().finally(() => {
-      consumeExpectedBackground();
-    });
+    requestPermission()
+      .catch(() => false)
+      .then(isAllowed => {
+        consumeExpectedBackground();
+        // Asked before and refused: the system shows no question any more.
+        setIsCameraRefused(!isAllowed);
+      });
   }, [hasPermission, requestPermission]);
+
+  const openCameraSettings = useCallback(async () => {
+    markExpectedBackground();
+    try {
+      await Linking.openSettings();
+    } catch (e) {
+      consumeExpectedBackground();
+      console.error('The settings could not be opened', e);
+    }
+  }, []);
 
   const networkPicker = networkChoice ? (
     <View style={styles.networkChoice}>
@@ -424,6 +440,23 @@ const Scanner = ({navigation, route}) => {
             </TouchableOpacity>
           </View>
         </View>
+        {isCameraRefused && !hasPermission && (
+          <View style={styles.networkChoice}>
+            <Text style={styles.networkChoiceTitle}>
+              {'The camera is not allowed'}
+            </Text>
+            <Text style={styles.networkChoiceInfo}>
+              {
+                'To scan a code, allow the camera for this app in the settings of your phone.'
+              }
+            </Text>
+            <TouchableOpacity
+              style={styles.networkChoiceItem}
+              onPress={openCameraSettings}>
+              <Text style={styles.networkChoiceCancel}>{'Open Settings'}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {networkPicker}
       </View>
     </>

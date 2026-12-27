@@ -1,4 +1,5 @@
 import {Alert, Linking} from 'react-native';
+import {isPrintable} from 'dok-wallet-blockchain-networks/helper/evmSignReview';
 
 /*
  * The "return link" of a payment request: a link the requesting site or app
@@ -62,6 +63,15 @@ export const REDIRECT_LINK_KINDS = {
 export const OWN_LINK_PATTERN =
   /^(?:(?:dokwallet|kimlwallet):\/\/|https:\/\/(?:www\.)?(?:dokwallet\.app|app\.dokwallet\.com|kimlview\.xyz|app\.kimlwallet\.com)\/)/i;
 
+// The sites of our own web wallets. Android opens this app for them with any
+// port too, and a browser reads some letters as others ("ª" as "a").
+const OWN_SITES = new Set([
+  'dokwallet.app',
+  'app.dokwallet.com',
+  'kimlview.xyz',
+  'app.kimlwallet.com',
+]);
+
 // A web address shows its site: no name before it ("bank.com@other.com"), no
 // "\" (browsers read it as "/"), nothing encoded, a port of 5 digits at most.
 const WEB_SITE =
@@ -70,8 +80,9 @@ const WEB_SITE =
 // ("https://other.com／.bank.com" opens other.com). No name of a site has them.
 const LOOKALIKE_SIGNS =
   /[\u2000-\u2bff\u2e00-\u2e7f\u3000-\u3004\u3008-\u3020\ufe00-\ufe6f\uff00-\uffff]/;
-// Characters nobody can see, some of them turn the text around.
-const HIDDEN = /[\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+// Characters nobody can see, some of them turn the text around. The joiners are
+// fine in a text (isPrintable), not in a link.
+const isHidden = link => /[\u200c\u200d]/.test(link) || !isPrintable(link);
 
 // The page of a link that opens one in a certain browser
 // ("x-safari-https://…", "googlechromes://…"); any other link as it is.
@@ -85,6 +96,16 @@ const siteOf = link => {
   return site && !LOOKALIKE_SIGNS.test(site) ? site : null;
 };
 
+const isOwnSite = link => {
+  const name = siteOf(link)
+    ?.replace(/:\d*$/, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/^www\./, '');
+  return OWN_SITES.has(name);
+};
+
 /** {kind, scheme} for a return link. Pure, never throws. */
 export const classifyRedirectLink = url => {
   const refused = {kind: REDIRECT_LINK_KINDS.REFUSED};
@@ -95,14 +116,14 @@ export const classifyRedirectLink = url => {
   const match = /^([a-z][a-z0-9+.-]*):/i.exec(link);
   // Control characters and spaces have no place in a link.
   // eslint-disable-next-line no-control-regex
-  if (!match || /[\u0000- \u007f]/.test(link) || HIDDEN.test(link)) {
+  if (!match || /[\u0000- \u007f]/.test(link) || isHidden(link)) {
     return refused;
   }
   const scheme = match[1].toLowerCase();
   if (/^https?:/i.test(toWebLink(link)) && !siteOf(link)) {
     return refused;
   }
-  if (scheme === 'https' && !OWN_LINK_PATTERN.test(link)) {
+  if (scheme === 'https' && !isOwnSite(link)) {
     return {kind: REDIRECT_LINK_KINDS.OPEN, scheme};
   }
   if (REFUSED_SCHEMES.has(scheme)) {

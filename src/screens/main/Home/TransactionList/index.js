@@ -219,7 +219,8 @@ const TransactionList = () => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await dispatch(refreshCurrentCoin({fetchTransaction: true})).unwrap();
+    // Never rejects: the spinner always ends.
+    await dispatch(refreshCurrentCoin({fetchTransaction: true}));
     setRefreshing(false);
   }, [dispatch]);
 

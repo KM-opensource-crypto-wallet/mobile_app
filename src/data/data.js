@@ -61,7 +61,6 @@ export const wallet = [
   // },
   {
     title: 'Manual Backup',
-    body: 'Active',
     icon: manual,
   },
 ];

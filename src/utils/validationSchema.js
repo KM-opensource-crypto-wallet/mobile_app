@@ -280,5 +280,11 @@ export const getValidationSchemaForCreateStaking = (
 };
 
 export const updateTransactionValidation = Yup.object().shape({
-  tx: Yup.string().required('amount cannot be empty'),
+  tx: Yup.string()
+    .trim()
+    .required('Enter the transaction hash')
+    .matches(
+      /^0x[0-9a-fA-F]{64}$/,
+      'This is not a transaction hash. It starts with 0x and has 66 characters.',
+    ),
 });

@@ -11,9 +11,11 @@ import {Formik} from 'formik';
 import {customRpcSlice} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSlice';
 import CustomRPC from 'components/CustomRPC';
 import AddCustomRPC from 'screens/main/Settings/AddCustomRPC';
+import {showToast} from 'utils/toast';
 import AddAddress from 'screens/main/Settings/AddressBook/AddAddress';
 
 const mockDispatch = jest.fn();
+let mockValidate;
 const mockWallets = [
   {clientId: 'w1', walletName: 'One'},
   {clientId: 'w2', walletName: 'Two'},
@@ -34,6 +36,7 @@ const navigation = {
   pop: jest.fn(),
   goBack: jest.fn(),
   navigate: jest.fn(),
+  isFocused: jest.fn(() => true),
 };
 
 jest.mock('react-redux', () => ({
@@ -68,7 +71,7 @@ jest.mock('dok-wallet-blockchain-networks/rpcUrls/rpcUrls', () => ({
   getRPCUrl: () => '',
 }));
 jest.mock('dok-wallet-blockchain-networks/service/rpcService', () => ({
-  validateRpcUrl: async () => ({isValid: true}),
+  validateRpcUrl: (...args) => mockValidate(...args),
 }));
 jest.mock('dok-wallet-blockchain-networks/cryptoChain', () => ({
   getChain: () => ({isValidAddress: () => true}),
@@ -120,7 +123,10 @@ const submit = async (root, changed) => {
   return mockDispatch.mock.lastCall[0];
 };
 
-beforeEach(() => mockDispatch.mockClear());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockValidate = async () => ({isValid: true});
+});
 afterEach(() => act(() => screen.unmount()));
 
 it('the list of servers does not show those of hidden wallets', async () => {
@@ -232,5 +238,52 @@ it('a code scanned while a contact is edited changes only its address', async ()
       address: qrAddress,
       wallets: ['w1', 'hidden'],
     },
+  });
+});
+
+describe('saving a server', () => {
+  const SERVER = {
+    networkInput: {value: 'ethereum', label: 'Ethereum'},
+    customRpcUrl: 'https://new.example',
+  };
+  const open = () =>
+    render(<AddCustomRPC navigation={navigation} route={{params: {}}} />);
+  const press = (root, values = SERVER) => {
+    const form = root.findByType(Formik);
+    return form.props.onSubmit({...form.props.initialValues, ...values});
+  };
+
+  it('saves once and closes one page after two taps', async () => {
+    const root = await open();
+    await act(() => Promise.all([press(root), press(root)]));
+    expect(mockDispatch).toHaveBeenCalledTimes(1);
+    expect(navigation.pop).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes no other page when the user already went back', async () => {
+    const root = await open();
+    navigation.isFocused.mockReturnValueOnce(false);
+    await act(() => press(root));
+    expect(mockDispatch).toHaveBeenCalledTimes(1);
+    expect(navigation.pop).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['refused', async () => ({isValid: false, error: 'Wrong network'})],
+    [
+      'not checked',
+      async () => {
+        throw new Error('offline');
+      },
+    ],
+  ])('says why when it was %s, and can be tried again', async (_, check) => {
+    const root = await open();
+    mockValidate = check;
+    await act(() => press(root));
+    expect(showToast.mock.lastCall[0].type).toBe('errorToast');
+    expect(navigation.pop).not.toHaveBeenCalled();
+    mockValidate = async () => ({isValid: true});
+    await act(() => press(root));
+    expect(navigation.pop).toHaveBeenCalledTimes(1);
   });
 });

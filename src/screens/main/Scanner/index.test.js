@@ -5,18 +5,21 @@
  *
  *   npx jest src/screens/main/Scanner
  */
+import {Linking, Text, TouchableOpacity} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import Scanner from 'screens/main/Scanner';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {connectToSite} from 'utils/connectToSite';
+import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {showToast} from 'utils/toast';
 
 let mockOnCodeScanned;
+let mockPermission = {hasPermission: true};
 jest.mock('react-native-vision-camera', () => ({
   Camera: () => null,
   useCameraDevice: () => ({}),
   useCameraFormat: () => ({}),
-  useCameraPermission: () => ({hasPermission: true}),
+  useCameraPermission: () => mockPermission,
   useCodeScanner: ({onCodeScanned}) => {
     mockOnCodeScanned = onCodeScanned;
   },
@@ -113,4 +116,51 @@ it.each([
   });
   act(() => tree.unmount());
   jest.useRealTimers();
+});
+
+describe('without the camera', () => {
+  let tree;
+  const open = async answer => {
+    mockPermission = {
+      hasPermission: false,
+      requestPermission: async () => answer,
+    };
+    await act(async () => {
+      tree = TestRenderer.create(
+        <Scanner navigation={{}} route={{params: {page: 'Home'}}} />,
+      );
+    });
+    return tree.root
+      .findAllByType(Text)
+      .map(({props}) => [props.children].flat().join(''));
+  };
+  afterEach(() => {
+    act(() => tree.unmount());
+    mockPermission = {hasPermission: true};
+  });
+
+  it('says that the camera is not allowed and opens the settings', async () => {
+    expect(await open(false)).toContain('The camera is not allowed');
+    const button = tree.root
+      .findAllByType(TouchableOpacity)
+      .find(item =>
+        item
+          .findAllByType(Text)
+          .some(({props}) => props.children === 'Open Settings'),
+      );
+    const openSettings = jest
+      .spyOn(Linking, 'openSettings')
+      .mockResolvedValue();
+    await act(() => button.props.onPress());
+    expect(consumeExpectedBackground()).toBe(true);
+
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    openSettings.mockRejectedValue(new Error('not there'));
+    await act(() => button.props.onPress());
+    expect(consumeExpectedBackground()).toBe(false);
+  });
+
+  it('says nothing once the user allowed it', async () => {
+    expect(await open(true)).not.toContain('The camera is not allowed');
+  });
 });

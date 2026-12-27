@@ -97,7 +97,8 @@ const SelectUTXOsScreen = ({navigation}) => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await dispatch(refreshCurrentCoin({fetchUTXOs: true})).unwrap();
+    // Not unwrapped: a refresh without an answer must not leave the spinner.
+    await dispatch(refreshCurrentCoin({fetchUTXOs: true}));
     setRefreshing(false);
   }, [dispatch]);
 
@@ -212,11 +213,7 @@ const SelectUTXOsScreen = ({navigation}) => {
                     />
                     <Text style={styles.headerTitle}>
                       {getCustomizePublicAddress(section.label)} (
-                      {section.data.reduce(
-                        (acc, item) => (acc += item.value),
-                        0,
-                      )}
-                      )
+                      {sumUtxoValues(section.data)})
                     </Text>
                     <AddressTypeBadge
                       chain_name={currentCoin?.chain_name}

@@ -7,11 +7,12 @@
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text} from 'react-native';
+import {RefreshControl, Text} from 'react-native';
 import {ThemeContext} from 'theme/ThemeContext';
 import TransactionList from './index';
 
 let mockState;
+let mockRefresh = () => ({unwrap: async () => ({})});
 
 jest.mock('assets/images/icons/filter-list.svg', () => 'FilterIcon');
 jest.mock('assets/images/send//trans.svg', () => 'TransactionsIcon');
@@ -31,7 +32,7 @@ jest.mock(
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
-  refreshCurrentCoin: () => ({unwrap: async () => ({})}),
+  refreshCurrentCoin: () => mockRefresh(),
   sendPendingTransactions: jest.fn(),
 }));
 jest.mock(
@@ -137,4 +138,22 @@ it.each([
   ['1234.5678', '-1234.57 ETH'],
 ])('writes the amount %s out', async (amount, text) => {
   expect(await open([row(amount)], undefined)).toContain(text);
+});
+
+it('ends the spinner when a refresh gets no answer', async () => {
+  await open([row('1')], undefined);
+  const spinner = () => screen.root.findByType(RefreshControl).props;
+  mockRefresh = () => {
+    const failed = Promise.reject(new Error('offline'));
+    return Object.assign(
+      failed.catch(() => {}),
+      {unwrap: () => failed},
+    );
+  };
+  await act(async () =>
+    spinner()
+      .onRefresh()
+      .catch(() => {}),
+  );
+  expect(spinner().refreshing).toBe(false);
 });

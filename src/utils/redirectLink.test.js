@@ -33,6 +33,15 @@ describe('classifyRedirectLink', () => {
     );
   });
 
+  it('takes a site for ours only by its whole name', () => {
+    expect(
+      classifyRedirectLink('https://app.dokwallet.com.other.example/done').kind,
+    ).toBe('open');
+    expect(classifyRedirectLink('https://myapp.dokwallet.example/').kind).toBe(
+      'open',
+    );
+  });
+
   it('opens the link of a known partner app directly', () => {
     expect(classifyRedirectLink('kimlcards://payment/done')).toEqual({
       kind: 'open',
@@ -50,6 +59,13 @@ describe('classifyRedirectLink', () => {
     'googlechromes://shop.example.com/done',
     // Our web wallet: such a page can open this app again.
     'https://app.kimlwallet.com/wallet/home/send/ethereum-eth/send-funds?address=0x1',
+    // The same page, written in ways a browser reads as ours.
+    'https://app.dokwallet.com:443/home/send/ethereum-eth/send-funds?address=0x1',
+    'https://www.app.kimlwallet.com:8443/home/send/ethereum-eth/send-funds',
+    'https://APP.dokwallet.com?address=0x1',
+    'https://app.dokwallet.com',
+    'https://app.dokwallet.com./home',
+    'https://\u1d43pp.dokwallet.com/home',
   ])('asks before opening %s', url => {
     expect(classifyRedirectLink(url).kind).toBe('confirm');
   });
@@ -83,6 +99,11 @@ describe('classifyRedirectLink', () => {
     'http:other.example',
     'https://bank.example.com/\u202egnp.exe',
     'https://bank\u200b.example.com',
+    // Signs nobody can see, also in the part after the site.
+    'https://bank.example.com/a\u034fb',
+    'https://bank.example.com/a\u115fb',
+    'https://bank.example.com/a\u180bb',
+    'https://bank.example.com/a\u{e0100}b',
     // The system reads these signs as "/", or they look like it.
     'https://other.example\uff0faaa.bank.example.com/pay',
     'https://bank.example.com\u2044pay.other.example/',

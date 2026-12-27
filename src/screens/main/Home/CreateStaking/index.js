@@ -58,6 +58,7 @@ import {
 import Loading from 'components/Loading';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import AllowanceInfoSheet from 'components/AllowanceInfoSheet';
+import {showToast} from 'utils/toast';
 
 const CreateStaking = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
@@ -200,6 +201,11 @@ const CreateStaking = ({navigation}) => {
           }
         } catch (e) {
           console.warn('[CreateStaking] allowance fetch failed:', e?.message);
+          showToast({
+            type: 'errorToast',
+            title: 'Could not check the approval',
+            message: 'Please check your connection and try again.',
+          });
         }
         return;
       }

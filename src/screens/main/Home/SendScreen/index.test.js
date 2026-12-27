@@ -6,14 +6,28 @@
  *   npx jest src/screens/main/Home/SendScreen
  */
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text, TouchableOpacity} from 'react-native';
+import {RefreshControl, Text, TouchableOpacity} from 'react-native';
+import Toast from 'react-native-toast-message';
 import SendScreen from 'screens/main/Home/SendScreen';
 
 let mockDeposits;
+let mockCoin = {};
+let mockRevoke;
+let mockRefresh = async () => {};
+const mockDispatched = [];
 const mockPresent = jest.fn();
+const mockDispatch = action => {
+  mockDispatched.push(action);
+  const answer = action?.name === 'revoke' ? mockRevoke() : mockRefresh();
+  return Object.assign(
+    answer.catch(() => {}),
+    {unwrap: () => answer},
+  );
+};
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
-  useDispatch: () => () => ({unwrap: async () => {}}),
+  // A thunk is a function that makes its answer here.
+  useDispatch: () => mockDispatch,
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
@@ -28,11 +42,13 @@ jest.mock(
       chain_name: 'bitcoin_lightning',
       address: 'user@spark',
       listOfUnClaimedDeposits: mockDeposits,
+      ...mockCoin,
     }),
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
-  refreshCurrentCoin: jest.fn(),
+  refreshCurrentCoin: payload => ({name: 'refresh', payload}),
+  revokeDelegation: () => ({name: 'revoke'}),
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
@@ -63,13 +79,13 @@ jest.mock('components/AddressSelectorSheet', () => () => null);
 jest.mock('components/AddressSelectorTrigger', () => () => null);
 jest.mock('components/ModalConfirmTransaction', () => () => null);
 jest.mock('components/ModalAdvanceCustomDerivation', () => () => null);
-jest.mock('components/ModalDelegation', () => () => null);
+jest.mock('components/ModalDelegation', () => 'DelegationModal');
 jest.mock('assets/images/send/send.svg', () => () => null);
 jest.mock('assets/images/send/rec.svg', () => () => null);
 jest.mock('assets/images/icons/copy.svg', () => () => null);
 jest.mock('@d11/react-native-fast-image', () => () => null);
 jest.mock('@react-native-clipboard/clipboard', () => ({}));
-jest.mock('react-native-toast-message', () => ({}));
+jest.mock('react-native-toast-message', () => ({show: jest.fn()}));
 jest.mock('react-native-popup-menu', () => ({}));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => () => null);
 jest.mock('react-native-vector-icons/Ionicons', () => () => null);
@@ -132,4 +148,64 @@ it('keeps the row after the window opened by itself', async () => {
 it('shows no row without deposits', async () => {
   expect(await open([])).toBeUndefined();
   expect(mockPresent).not.toHaveBeenCalled();
+});
+
+describe('removing the delegation', () => {
+  const remove = async answer => {
+    mockRevoke = answer;
+    await open([]);
+    mockDispatched.length = 0;
+    await act(() =>
+      tree.root.findByType('DelegationModal').props.onConfirmRevoke(),
+    );
+    return Toast.show.mock.lastCall[0];
+  };
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    ['confirmed', 'Delegation removed successfully'],
+    ['pending', 'Removal submitted'],
+  ])('says what is known when it is %s', async (status, title) => {
+    const toast = await remove(async () => ({status}));
+    expect(toast).toMatchObject({type: 'successToast', text1: title});
+    // The button goes only when the network says so.
+    expect(mockDispatched.at(-1)).toEqual({
+      name: 'refresh',
+      payload: {isFetchDelegation: true},
+    });
+  });
+
+  it.each([
+    ['pending', false],
+    ['confirmed', true],
+  ])('offers no second removal while one is %s', async (status, isOffered) => {
+    mockCoin = {chain_name: 'ethereum', isDelegationAvailable: true};
+    await remove(async () => ({status}));
+    const texts = tree.root
+      .findAllByType(Text)
+      .map(({props}) => props.children);
+    mockCoin = {};
+    expect(texts.includes('Remove Delegation')).toBe(isOffered);
+  });
+
+  it('says why it failed', async () => {
+    const toast = await remove(async () => {
+      throw new Error('insufficient funds for gas');
+    });
+    expect(toast).toMatchObject({
+      type: 'errorToast',
+      text2: 'insufficient funds for gas',
+    });
+  });
+});
+
+it('stops the spinner when a refresh gets no answer', async () => {
+  await open([]);
+  mockRefresh = async () => {
+    throw new Error('offline');
+  };
+  const spinner = () => tree.root.findByType(RefreshControl).props;
+  await act(async () => spinner().onRefresh());
+  mockRefresh = async () => {};
+  expect(spinner().refreshing).toBe(false);
 });

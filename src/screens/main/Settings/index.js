@@ -1,5 +1,6 @@
 import React, {useState, useEffect, useContext, useCallback} from 'react';
-import {View, Text, TouchableOpacity, ScrollView} from 'react-native';
+import {Linking, View, Text, TouchableOpacity, ScrollView} from 'react-native';
+import {getBundleId} from 'react-native-device-info';
 import myStyles from './SettingsStyles';
 import LocalCurrency from 'assets/images/settings/local-currency.svg';
 import SetCurrency from 'assets/images/settings/set-currency.svg';
@@ -46,7 +47,12 @@ import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import FontAwesomeIcon from 'react-native-vector-icons/FontAwesome6';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
-import {URLData} from 'utils/wlData';
+import {IOS_APPSTORE_URL, URLData} from 'utils/wlData';
+import {IS_IOS} from 'utils/dimensions';
+import {
+  consumeExpectedBackground,
+  markExpectedBackground,
+} from 'utils/expectedBackground';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {getPersistTimingStats} from 'redux/storage/persistTiming';
 import {showToast} from 'utils/toast';
@@ -56,6 +62,10 @@ import {IS_CHAT_AVAILABLE} from 'utils/xmtp';
 // breadcrumb, scrubbing). Hidden in release unless SENTRY_DEV_TOOLS is set.
 const SHOW_SENTRY_DEV_TOOLS =
   __DEV__ || process.env.SENTRY_DEV_TOOLS === 'true';
+
+const STORE_PAGE_URL = IS_IOS
+  ? IOS_APPSTORE_URL
+  : `https://play.google.com/store/apps/details?id=${getBundleId()}`;
 
 const Settings = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
@@ -75,19 +85,18 @@ const Settings = ({navigation}) => {
   const tutorialVideos = useSelector(getTutorialVideos);
 
   const onToggleSwitch = () => {
-    if (isFingerprintEnabled) {
-      if (!isSwitchOn) {
-        setShowModalPass(!showModalPass);
-      } else {
-        dispatch(updateFingerprint(!isSwitchOn));
-        dispatch(fingerprintAuthOut());
-        // Remove the biometric-bound copy of the vault key.
-        vault
-          .disableBiometric()
-          .catch(e =>
-            captureError(e, {tags: {area: 'vault', op: 'disable_biometric'}}),
-          );
-      }
+    if (isSwitchOn) {
+      // Also without a working sensor (locked, or no finger saved any more).
+      dispatch(updateFingerprint(false));
+      dispatch(fingerprintAuthOut());
+      // Remove the biometric-bound copy of the vault key.
+      vault
+        .disableBiometric()
+        .catch(e =>
+          captureError(e, {tags: {area: 'vault', op: 'disable_biometric'}}),
+        );
+    } else if (isFingerprintEnabled) {
+      setShowModalPass(!showModalPass);
     } else {
       setShowModalVarify(true);
     }
@@ -159,11 +168,23 @@ const Settings = ({navigation}) => {
     try {
       if (InAppReview.isAvailable()) {
         await InAppReview.RequestInAppReview();
-      } else {
-        console.error('In app review not available');
+        return;
       }
     } catch (e) {
-      console.error('Error in in app review popup');
+      // A phone without the store of Google cannot show the question.
+      console.warn('In app review not available:', e?.message);
+    }
+    markExpectedBackground();
+    try {
+      await Linking.openURL(STORE_PAGE_URL);
+    } catch (e) {
+      consumeExpectedBackground();
+      console.error('The page of the store could not be opened', e);
+      showToast({
+        type: 'errorToast',
+        title: 'The store could not be opened',
+        message: 'You can rate the app on its page in the store.',
+      });
     }
   }, []);
 
