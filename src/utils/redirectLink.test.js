@@ -44,6 +44,12 @@ describe('classifyRedirectLink', () => {
     'myshop://paid?order=7',
     'http://shop.example.com/done',
     'tg://resolve?domain=x',
+    'http://[::1]:3000/done',
+    // Opens a page in a certain browser.
+    'x-safari-https://shop.example.com/done',
+    'googlechromes://shop.example.com/done',
+    // Our web wallet: such a page can open this app again.
+    'https://app.kimlwallet.com/wallet/home/send/ethereum-eth/send-funds?address=0x1',
   ])('asks before opening %s', url => {
     expect(classifyRedirectLink(url).kind).toBe('confirm');
   });
@@ -66,6 +72,24 @@ describe('classifyRedirectLink', () => {
     'https://',
     'https:///nohost',
     'https://shop.example.com/a b',
+    // The site would be other.example, whatever stands before it.
+    'https://bank.example.com@other.example/pay',
+    'https://bank.example.com%2f@other.example',
+    'https://other.example\\@bank.example.com',
+    'https://other.example\\.bank.example.com',
+    'https://bank.example.com:443@other.example',
+    `https://other.example:${'0'.repeat(90)}443`,
+    'http://bank.example.com@other.example',
+    'http:other.example',
+    'https://bank.example.com/\u202egnp.exe',
+    'https://bank\u200b.example.com',
+    // The system reads these signs as "/", or they look like it.
+    'https://other.example\uff0faaa.bank.example.com/pay',
+    'https://bank.example.com\u2044pay.other.example/',
+    'https://bank.example.com\u2215pay.other.example/',
+    'https://bank.example.com\uff20other.example/',
+    'x-safari-https://bank.example.com@other.example/',
+    'googlechromes://bank.example.com@other.example/',
     'myshop://a\nb',
     'no-scheme.example.com/path',
     '//shop.example.com',
@@ -109,6 +133,49 @@ describe('openRedirectLink', () => {
       expect(mockLinking.openURL).not.toHaveBeenCalled();
     },
   );
+
+  it('names the site of a link that opens a certain browser', async () => {
+    const link = `x-safari-https://bank.example.com.${'a'.repeat(
+      60,
+    )}.other.example/`;
+    const opened = openRedirectLink(link);
+    await flush();
+    expect(mockAlert.alert.mock.calls[0][1]).toMatch(
+      /Site: \S*a\.other\.example\n/,
+    );
+    press('Cancel');
+    await expect(opened).resolves.toBe(false);
+  });
+
+  it('opens an address in numbers, as before', async () => {
+    for (const url of [
+      'https://[2001:db8::1]/x',
+      'https://shop.example.com:/x',
+    ]) {
+      await expect(openRedirectLink(url)).resolves.toBe(true);
+    }
+    expect(mockAlert.alert).not.toHaveBeenCalled();
+  });
+
+  it('names the whole site, however long the address is', async () => {
+    const long = `https://bank.example.com.${'a'.repeat(
+      50,
+    )}.other.example/${'b'.repeat(200)}`;
+    const opened = openRedirectLink(long, {isFromChat: true});
+    await flush();
+    const [title, text] = mockAlert.alert.mock.calls[0];
+    expect(title).toBe('Open this page?');
+    expect(text).toMatch(/Site: \S*a\.other\.example\n/);
+    expect(text.length).toBeLessThan(250);
+    press('Cancel');
+    await expect(opened).resolves.toBe(false);
+  });
+
+  it('opens a site with a port or a name in another script', async () => {
+    for (const url of ['https://localhost:3000/x', 'https://münchen.example']) {
+      await expect(openRedirectLink(url)).resolves.toBe(true);
+    }
+  });
 
   it('opens another app only after the user agrees', async () => {
     const opened = openRedirectLink('myshop://paid?order=7');

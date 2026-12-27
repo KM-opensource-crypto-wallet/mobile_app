@@ -2,7 +2,7 @@ import {IS_ANDROID} from 'utils/dimensions';
 import {getBuildNumber, getVersion} from 'react-native-device-info';
 import crypto from 'react-native-quick-crypto';
 import {Platform} from 'react-native';
-import {openRedirectLink} from 'utils/redirectLink';
+import {OWN_LINK_PATTERN, openRedirectLink} from 'utils/redirectLink';
 import {showToast} from 'utils/toast';
 import {
   currencyFromSlug,
@@ -86,12 +86,6 @@ const LEGACY_PATH_RE = /\/home\/send\/send-funds\/?$/;
 // /wallet/home/send/<slug>/send-funds, /wallet/<clientId>/home/send/<slug>/...
 // and the bare /home/send/<slug>/send-funds.
 const SLUG_PATH_RE = /\/home\/send\/([^/]+)\/send-funds\/?$/;
-
-// The links this app is opened with: its own ones, or a page of our web wallet
-// (the hosts of AndroidManifest.xml and the entitlements, for both apps). A
-// longer host that starts the same way is another site.
-const OWN_LINK_PATTERN =
-  /^(?:(?:dokwallet|kimlwallet):\/\/|https:\/\/(?:www\.)?(?:dokwallet\.app|app\.dokwallet\.com|kimlview\.xyz|app\.kimlwallet\.com)\/)/i;
 
 // The fields a payment link may set. Nothing else of its query reaches the
 // screens: they take their params from it.
@@ -211,6 +205,16 @@ function safelyStringify(data) {
   }
 }
 
+// The link is decoded already (getQueryParams). Decoded once more, an address
+// inside it would lose its own fields; only one that was encoded twice needs it.
+const toUrl = link => {
+  try {
+    return new URL(link);
+  } catch (e) {
+    return new URL(decodeURIComponent(link));
+  }
+};
+
 export const handleTransferRedirect = async (
   redirect_url,
   tx_hash,
@@ -219,8 +223,7 @@ export const handleTransferRedirect = async (
   {isFromChat} = {},
 ) => {
   try {
-    const decodedUrl = decodeURIComponent(redirect_url);
-    const url = new URL(decodedUrl);
+    const url = toUrl(redirect_url);
 
     // Add required params
     url.searchParams.set('tx_hash', tx_hash);

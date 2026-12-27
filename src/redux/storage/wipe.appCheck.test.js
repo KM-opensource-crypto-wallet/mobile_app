@@ -24,6 +24,7 @@ jest.mock('react-native-sensitive-info', () => ({
 jest.mock('@pagopa/io-react-native-integrity', () => ({}));
 // The brand data needs images that only exist in the app.
 jest.mock('utils/wlData', () => ({wlName: 'kimlwallet'}));
+jest.mock('react-native-fs', () => ({exists: jest.fn(async () => false)}));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: jest.fn(async () => {}),
   removeLightningStorage: jest.fn(async () => {}),

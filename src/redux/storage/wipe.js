@@ -18,13 +18,19 @@ import {
   clearErrorReportingChoice,
 } from 'services/logger';
 import {Platform} from 'react-native';
+import {exists, unlink} from 'react-native-fs';
 import {clearIntegrityRegistration} from 'utils/apiIntegrity';
 import {clearLegacySecureStorage} from 'myWallet/wallet.service';
 import {
   disconnectAllLightning,
   removeLightningStorage,
 } from 'myWallet/lightningSessions';
-import {STATE_MMKV_ID, STORAGE_KEYS, resetBootstrap} from './bootstrap';
+import {
+  STATE_MMKV_ID,
+  STORAGE_KEYS,
+  UNREADABLE_STATE_DIR,
+  resetBootstrap,
+} from './bootstrap';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // WalletConnect keeps its sessions and pairings in AsyncStorage under this
@@ -87,6 +93,12 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
     resetBootstrap();
     if (existsMMKV(STATE_MMKV_ID)) {
       deleteMMKV(STATE_MMKV_ID);
+    }
+  });
+  // Older state files that could not be read were set aside there.
+  await attempt('mmkvUnreadable', async () => {
+    if (await exists(UNREADABLE_STATE_DIR)) {
+      await unlink(UNREADABLE_STATE_DIR);
     }
   });
   await attempt('mmkvKey', () => secureStore.remove(STORAGE_KEYS.mmkvKey));

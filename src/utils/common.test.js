@@ -2,10 +2,19 @@ import {
   getCoinSlug,
   getLinkContractQuery,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
-import {getQueryParams, parsePaymentUrl} from './common';
+import {
+  getQueryParams,
+  handleTransferRedirect,
+  parsePaymentUrl,
+} from './common';
+import {openRedirectLink} from 'utils/redirectLink';
 import {showToast} from 'utils/toast';
 
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+jest.mock('utils/redirectLink', () => ({
+  ...jest.requireActual('utils/redirectLink'),
+  openRedirectLink: jest.fn(async () => true),
+}));
 
 const ADDR = '0xF8eC8f7f7D5Ece27130227Bd7846ef24e86E8091';
 const QS = `address=${ADDR}&amount=0.01`;
@@ -294,5 +303,29 @@ describe('the Request Crypto link round-trips', () => {
     expect(chain).toBe(coin.chain_name.toLowerCase());
     expect(symbol).toBe(coin.symbol.toLowerCase());
     expect(parsed.contract).toBe(coin.contractAddress);
+  });
+});
+
+describe('handleTransferRedirect', () => {
+  // As the payment link brings it: decoded once.
+  const openedFor = async link => {
+    await handleTransferRedirect(link, '0x1', 'success');
+    return openRedirectLink.mock.calls.at(-1)[0];
+  };
+
+  it('keeps an address inside the link whole', async () => {
+    const back = encodeURIComponent('https://shop.example/a?x=1&y=2');
+    const opened = new URL(await openedFor(`https://shop.example/?to=${back}`));
+    expect(opened.searchParams.get('to')).toBe(
+      'https://shop.example/a?x=1&y=2',
+    );
+    expect(opened.searchParams.get('tx_hash')).toBe('0x1');
+  });
+
+  it('reads a link that was encoded twice, and one with a "%"', async () => {
+    expect(
+      await openedFor(encodeURIComponent('https://shop.example/done?o=1')),
+    ).toBe('https://shop.example/done?o=1&tx_hash=0x1&status=success');
+    expect(await openedFor('https://shop.example/100%?o=1')).toContain('o=1');
   });
 });

@@ -2,7 +2,9 @@
 <!--
   Android 12+ backup and device-to-device transfer rules (allowBackup is
   already false; this closes the transfer path and documents intent).
-  Excluded: the encrypted MMKV state store (files/mmkv), the Keystore-wrapped
+  Excluded: the encrypted MMKV state store (files/mmkv, and one that could not be
+  read), the open database of the Lightning library, the SQLite databases (texts of
+  reminders, older WalletConnect entries), the Keystore-wrapped
   secrets written by react-native-sensitive-info (sensitive_info.xml), and the
   legacy pre-RNSI-5 redux SharedPreferences. Keys in AndroidKeyStore never
   leave the device, so a copied ciphertext would be unreadable anyway; keeping
@@ -11,11 +13,17 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="mmkv/" />
+        <exclude domain="file" path="mmkv-unreadable/" />
+        <exclude domain="file" path="breezSdkSpark/" />
+        <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="sensitive_info.xml" />
         <exclude domain="sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="mmkv/" />
+        <exclude domain="file" path="mmkv-unreadable/" />
+        <exclude domain="file" path="breezSdkSpark/" />
+        <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="sensitive_info.xml" />
         <exclude domain="sharedpref" path="." />
     </device-transfer>

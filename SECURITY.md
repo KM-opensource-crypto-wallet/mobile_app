@@ -19,7 +19,7 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 
 ### Keys stay on the device
 
-- Recovery phrases and private keys are created or imported on the device and are never sent to our servers or to anyone else.
+- Recovery phrases and private keys are created or imported on the device and are never sent to our servers or to anyone else. They leave the device only in a Google Drive backup that you make yourself (see below).
 - The app sends public addresses, never keys, to the blockchain providers and services it uses to show balances and send transactions. Registering a wallet with our backend sends a SHA-256 hash of each of its addresses, the wallet's id and an id of this installation, which links the wallets registered from it. The hashes are not salted, so anyone who already knows an address can match it. We use them to credit the partner a user came from: a new installation is matched to a partner by IP address, and buy and sell orders by their address hash. Registrations stay on our backend when a wallet is hidden or deleted.
 
 ### Encrypted vault
@@ -28,6 +28,18 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 - The data key is itself encrypted with a key derived from the wallet password using PBKDF2-HMAC-SHA256 with 600,000 iterations. The password is never stored; a wrong password simply fails to decrypt.
 - The vault lives in the iOS Keychain or in Android storage protected by the Android Keystore.
 - The rest of the app's state (wallet names, addresses, settings, history) is stored in an AES-256-encrypted database whose random key is also kept in the Keychain or Keystore. Keys are stripped out of that state before it is written.
+
+### Google Drive backup (optional)
+
+- Only if you make a backup, the recovery phrases and private keys of the wallets you choose leave the device. They are encrypted first, with AES-256-GCM under a key derived from the backup password you set (PBKDF2-HMAC-SHA256, 100,000 iterations), and go from your device straight to your own Google Drive, not to us.
+- Whoever gets hold of that file can try passwords on it without a limit, so choose a long one that you use nowhere else.
+- Besides the phrases and keys, the encrypted file holds the chosen wallets' names, addresses, coins and settings, and the id of this installation.
+- Backups made by early versions have no backup password. They are only as safe as your Google account. The app can still restore them and then asks you to make a new one, which replaces the old file.
+
+### Data outside the encrypted database
+
+- **Lightning:** the library we use for Lightning (Breez SDK) keeps its own database, with your Lightning payments, invoices and deposits. It has no setting to encrypt it. It is protected like any other private file of an app, not by your password, and it stays when a single wallet is hidden or deleted: with access to these files, the Lightning payments of a hidden wallet can be read without its code. "Delete Account" in the menu removes it. On iPhone it can be part of a device backup.
+- **Reminders of scheduled payments:** the reminder is handed to the system as readable text (amount, coin and a shortened address), because the system shows it while the app is closed. It can appear on the lock screen; the notification settings of your phone decide that.
 
 ### Unlock and biometrics
 
@@ -38,7 +50,7 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 
 ### Device and backups
 
-- Android backup and device-transfer rules exclude the app's encrypted database and secure preferences.
+- Android backup and device-transfer rules exclude the app's encrypted database, all other databases, the Lightning data and secure preferences.
 - On iOS, the app's files are encrypted by the system and unreadable while the device is locked.
 
 ### Approving transactions
@@ -53,8 +65,10 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 
 ### Error reports
 
-- Crash and error reports are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts only after the user agrees; from then on it starts as the app launches, so errors during startup are reported too. The choice can be changed in Settings at any time; turning reports off stops Sentry. Deleting all data in Settings also clears the choice, and the app asks again.
-- Before anything is sent, reports are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and EVM wallet addresses.
+- Crash and error reports are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts only after the user agrees; from then on it starts as the app launches, so errors during startup are reported too. The choice can be changed in Settings at any time; turning reports off stops Sentry. "Delete Account" in the menu also clears the choice, and the app asks again.
+- Before anything is sent, reports are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and wallet addresses.
+- A report carries the Support ID shown in Contact Us, so that we can find it when you write to us. The transaction ID of a payment is included only when the payment failed.
+- The filter looks for the known forms of phrases, keys and addresses. It is a second line of defense, because a value in a form it does not know would get through.
 
 ### Limits
 

@@ -12,7 +12,7 @@ const POINTS = [
   },
   {
     icon: 'file-document-outline',
-    text: 'It includes the error, recent app activity, app version, device model and Support ID.',
+    text: 'It includes the error, recent app activity, the transaction ID of a failed payment, app version, device model and Support ID.',
   },
   {
     icon: 'shield-lock-outline',

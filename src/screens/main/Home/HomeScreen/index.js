@@ -64,7 +64,7 @@ import {
   getConversation,
   setSelectedConversation,
 } from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
-import {XMTP} from 'utils/xmtp';
+import {IS_CHAT_AVAILABLE, XMTP} from 'utils/xmtp';
 import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
 import {UNCLEAR_COIN_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
@@ -151,7 +151,7 @@ const HomeScreen = ({navigation, route}) => {
   const conversations = useSelector(getConversations, shallowEqual);
   const ethereumCoin = useSelector(getEthereumCoin, shallowEqual);
   const isBackup = useSelector(selectIsBackedUp);
-  const isChatOptionsEnabled = useSelector(isChatOptions);
+  const isChatOptionsEnabled = useSelector(isChatOptions) && IS_CHAT_AVAILABLE;
   const currentWallet = useSelector(selectCurrentWallet);
   const isAskedBackup = useSelector(isAskedBackedUpModal);
   const newsMessage = useSelector(getNewsMessage);
