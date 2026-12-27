@@ -435,6 +435,7 @@ const Transfer = ({navigation, route}) => {
   const fromScreen = route?.params?.fromScreen;
   const redirect_url = route?.params?.redirect_url;
   const meta = route?.params?.meta;
+  const isFromChat = route?.params?.isFromChat;
   // Set when a scheduled payment opened this screen ("Send now" or its
   // reminder): the occurrence this send pays.
   const scheduledPaymentId = route?.params?.scheduledPaymentId;
@@ -806,6 +807,7 @@ const Transfer = ({navigation, route}) => {
             data?.tx_hash,
             data?.status,
             meta,
+            {isFromChat},
           );
         } catch (error) {
           console.error('Failed to open redirect URL:', error);
@@ -817,6 +819,7 @@ const Transfer = ({navigation, route}) => {
       resumeFeePolling();
     }
   }, [
+    isFromChat,
     meta,
     redirect_url,
     submitTransferData,

@@ -11,7 +11,12 @@ import myStyles from './SortTransactionsStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import {useDispatch, useSelector} from 'react-redux';
-import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  getPendingTransactions,
+  getPendingTransactionsWithKey,
+  selectCurrentCoin,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {isPendingPaymentOfCoin} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 import {createPendingTransactionKey} from 'dok-wallet-blockchain-networks/helper';
 import {
   refreshCurrentCoin,
@@ -51,6 +56,7 @@ const SortTransactions = ({
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const currentCoin = useSelector(selectCurrentCoin);
+  const pendingTransactions = useSelector(getPendingTransactions);
   const dispatch = useDispatch();
 
   const [value, setValue] = useState(currentSort ?? 'Date Descending');
@@ -84,15 +90,14 @@ const SortTransactions = ({
       symbol: currentCoin?.symbol,
       address: currentCoin?.address,
     });
-    dispatch(setPendingTransactions({key, value: []}));
+    // Two tokens of one symbol share this list: those of the other one stay.
+    const others = getPendingTransactionsWithKey(
+      pendingTransactions,
+      key,
+    ).filter(saved => !isPendingPaymentOfCoin(saved, currentCoin));
+    dispatch(setPendingTransactions({key, value: others}));
     dispatch(refreshCurrentCoin({fetchTransaction: true}));
-  }, [
-    currentCoin?.address,
-    currentCoin?.chain_name,
-    currentCoin?.symbol,
-    dispatch,
-    hideModal,
-  ]);
+  }, [currentCoin, dispatch, hideModal, pendingTransactions]);
 
   return (
     <Modal

@@ -97,6 +97,19 @@ describe('openRedirectLink', () => {
     );
   });
 
+  it.each(['https://shop.example.com/done', 'kimlcards://done'])(
+    'asks before it opens %s from a chat',
+    async url => {
+      const opened = openRedirectLink(url, {isFromChat: true});
+      await flush();
+      expect(mockLinking.openURL).not.toHaveBeenCalled();
+      expect(mockAlert.alert.mock.calls[0][1]).toContain(url);
+      press('Cancel');
+      await expect(opened).resolves.toBe(false);
+      expect(mockLinking.openURL).not.toHaveBeenCalled();
+    },
+  );
+
   it('opens another app only after the user agrees', async () => {
     const opened = openRedirectLink('myshop://paid?order=7');
     await flush();

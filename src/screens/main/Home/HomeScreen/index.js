@@ -67,6 +67,7 @@ import {
 import {XMTP} from 'utils/xmtp';
 import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
+import {UNCLEAR_COIN_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
 import {
   getConversationName,
@@ -254,10 +255,18 @@ const HomeScreen = ({navigation, route}) => {
   useEffect(() => {
     setAddCoinModalVisible(false);
     if (paymentData?.address && paymentData?.currency) {
-      dispatch(searchAndAddCoins({currency: paymentData?.currency}))
+      dispatch(
+        searchAndAddCoins({
+          currency: paymentData.currency,
+          contract: paymentData.contract,
+        }),
+      )
         .unwrap()
         .then(data => {
-          if (data?.coinId) {
+          if (data?.isUnclear) {
+            showToast(UNCLEAR_COIN_TOAST);
+            dispatch(setPaymentData(null));
+          } else if (data?.coinId) {
             setTimeout(() => {
               const isOpened = openSendForm({
                 dispatch,

@@ -196,3 +196,41 @@ it('a hidden wallet that uses a contact keeps it when the contact is edited', as
   expect(payload).toMatchObject({id: 'c1', name: 'Anna'});
   expect(payload.wallets).toEqual(['w1', 'hidden']);
 });
+
+it('a code scanned while a contact is edited changes only its address', async () => {
+  const contact = {
+    id: 'c1',
+    name: 'Ann',
+    label: 'friend',
+    chain_name: 'ethereum',
+    chain_display_name: 'Ethereum',
+    address: '0x1111111111111111111111111111111111111111',
+    wallets: ['w1', 'hidden'],
+  };
+  const root = await render(
+    <AddAddress navigation={navigation} route={{params: contact}} />,
+  );
+  const qrAddress = '0x2222222222222222222222222222222222222222';
+  // The scanner comes back with values of its own only.
+  await act(async () =>
+    screen.update(
+      <AddAddress
+        navigation={navigation}
+        route={{params: {showModal: false, qrAddress}}}
+      />,
+    ),
+  );
+  const form = root.findByType(Formik).props.innerRef.current;
+  expect(form.values.address).toBe(qrAddress);
+  await act(() => root.findByType(Formik).props.onSubmit(form.values));
+  expect(mockDispatch.mock.lastCall[0]).toMatchObject({
+    type: expect.stringContaining('update'),
+    payload: {
+      id: 'c1',
+      name: 'Ann',
+      label: 'friend',
+      address: qrAddress,
+      wallets: ['w1', 'hidden'],
+    },
+  });
+});

@@ -5,6 +5,7 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import {
   TouchableOpacity,
@@ -106,26 +107,29 @@ const AddAddress = ({navigation, route}) => {
   const currentWallet = useSelector(selectCurrentWallet);
   const allCustomRPC = useSelector(selectAllCustomRpc);
   const allWallets = useSelector(selectVisibleWallets);
+  // The contact as it was opened: the scanner comes back with values of its
+  // own in place of these.
+  const [contact] = useState(route?.params);
   // Only the wallets the form lists.
   const listedIds = useMemo(
     () =>
-      route?.params?.wallets?.filter(id =>
+      contact?.wallets?.filter(id =>
         allWallets.some(wallet => wallet.clientId === id),
       ),
-    [allWallets, route?.params?.wallets],
+    [allWallets, contact],
   );
   const previousData = useMemo(() => {
     return {
-      id: route?.params?.id,
-      name: route?.params?.name,
-      label: route?.params?.label,
-      chain_name: route?.params?.chain_name,
-      chain_display_name: route?.params?.chain_display_name,
-      isEVM: route?.params?.isEVM,
-      address: route?.params?.address,
+      id: contact?.id,
+      name: contact?.name,
+      label: contact?.label,
+      chain_name: contact?.chain_name,
+      chain_display_name: contact?.chain_display_name,
+      isEVM: contact?.isEVM,
+      address: contact?.address,
       wallets: listedIds,
     };
-  }, [listedIds, route?.params]);
+  }, [listedIds, contact]);
 
   const walletData = useMemo(() => {
     return allWallets.map(wallet => {
@@ -195,9 +199,8 @@ const AddAddress = ({navigation, route}) => {
               // A hidden wallet that uses the contact keeps it.
               wallets: [
                 ...(selectedWallets?.map(item => item.clientId) || []),
-                ...(route?.params?.wallets?.filter(
-                  id => !listedIds.includes(id),
-                ) || []),
+                ...(contact?.wallets?.filter(id => !listedIds.includes(id)) ||
+                  []),
               ],
               label,
               chain_display_name,
@@ -225,7 +228,7 @@ const AddAddress = ({navigation, route}) => {
       listedIds,
       navigation,
       previousData?.id,
-      route?.params?.wallets,
+      contact,
     ],
   );
 

@@ -17,8 +17,10 @@ import {
 import * as Animatable from 'react-native-animatable';
 import myStyles from './ScannerStyles';
 import {ThemeContext} from 'theme/ThemeContext';
-import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
-import {PAYMENT_LINK_CONFLICT_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
+import {
+  parseCryptoQrCodeString,
+  PAYMENT_LINK_CONFLICT_TOAST,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getQrCoinCandidates, getQrCoinLabel} from 'utils/qrScan';
@@ -124,6 +126,7 @@ const Scanner = ({navigation, route}) => {
             qrScheme: coinObj?.scheme,
             qrAddress: coinObj?.address,
             qrAmount: coinObj?.parameters?.amount,
+            qrSplToken: coinObj?.parameters?.['spl-token'],
             ...(coinObj?.memo ? {memo: coinObj.memo} : {}),
             newDateToString: new Date().toISOString(),
           },
@@ -155,10 +158,10 @@ const Scanner = ({navigation, route}) => {
         });
       } else if (
         ADDRESS_PAGES.includes(page) &&
-        parseCryptoQrCodeString(data)?.hasConflict
+        parseCryptoQrCodeString(data).refusal
       ) {
         isClosing.current = true;
-        showToast(PAYMENT_LINK_CONFLICT_TOAST);
+        showToast(parseCryptoQrCodeString(data).refusal);
         navigation.goBack();
       } else if (page === 'ManageCoins') {
         const coinObj = parseCryptoQrCodeString(data);
@@ -209,7 +212,11 @@ const Scanner = ({navigation, route}) => {
         });
       } else if (page === 'Home') {
         const coinObj = parseCryptoQrCodeString(data);
-        const candidates = getQrCoinCandidates(allUserCoins, coinObj?.scheme);
+        const candidates = getQrCoinCandidates(
+          allUserCoins,
+          coinObj?.scheme,
+          coinObj?.parameters?.['spl-token'],
+        );
         if (candidates.length > 1) {
           // Several networks have this ticker: the user picks, the scanner
           // never does.

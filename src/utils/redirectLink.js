@@ -7,6 +7,8 @@ import {Alert, Linking} from 'react-native';
  * before it is opened:
  *  - an https link opens directly;
  *  - the link of a known partner app opens directly;
+ *  - when the payment link came in a chat, both open only after the user
+ *    agrees: there the user was on no page to go back to;
  *  - a link into any other app opens only after the user agrees;
  *  - link types that do something else than open a page or an app, and the
  *    wallet's own links, are not opened at all.
@@ -82,7 +84,7 @@ const askToOpen = (link, scheme) =>
   new Promise(resolve => {
     const shown = link.length > 80 ? `${link.slice(0, 80)}…` : link;
     Alert.alert(
-      scheme === 'http' ? 'Open this page?' : 'Open another app?',
+      scheme.startsWith('http') ? 'Open this page?' : 'Open another app?',
       `This payment request asks to go back to:\n\n${shown}`,
       [
         {text: 'Cancel', style: 'cancel', onPress: () => resolve(false)},
@@ -96,7 +98,7 @@ const askToOpen = (link, scheme) =>
  * Opens a return link when it may be opened. Resolves true when it was
  * opened, false when it was refused or the user said no.
  */
-export const openRedirectLink = async url => {
+export const openRedirectLink = async (url, {isFromChat} = {}) => {
   const {kind, scheme} = classifyRedirectLink(url);
   if (kind === REDIRECT_LINK_KINDS.REFUSED) {
     console.warn('return link not opened: link type not allowed');
@@ -104,7 +106,7 @@ export const openRedirectLink = async url => {
   }
   const link = url.trim();
   if (
-    kind === REDIRECT_LINK_KINDS.CONFIRM &&
+    (isFromChat || kind === REDIRECT_LINK_KINDS.CONFIRM) &&
     !(await askToOpen(link, scheme))
   ) {
     return false;

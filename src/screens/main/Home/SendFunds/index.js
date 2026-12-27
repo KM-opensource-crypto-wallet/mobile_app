@@ -66,6 +66,7 @@ const SendFunds = ({navigation, route}) => {
     newDateToString: newDate,
     redirect_url,
     meta,
+    isFromChat,
   } = route?.params || {};
   const fieldDisable = parseBoolean(route?.params?.fieldDisable);
   // A scanned code for another coin leaves the form without an amount and
@@ -134,6 +135,7 @@ const SendFunds = ({navigation, route}) => {
       fromScreen: 'SendFunds',
       redirect_url,
       meta,
+      isFromChat,
     });
   };
 

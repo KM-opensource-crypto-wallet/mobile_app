@@ -180,7 +180,7 @@ export const amountValidation = Yup.object().shape({
     .typeError('amount must be number')
     .positive('amount must be positive')
     .required('amount cannot be empty'),
-  selectedCoin: Yup.object().required('Coin is required'),
+  selectedCoin: Yup.mixed().required('Coin is required'),
 });
 
 export const sellCryptoValidation = Yup.object().shape({

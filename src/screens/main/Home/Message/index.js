@@ -429,7 +429,11 @@ const Message = ({navigation}) => {
               const data = parsePaymentUrl(url);
               if (data) {
                 dispatch(
-                  setPaymentData({...data, date: new Date().toISOString()}),
+                  setPaymentData({
+                    ...data,
+                    isFromChat: true,
+                    date: new Date().toISOString(),
+                  }),
                 );
               }
             } catch (e) {
