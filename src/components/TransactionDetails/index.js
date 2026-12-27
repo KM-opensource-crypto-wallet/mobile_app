@@ -321,7 +321,11 @@ const TransactionDetails = ({route, navigation}) => {
         <>
           <View style={styles.divider} />
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>Tx Hash</Text>
+            <Text style={styles.rowLabel}>
+              {currentCoin?.chain_name === 'bitcoin_lightning'
+                ? 'Payment ID'
+                : 'Tx Hash'}
+            </Text>
             <CopyRow value={transaction.link} styles={styles} theme={theme} />
           </View>
         </>

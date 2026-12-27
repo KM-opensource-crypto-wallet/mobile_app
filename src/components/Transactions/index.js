@@ -15,6 +15,7 @@ import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/se
 import {currencySymbol} from 'data/currency';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import dayjs from 'dayjs';
+import BigNumber from 'bignumber.js';
 import {
   isPendingTransactionSupportedChain,
   isTransactionListNotSupported,
@@ -88,8 +89,9 @@ const truncateAmount = amount => {
     return '0';
   }
   const abs = Math.abs(num);
+  // Written out: "7.7e-7" does not read as an amount.
   if (abs < 0.000001) {
-    return num.toExponential(2);
+    return new BigNumber(amount).precision(3, BigNumber.ROUND_DOWN).toFixed();
   }
   if (abs < 1) {
     return parseFloat(num.toFixed(6)).toString();

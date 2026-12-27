@@ -14,7 +14,7 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
       }
     },
   },
-  ReceivePaymentMethod: {},
+  ReceivePaymentMethod: {SparkAddress: class {}},
   SendPaymentMethod: {
     Bolt11Invoice: class {
       constructor(inner) {
@@ -745,5 +745,63 @@ describe('waitForLightningConfirmation', () => {
   it('reports a payment that failed as an answer', async () => {
     const getPayment = jest.fn().mockResolvedValue(payment(2));
     await expect(run(getPayment)).resolves.toEqual({status: 'failed'});
+  });
+});
+
+// What the history shows of the library's own words for direction and outcome.
+describe('Lightning history', () => {
+  const payment = extra => ({
+    id: 'payment',
+    amount: 5000,
+    timestamp: 1700000000,
+    status: 0,
+    paymentType: 1,
+    details: {},
+    ...extra,
+  });
+  const read = async item => {
+    const service = load();
+    service.connect.mockImplementation(async () => ({
+      listPayments: async () => ({payments: [item]}),
+      getPayment: async () => ({payment: item}),
+      receivePayment: async () => ({paymentRequest: 'spark1own'}),
+    }));
+    const [row] = await service.getLightningTransactions('wallet-a');
+    const {data} = await service.getLightningTransaction('wallet-a', 'payment');
+    return [row, data];
+  };
+
+  it.each([
+    ['done', 0, 'SUCCESS'],
+    ['waiting', 1, 'Pending'],
+    ['failed', 2, 'FAILED'],
+  ])('says that a payment is %s', async (_, status, expected) => {
+    const [row, data] = await read(payment({status}));
+    expect(row.status).toBe(expected);
+    expect(data.status).toBe(expected);
+  });
+
+  // The page takes an answer only when it names the payment as the list does.
+  it('names a payment the same way on the list and on its page', async () => {
+    const [row, data] = await read(
+      payment({
+        details: {txId: 'network id', inner: {paymentHash: 'network id'}},
+      }),
+    );
+    expect(row.link).toBe('payment');
+    expect(data.link).toBe('payment');
+  });
+
+  // The screens take 1 as received.
+  it.each([
+    ['received', 1, 1],
+    ['sent', 0, 0],
+  ])('says that a payment was %s', async (_, paymentType, expected) => {
+    const [row, data] = await read(payment({paymentType}));
+    expect(row.paymentType).toBe(expected);
+    // The page keeps the row it was opened with.
+    expect(data.isStatusOnly).toBe(true);
+    expect(row[expected ? 'to' : 'from']).toBe('spark1own');
+    expect(row[expected ? 'from' : 'to']).toBeNull();
   });
 });

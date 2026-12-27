@@ -33,7 +33,10 @@ import {
   isPendingTransactionSupportedChain,
   isTransactionListLimit100,
 } from 'dok-wallet-blockchain-networks/helper';
-import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
+import {
+  isHiddenAsSmall,
+  isSettledStatus,
+} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import Loading from 'components/Loading';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
@@ -138,17 +141,7 @@ const TransactionList = () => {
             return false;
           }
         }
-        if (
-          hideSmallTxValue &&
-          currencyRate &&
-          tx.transactionType === 'regular'
-        ) {
-          const usdValue = Number(tx.amount) * Number(currencyRate);
-          if (usdValue < 1) {
-            return false;
-          }
-        }
-        return true;
+        return !(hideSmallTxValue && isHiddenAsSmall(tx, currencyRate));
       });
 
       return filtered.sort((a, b) => {

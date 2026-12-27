@@ -1,0 +1,140 @@
+/**
+ * "Hide transactions under 1 dollar" is on from the start. It must not hide a
+ * payment that still waits: Speed up and Cancel are reached through this list
+ * only. Very small amounts are written out.
+ *
+ *   npx jest src/screens/main/Home/TransactionList/index.test.js
+ */
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import {Text} from 'react-native';
+import {ThemeContext} from 'theme/ThemeContext';
+import TransactionList from './index';
+
+let mockState;
+
+jest.mock('assets/images/icons/filter-list.svg', () => 'FilterIcon');
+jest.mock('assets/images/send//trans.svg', () => 'TransactionsIcon');
+jest.mock('utils/wlData', () => ({WL_APP_NAME: 'Test'}));
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(mockState),
+  useDispatch: () => action => action,
+}));
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({navigate: jest.fn()}),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    selectCurrentCoin: state => state.coin,
+    selectTransactionsByType: () => state => state.coin.transactions,
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  refreshCurrentCoin: () => ({unwrap: async () => ({})}),
+  sendPendingTransactions: jest.fn(),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector',
+  () => ({getPendingTransferData: () => mockState.pending}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice',
+  () => ({calculateEstimateFeeForPendingTransaction: jest.fn()}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({
+    getLocalCurrency: () => 'USD',
+    getHideSmallTransactions: () => true,
+  }),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSlice',
+  () => ({
+    setHideSmallTransactions: jest.fn(),
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/helper', () => ({
+  getAddressDetailsUrl: jest.fn(),
+  isBitcoinChain: () => false,
+  isPendingTransactionSupportedChain: () => true,
+  isTransactionListLimit100: () => false,
+  isTransactionListNotSupported: () => false,
+}));
+jest.mock('components/SortTransactions', () => () => null);
+jest.mock('components/ModalCancelPendingTransaction', () => () => null);
+jest.mock('components/Spinner', () => () => null);
+jest.mock('components/Loading', () => () => null);
+jest.mock('components/DokSafeAreaView', () => ({
+  DokSafeAreaView: ({children}) => children,
+}));
+jest.mock('utils/common', () => ({}));
+jest.mock('utils/inAppBrowser', () => ({openInAppBrowser: jest.fn()}));
+
+const row = (amount, extra) => ({
+  amount,
+  date: 1700000000000,
+  status: 'SUCCESS',
+  totalCourse: '0.00',
+  transactionType: 'regular',
+  from: 'me',
+  to: 'a',
+  ...extra,
+});
+let screen;
+afterEach(() => {
+  act(() => screen.unmount());
+});
+
+const open = async (transactions, currencyRate) => {
+  mockState = {
+    pending: {},
+    coin: {
+      _id: '1',
+      chain_name: 'ethereum',
+      type: 'coin',
+      symbol: 'ETH',
+      address: 'me',
+      currencyRate,
+      transactions,
+    },
+  };
+  await act(async () => {
+    screen = TestRenderer.create(
+      <ThemeContext.Provider value={{theme: {}}}>
+        <TransactionList />
+      </ThemeContext.Provider>,
+    );
+  });
+  return screen.root
+    .findAllByType(Text)
+    .map(({props}) => [].concat(props.children).join(''));
+};
+
+it('hides small payments, but none that still waits', async () => {
+  const texts = await open(
+    [
+      row('7'),
+      row('0.1'),
+      row('0.2', {status: 'PENDING'}),
+      row('0.3', {status: 'QUEUE'}),
+    ],
+    2,
+  );
+  expect(texts.filter(text => text.endsWith(' ETH')).sort()).toEqual([
+    '-0.2 ETH',
+    '-0.3 ETH',
+    '-7 ETH',
+  ]);
+  expect(texts).toContain('Speed Up');
+});
+
+it.each([
+  ['0.000000774', '-0.000000774 ETH'],
+  ['0.000000000000001239', '-0.00000000000000123 ETH'],
+  ['0.0000015', '-0.000002 ETH'],
+  ['1234.5678', '-1234.57 ETH'],
+])('writes the amount %s out', async (amount, text) => {
+  expect(await open([row(amount)], undefined)).toContain(text);
+});

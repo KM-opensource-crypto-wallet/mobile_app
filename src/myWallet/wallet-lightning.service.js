@@ -495,6 +495,13 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
   });
 };
 
+const PAYMENT_STATUSES = {
+  [PaymentStatus.Completed]: 'SUCCESS',
+  [PaymentStatus.Failed]: 'FAILED',
+};
+const readPaymentStatus = payment =>
+  PAYMENT_STATUSES[payment?.status] ?? 'Pending';
+
 export const getLightningTransactions = async phrase => {
   try {
     const sdk = await connectToSdk(phrase);
@@ -514,13 +521,12 @@ export const getLightningTransactions = async phrase => {
     const transactions = response.payments;
     if (Array.isArray(transactions)) {
       return transactions.map(item => {
-        const txHash = item?.id;
-        item?.details.inner?.txId || item?.details.inner?.paymentHash || 'N/A';
         return {
           amount: item.amount,
-          link: txHash,
+          // The page asks for the payment by this id.
+          link: item.id,
           url: null,
-          status: item?.status ? 'Pending' : 'SUCCESS',
+          status: readPaymentStatus(item),
           date: Number(item?.timestamp) * 1000,
           from: item.paymentType === 1 ? null : address,
           to: item.paymentType === 1 ? address : null,
@@ -545,24 +551,9 @@ export const getLightningTransaction = async (phrase, txHash) => {
     const item = response?.payment;
     if (!item) return null;
 
-    const hash =
-      item?.details?.inner?.txId ||
-      item?.details?.inner?.paymentHash ||
-      item?.id ||
-      'N/A';
-
+    // The page keeps the rest of the row it was opened with.
     return {
-      data: {
-        amount: item.amount,
-        link: hash,
-        url: null,
-        status: item?.status ? 'Pending' : 'SUCCESS',
-        date: Number(item?.timestamp) * 1000,
-        from: item.paymentType === 1 ? null : undefined,
-        to: item.paymentType === 1 ? undefined : null,
-        paymentType: item.paymentType,
-        totalCourse: '0$',
-      },
+      data: {isStatusOnly: true, link: txHash, status: readPaymentStatus(item)},
     };
   } catch (error) {
     console.error(
