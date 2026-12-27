@@ -1,16 +1,18 @@
 import {memo} from 'react';
 import {View, Text, ActivityIndicator, Modal} from 'react-native';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import myStyles from './FetchCoinLoaderStyles';
 
 const FetchCoinLoader = ({visible, theme}) => {
   const styles = myStyles(theme);
+  const isShown = useVisibleUnlessLocked(visible);
 
-  if (!visible) {
+  if (!isShown) {
     return null;
   }
 
   return (
-    <Modal visible={visible} transparent={true} onRequestClose={() => {}}>
+    <Modal visible={isShown} transparent={true} onRequestClose={() => {}}>
       <View style={styles.overlay}>
         <View style={styles.container}>
           <ActivityIndicator size="large" color={theme.background} />

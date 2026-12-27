@@ -44,11 +44,15 @@ import {
   handleAttempts,
   setLastAttempt,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
-import {getLastAttempt} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
+import {
+  getIsWipeDue,
+  getLastAttempt,
+} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {useNavigation} from '@react-navigation/native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
 import {addBreadcrumb, captureError} from 'services/logger';
+import {wipeAccountAndRestart} from 'utils/wipeAccount';
 import {BIOMETRIC_OUTCOMES, biometricGate} from 'security/biometricPromptGate';
 
 const LoginComponent = ({onClose, visible}) => {
@@ -71,10 +75,25 @@ const LoginComponent = ({onClose, visible}) => {
   const [biometricReady, setBiometricReady] = useState(false);
   const fingerprint = useSelector(isFingerprint);
   const isNoAppUpdate = useSelector(isNoUpdateAvailable);
+  // One password at a time: with "Wallet Reset on Failure" every wrong one
+  // counts, and one typo must not count as many as the button was pressed.
+  const isChecking = useRef(false);
   const appState = useRef(AppState.currentState);
   const rateLimitCheck = useSelector(isWalletReset);
 
   const lastAttempt = useSelector(getLastAttempt);
+
+  // Too many wrong passwords, now or before the app was closed during the wipe:
+  // no other guess, and no fingerprint. Ends with a restart of the app.
+  const isWipeDue = useSelector(getIsWipeDue);
+  useEffect(() => {
+    if (isWipeDue) {
+      setBlocked(
+        'Too many wrong passwords. The wallets are being deleted from this device.',
+      );
+      wipeAccountAndRestart({dispatch, reason: 'failed_attempts'});
+    }
+  }, [dispatch, isWipeDue]);
 
   const redirectSuccess = useCallback(() => {
     addBreadcrumb('auth', 'unlock', {via: onClose ? 'modal' : 'screen'});
@@ -110,7 +129,7 @@ const LoginComponent = ({onClose, visible}) => {
   // (and Android's lockout-recovery PIN screen) pause/resume the activity, so
   // an unguarded foreground trigger looped prompt → PIN → prompt.
   const handleFingerprintAuth = useCallback(async () => {
-    if (!fingerprint || !isNoAppUpdate) {
+    if (!fingerprint || !isNoAppUpdate || isWipeDue) {
       return;
     }
     if (!biometricGate.begin()) {
@@ -181,6 +200,7 @@ const LoginComponent = ({onClose, visible}) => {
   }, [
     fingerprint,
     isNoAppUpdate,
+    isWipeDue,
     dispatch,
     hasWallet,
     redirectSuccess,
@@ -215,7 +235,7 @@ const LoginComponent = ({onClose, visible}) => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
-  const handleSubmit = useCallback(
+  const checkPassword = useCallback(
     async values => {
       Keyboard.dismiss();
       let unlocked = false;
@@ -262,9 +282,9 @@ const LoginComponent = ({onClose, visible}) => {
           onClose?.();
         }
       } else if (rateLimitCheck) {
-        const resp = await dispatch(handleAttempts({navigation})).unwrap();
-        if (resp?.successful_deleted) {
-          onClose?.();
+        const resp = await dispatch(handleAttempts()).unwrap();
+        if (resp?.isWipeDue) {
+          return;
         }
         setWrong(true);
         dispatch(loadingOff());
@@ -274,6 +294,20 @@ const LoginComponent = ({onClose, visible}) => {
       }
     },
     [dispatch, hasWallet, navigation, onClose, rateLimitCheck, redirectSuccess],
+  );
+  const handleSubmit = useCallback(
+    async values => {
+      if (isChecking.current || isWipeDue) {
+        return;
+      }
+      isChecking.current = true;
+      try {
+        await checkPassword(values);
+      } finally {
+        isChecking.current = false;
+      }
+    },
+    [checkPassword, isWipeDue],
   );
   return (
     <SafeAreaView style={styles.safeAreaView}>

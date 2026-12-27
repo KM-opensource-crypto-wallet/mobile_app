@@ -47,6 +47,7 @@ jest.mock('services/logger', () => ({
 
 import {clearErrorReportingChoice} from 'services/logger';
 import {wipeAllLocalData} from 'redux/storage/wipe';
+import {RESTORE_ATTEMPT_KEYS} from 'security/restoreAttempts';
 
 const IDS = [
   'integrity_ios_key_id',
@@ -79,5 +80,13 @@ describe('wipeAllLocalData and the app check', () => {
     await expect(wipeAllLocalData()).rejects.toThrow('keystore busy');
     expect(left()).not.toContain('integrity_android_key_id');
     expect(clearErrorReportingChoice).toHaveBeenCalled();
+  });
+
+  // Otherwise the next account would start with the waiting time of this one.
+  it('removes the count of wrong passwords of the restore screen', async () => {
+    const keys = Object.values(RESTORE_ATTEMPT_KEYS);
+    keys.forEach(key => mockItems.set(key, '7'));
+    await wipeAllLocalData();
+    expect(keys.filter(key => mockItems.has(key))).toEqual([]);
   });
 });

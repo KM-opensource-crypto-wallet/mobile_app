@@ -113,27 +113,22 @@ const AddCustomRPC = ({navigation, route}) => {
           });
           return;
         }
-        // The picker only lists visible wallets, but the existing
-        // association set may include hidden (locked) wallets. updateCustomRpc
-        // rebuilds the chain's entries from this payload, so carry those
-        // unpickable IDs forward or their association is silently dropped.
-        const pickerClientIds = new Set(
-          (values?.wallets || []).map(item => item.clientId),
-        );
-        const preservedClientIds = (previousData?.wallets || []).filter(
-          clientId => !pickerClientIds.has(clientId),
-        );
         const payload = {
           chain_name,
           chain_display_name,
           customRpcUrl,
-          wallets: [
-            ...(selectedWallets?.map(item => item.clientId) || []),
-            ...preservedClientIds,
-          ],
+          wallets: selectedWallets?.map(item => item.clientId) || [],
         };
         if (previousData?.chain_name) {
-          dispatch(updateCustomRpc(payload));
+          dispatch(
+            updateCustomRpc({
+              ...payload,
+              edited: {
+                chain_name: previousData.chain_name,
+                wallets: previousData.wallets,
+              },
+            }),
+          );
         } else {
           dispatch(addCustomRpc(payload));
         }

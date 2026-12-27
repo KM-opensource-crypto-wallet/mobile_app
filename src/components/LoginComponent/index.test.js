@@ -1,11 +1,13 @@
 /**
- * The lock window after a fingerprint sign-in: it closes, also for someone
- * who has hidden wallets only and is sent to create or import one.
+ * The lock window. After a fingerprint sign-in it closes, also for someone
+ * who has hidden wallets only and is sent to create or import one. Wrong
+ * passwords are counted one by one, and the last one removes the account.
  *
  *   npx jest src/components/LoginComponent
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Formik} from 'formik';
 import {Provider} from 'react-redux';
 import {configureStore} from '@reduxjs/toolkit';
 import LoginComponent from 'components/LoginComponent';
@@ -42,16 +44,32 @@ jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
 }));
+const mockUnlock = jest.fn(async () => {});
+const mockAttempts = jest.fn();
+const mockWipe = jest.fn(async () => {});
+let mockIsResetOn = false;
+jest.mock('utils/wipeAccount', () => ({
+  wipeAccountAndRestart: (...args) => mockWipe(...args),
+}));
 jest.mock('security/unlockFlow', () => ({
   UNLOCK_ERROR_CODES: {},
   getBiometricUnlockState: async () => 'ready',
-  isInvalidPassword: () => false,
+  isInvalidPassword: error => error?.code === 'invalid_password',
   unlockWithBiometric: () => async () => {},
-  unlockWithPassword: () => async () => {},
+  unlockWithPassword: password => () => mockUnlock(password),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
   fingerprintAuthSuccess: mockAction('fingerprint'),
-  handleAttempts: mockAction('attempts'),
+  // The real one notes the wipe before it answers.
+  handleAttempts: () => dispatch => ({
+    unwrap: async () => {
+      const answer = mockAttempts();
+      if (answer?.isWipeDue) {
+        dispatch({type: 'auth/setWipeDue'});
+      }
+      return answer;
+    },
+  }),
   loadingOff: mockAction('loadingOff'),
   loadingOn: mockAction('loadingOn'),
   logInSuccess: mockAction('logIn'),
@@ -59,11 +77,15 @@ jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
   setLastAttempt: mockAction('lastAttempt'),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSelectors', () => ({
+  getIsWipeDue: state => state.auth.isWipeDue,
   getLastAttempt: () => null,
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
-  () => ({isFingerprint: () => true, isWalletReset: () => false}),
+  () => ({
+    isFingerprint: () => !mockIsResetOn,
+    isWalletReset: () => mockIsResetOn,
+  }),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
@@ -78,22 +100,30 @@ const hidden = {
   hideSettings: {isHidden: true},
 };
 
-const signInWithFingerprint = async allWallets => {
+let mockIsWipeDue = false;
+const openLock = async allWallets => {
   const wallets = {allWallets, currentWalletClientId: allWallets[0]?.clientId};
-  const store = configureStore({reducer: {wallets: () => wallets}});
+  const auth = (state = {isWipeDue: mockIsWipeDue}, {type}) =>
+    type === 'auth/setWipeDue' ? {isWipeDue: true} : state;
+  const store = configureStore({reducer: {auth, wallets: () => wallets}});
   const onClose = jest.fn();
+  let screen;
   await act(async () => {
-    TestRenderer.create(
+    screen = TestRenderer.create(
       <Provider store={store}>
         <LoginComponent onClose={onClose} visible />
       </Provider>,
     );
   });
-  return onClose;
+  return {onClose, screen};
 };
+const signInWithFingerprint = async allWallets =>
+  (await openLock(allWallets)).onClose;
 
 beforeEach(() => {
-  mockReset.mockClear();
+  jest.clearAllMocks();
+  mockIsResetOn = false;
+  mockIsWipeDue = false;
   biometricGate.__resetForTests();
 });
 
@@ -108,4 +138,65 @@ it.each([
 ])('closes over the page to create a wallet: %s', async (_, wallets) => {
   expect(await signInWithFingerprint(wallets)).toHaveBeenCalledTimes(1);
   expect(mockReset.mock.lastCall[0].routes[0].name).toBe('ResetWallet');
+});
+
+it('no fingerprint opens a wallet that is being deleted', async () => {
+  mockIsWipeDue = true;
+  expect(await signInWithFingerprint([open])).not.toHaveBeenCalled();
+  expect(mockWipe).toHaveBeenCalledTimes(1);
+});
+
+describe('with "Wallet Reset on Failure" on', () => {
+  const wrongPassword = {code: 'invalid_password'};
+  const enterPassword = async () => {
+    mockIsResetOn = true;
+    const {onClose, screen} = await openLock([open]);
+    const form = screen.root.findByType(Formik);
+    return {onClose, submit: () => form.props.onSubmit({password: 'typo'})};
+  };
+
+  it('pressing the button several times counts one wrong password', async () => {
+    let answer;
+    mockUnlock.mockReturnValueOnce(
+      new Promise((_, reject) => (answer = () => reject(wrongPassword))),
+    );
+    const {submit} = await enterPassword();
+    await act(async () => {
+      const running = [submit(), submit(), submit()];
+      answer();
+      await Promise.all(running);
+    });
+    expect(mockUnlock).toHaveBeenCalledTimes(1);
+    expect(mockAttempts).toHaveBeenCalledTimes(1);
+    expect(mockWipe).not.toHaveBeenCalled();
+    // The next one is checked again.
+    mockUnlock.mockImplementationOnce(() => Promise.reject(wrongPassword));
+    await act(() => submit());
+    expect(mockAttempts).toHaveBeenCalledTimes(2);
+  });
+
+  it('the last wrong password removes the account, like "Delete all data"', async () => {
+    mockUnlock.mockImplementationOnce(() => Promise.reject(wrongPassword));
+    mockAttempts.mockReturnValueOnce({isWipeDue: true});
+    const {onClose, submit} = await enterPassword();
+    await act(() => submit());
+    expect(mockWipe).toHaveBeenCalledTimes(1);
+    expect(mockWipe).toHaveBeenCalledWith({
+      dispatch: expect.any(Function),
+      reason: 'failed_attempts',
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    // No other guess while it runs.
+    await act(() => submit());
+    expect(mockUnlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on with the wipe when the app was closed during it', async () => {
+    mockIsWipeDue = true;
+    const {onClose, submit} = await enterPassword();
+    expect(mockWipe).toHaveBeenCalledTimes(1);
+    await act(() => submit());
+    expect(mockUnlock).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

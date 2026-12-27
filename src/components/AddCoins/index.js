@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 import {ThemeContext} from 'theme/ThemeContext';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import myStyles from './AddCoinsStyles';
 
 import {useNavigation} from '@react-navigation/native';
@@ -31,6 +32,7 @@ const AddCoins = ({visible, hideModal}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
 
+  const isShown = useVisibleUnlessLocked(visible);
   const paymentData = useSelector(getPaymentData);
   const loading = useSelector(getCurrencyLoading);
   const missingCoins = useSelector(getMissingCoins);
@@ -95,7 +97,7 @@ const AddCoins = ({visible, hideModal}) => {
   return (
     <Modal
       transparent
-      visible={visible}
+      visible={isShown}
       statusBarTranslucent
       animationType="slide"
       onDismiss={handleDismiss}>

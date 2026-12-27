@@ -65,7 +65,7 @@ jest.mock(
   () => ({
     selectExchangeAmountFrom: () => null,
     selectExchangeAmountTo: () => null,
-    selectExchangeFromAsset: () => null,
+    selectExchangeFromAsset: () => mockState.fromAsset ?? null,
     selectExchangeFromWallet: () => null,
     selectExchangeLoading: () => false,
     selectExchangeToAddress: () => null,
@@ -298,6 +298,18 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({}, 'SellCrypto');
   expect(texts().join('\n')).toContain('4001.00');
+});
+
+it('offers no payment when a wallet of the swap was hidden meanwhile', async () => {
+  const closed = 'The swap was closed';
+  const fromAsset = {symbol: 'ETH', chain_display_name: 'Ethereum'};
+  await open({success: true, fromAsset}, 'Exchange');
+  expect(texts().join('\n')).not.toContain(closed);
+  expect(confirm().props.disabled).toBe(false);
+  await change({fromAsset: null}, 'Exchange');
+  expect(texts().join('\n')).toContain(closed);
+  expect(texts().join('\n')).not.toContain('undefined');
+  expect(confirm().props.disabled).toBe(true);
 });
 
 it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {

@@ -105,6 +105,15 @@ const AddAddress = ({navigation, route}) => {
   const styles = myStyles(theme);
   const currentWallet = useSelector(selectCurrentWallet);
   const allCustomRPC = useSelector(selectAllCustomRpc);
+  const allWallets = useSelector(selectVisibleWallets);
+  // Only the wallets the form lists.
+  const listedIds = useMemo(
+    () =>
+      route?.params?.wallets?.filter(id =>
+        allWallets.some(wallet => wallet.clientId === id),
+      ),
+    [allWallets, route?.params?.wallets],
+  );
   const previousData = useMemo(() => {
     return {
       id: route?.params?.id,
@@ -114,11 +123,10 @@ const AddAddress = ({navigation, route}) => {
       chain_display_name: route?.params?.chain_display_name,
       isEVM: route?.params?.isEVM,
       address: route?.params?.address,
-      wallets: route?.params?.wallets,
+      wallets: listedIds,
     };
-  }, [route?.params]);
+  }, [listedIds, route?.params]);
 
-  const allWallets = useSelector(selectVisibleWallets);
   const walletData = useMemo(() => {
     return allWallets.map(wallet => {
       return {
@@ -184,7 +192,13 @@ const AddAddress = ({navigation, route}) => {
               address,
               chain_name,
               isEVM: isEvm && values?.isEVMCheckbox,
-              wallets: selectedWallets?.map(item => item.clientId),
+              // A hidden wallet that uses the contact keeps it.
+              wallets: [
+                ...(selectedWallets?.map(item => item.clientId) || []),
+                ...(route?.params?.wallets?.filter(
+                  id => !listedIds.includes(id),
+                ) || []),
+              ],
               label,
               chain_display_name,
             };
@@ -208,8 +222,10 @@ const AddAddress = ({navigation, route}) => {
       currentWallet?.clientId,
       currentWallet?.phrase,
       dispatch,
+      listedIds,
       navigation,
       previousData?.id,
+      route?.params?.wallets,
     ],
   );
 

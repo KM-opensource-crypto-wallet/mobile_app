@@ -1,4 +1,10 @@
-import React, {useState, useEffect, useCallback, useContext} from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useContext,
+  useRef,
+} from 'react';
 import {TouchableOpacity, View, Text, Keyboard} from 'react-native';
 import {TextInput} from 'react-native-paper';
 import {Formik} from 'formik';
@@ -64,12 +70,19 @@ export const VerifyLoginScreen = ({navigation, route}) => {
     }
   }, [isFinger, handleFingerprintAuth]);
 
+  // One password at a time: one typo must not count as often as it was sent.
+  const isChecking = useRef(false);
   const handleSubmit = async values => {
+    if (isChecking.current) {
+      return;
+    }
+    isChecking.current = true;
     dispatch(loadingOn());
     Keyboard.dismiss();
     // Verified by unwrapping the vault key, not by comparing a stored value.
     // Wrong passwords in a row make the next try wait.
     const {ok, waitSeconds} = await verifySecretAccessPassword(values.password);
+    isChecking.current = false;
     if (ok) {
       setWaitMessage(null);
       dispatch(loadingOff());

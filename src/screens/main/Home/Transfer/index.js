@@ -845,7 +845,10 @@ const Transfer = ({navigation, route}) => {
     transferData,
     transferContext.amountForSend,
   );
+  // A wallet of the swap hid itself meanwhile: the form is empty.
+  const isSwapClosed = isExchangeScreen && !selectedFromAsset;
   const isDisabled =
+    isSwapClosed ||
     !!orderProblem ||
     isBalanceNotAvailable(
       transferData?.selectedUTXOsValue || balance,
@@ -956,6 +959,15 @@ const Transfer = ({navigation, route}) => {
   };
 
   const renderExchangeUI = () => {
+    if (isSwapClosed) {
+      return (
+        <Text style={styles.errorText}>
+          {
+            'The swap was closed, because one of its wallets is hidden now. Go back and start it again.'
+          }
+        </Text>
+      );
+    }
     return (
       <View style={styles.formInput}>
         <View style={styles.box}>
@@ -1218,7 +1230,7 @@ const Transfer = ({navigation, route}) => {
                     <ChevronIcon width={20} height={20} fill={theme.gray} />
                   </TouchableOpacity>
                 )}
-              {isDisabled && (
+              {isDisabled && !isSwapClosed && (
                 <Text style={styles.errorText}>
                   {orderProblem ||
                     `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
