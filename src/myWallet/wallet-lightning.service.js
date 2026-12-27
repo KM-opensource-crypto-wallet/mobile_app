@@ -539,7 +539,7 @@ export const getLightningTransactions = async phrase => {
     return [];
   } catch (error) {
     console.error(`error getting transactions for bitcoin lightning ${error}`);
-    return [];
+    return null;
   }
 };
 
@@ -566,7 +566,9 @@ export const getLightningTransaction = async (phrase, txHash) => {
 export const claimOnchainDeposit = async phrase => {
   try {
     const sdk = await connectToSdk(phrase);
-    if (!sdk) return;
+    if (!sdk) {
+      throw new Error('SDK not connected');
+    }
     const request = {};
     const result = [];
     const response = await sdk.listUnclaimedDeposits(request);
@@ -588,8 +590,8 @@ export const claimOnchainDeposit = async phrase => {
     }
     return result;
   } catch (error) {
-    console.error(`error getting transactions for bitcoin lightning ${error}`);
-    return [];
+    console.error(`error getting deposits for bitcoin lightning ${error}`);
+    throw error;
   }
 };
 

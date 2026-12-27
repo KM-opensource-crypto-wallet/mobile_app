@@ -72,6 +72,8 @@ import {isCustomDerivedChecked} from 'dok-wallet-blockchain-networks/redux/setti
 import UnclaimedBottomSheet from 'components/UnclaimedBottomSheet';
 import ModalDelegation from 'components/ModalDelegation';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const SendScreen = ({navigation, route}) => {
   const currentCoin = useSelector(selectCurrentCoin);
@@ -359,6 +361,7 @@ const SendScreen = ({navigation, route}) => {
                   </TouchableOpacity>
                 </View>
               )}
+            <UnreadNote text={getUnreadCoinNote(currentCoin)} />
             <View style={styles.box}>
               <View style={styles.coinList}>
                 <View style={styles.coinIcon}>

@@ -28,6 +28,8 @@ import {getPendingTransferData} from 'dok-wallet-blockchain-networks/redux/curre
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {useNavigation} from '@react-navigation/native';
 import Spinner from 'components/Spinner';
+import {getUnreadHistoryNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const STATUS_CONFIG = {
   SUCCESS: {color: '#16A34A', bg: '#F0FDF4', label: 'Success'},
@@ -136,6 +138,10 @@ const Transactions = ({renderList, selectedAddress}) => {
     [currentCoin?.chain_name, currentCoin?.type],
   );
 
+  const unreadNote = isTransactionNotSuppoted
+    ? ''
+    : getUnreadHistoryNote(currentCoin);
+
   useEffect(() => {
     setList(renderList);
   }, [renderList]);
@@ -203,12 +209,15 @@ const Transactions = ({renderList, selectedAddress}) => {
   return (
     <>
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <UnreadNote text={unreadNote} />
         {list?.length === 0 ? (
           <View style={styles.emptySection}>
             <TransactionsIcon height="114" width="114" />
             <Text style={styles.info}>
               {isTransactionNotSuppoted
                 ? 'To view the latest transactions, simply click on the "View All" button'
+                : unreadNote
+                ? 'No transactions to show.'
                 : 'Your transactions will be shown here. Make a payment by using wallet address or scan a QR Code'}
             </Text>
           </View>

@@ -189,7 +189,11 @@ const SelectUTXOsScreen = ({navigation}) => {
                 }
                 ListEmptyComponent={
                   <View style={styles.emptyView}>
-                    <Text style={styles.emptyText}>{'No UTXOs available'}</Text>
+                    <Text style={styles.emptyText}>
+                      {currentCoin?.isUTXOsUnread
+                        ? 'The UTXOs could not be loaded. Pull down to try again.'
+                        : 'No UTXOs available'}
+                    </Text>
                   </View>
                 }
                 renderSectionHeader={({section}) => (

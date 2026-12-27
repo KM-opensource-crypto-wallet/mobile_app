@@ -414,7 +414,9 @@ const SelectCoins = ({navigation, route}) => {
     () => (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyText}>
-          {searchQuery?.trim() ? 'No coins found' : 'Loading coins...'}
+          {searchQuery?.trim()
+            ? 'No coins found'
+            : 'The coins could not be loaded. Go back and try again.'}
         </Text>
       </View>
     ),
