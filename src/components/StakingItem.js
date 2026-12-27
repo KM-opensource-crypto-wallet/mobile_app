@@ -178,7 +178,6 @@ const myStyles = theme =>
       fontFamily: 'Roboto-Regular',
       flexShrink: 1,
       fontWeight: '500',
-      textTransform: 'capitalize',
     },
     statusText: {
       color: theme.background,

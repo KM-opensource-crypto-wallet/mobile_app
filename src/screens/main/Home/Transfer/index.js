@@ -736,11 +736,13 @@ const Transfer = ({navigation, route}) => {
             nonce: finalNonce,
             navigation,
           }),
+          // The site gets the id of this payment (handleTransferRedirect).
+          isForSite: !!redirect_url,
           onSent,
         }),
       ).unwrap();
     },
-    [dispatch, transferContext, flags, finalNonce, navigation],
+    [dispatch, transferContext, flags, finalNonce, navigation, redirect_url],
   );
 
   // A scheduled payment ends, or moves on to its next occurrence, as soon as

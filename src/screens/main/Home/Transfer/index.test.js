@@ -9,6 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
 import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import Transfer from './index';
 
 const mockState = {};
@@ -119,6 +120,7 @@ const page = fromScreen => (
     route={{
       params: {
         fromScreen,
+        redirect_url: mockState.redirect_url,
         isStakingRewards: mockState.isStakingRewards,
         isDeactivateStaking: mockState.isDeactivateStaking,
       },
@@ -145,6 +147,7 @@ const open = async (state, fromScreen = 'SendFunds') => {
       customError: null,
       isStakingRewards: false,
       isDeactivateStaking: false,
+      redirect_url: undefined,
     },
     state,
   );
@@ -288,6 +291,23 @@ it('stays quiet with a fee of the user after a send that did not go out', async 
   });
   await wait(TICK);
   expect(calculateEstimateFee).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a site waits for', 'https://shop.test/paid', true],
+  ['nobody waits for', undefined, false],
+])('marks a payment that %s', async (_, redirect_url, isForSite) => {
+  sendFunds.mockReturnValue({unwrap: async () => undefined});
+  await open({success: true, redirect_url});
+  await act(async () => confirm().props.onPress());
+  await act(async () => {
+    const done = mockConfirm.onSuccess();
+    jest.advanceTimersByTime(300);
+    await done;
+  });
+  expect(sendFunds).toHaveBeenLastCalledWith(
+    expect.objectContaining({to: '0xto', isForSite}),
+  );
 });
 
 it('counts the coins of a sale in the total, not only the fee', async () => {

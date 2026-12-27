@@ -18,8 +18,11 @@ import {ThemeContext} from 'theme/ThemeContext';
 jest.mock('react-redux', () => ({useSelector: jest.fn()}));
 jest.mock('assets/images/icons/close.svg', () => 'CloseIcon');
 jest.mock('utils/wlData', () => ({wlName: 'dokwallet'}));
+jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({}));
+jest.mock('security/biometricPrompt', () => ({}));
 jest.mock('security/secretAccess', () => ({
-  secretAccessWaitMessage: jest.fn(),
+  secretAccessMessage: jest.requireActual('security/secretAccess')
+    .secretAccessMessage,
   verifySecretAccessBiometric: jest.fn(),
   verifySecretAccessPassword: jest.fn(),
 }));
@@ -82,7 +85,11 @@ const setUp = () => {
           </ThemeContext.Provider>,
         );
       }),
-    answer: () => act(async () => answer({ok: true})),
+    answer: (result = {ok: true}) => act(async () => answer(result)),
+    shows: text =>
+      screen.root
+        .findAllByType('PaperText')
+        .some(({props}) => props.children === text),
   };
 };
 
@@ -98,6 +105,24 @@ it('confirms once the password is right', async () => {
   modal.submit();
   await modal.answer();
   expect(modal.onSuccess).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [{ok: false, waitSeconds: 0}, '* Wrong password'],
+  [
+    {ok: false, waitSeconds: 0, error: new Error('storage unavailable')},
+    'Your password could not be checked. Please try again.',
+  ],
+  [
+    {ok: false, waitSeconds: 30},
+    'Too many wrong passwords. Try again in 30 seconds.',
+  ],
+])('says why it did not confirm: %j', async (result, text) => {
+  const modal = setUp();
+  modal.submit();
+  await modal.answer(result);
+  expect(modal.shows(text)).toBe(true);
+  expect(modal.onSuccess).not.toHaveBeenCalled();
 });
 
 it('confirms nothing when it was closed during the check', async () => {

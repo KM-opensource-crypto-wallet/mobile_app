@@ -16,7 +16,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getFingerprintAuth} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {
-  secretAccessWaitMessage,
+  secretAccessMessage,
   verifySecretAccessBiometric,
   verifySecretAccessPassword,
 } from 'security/secretAccess';
@@ -81,18 +81,16 @@ export const VerifyLoginScreen = ({navigation, route}) => {
     Keyboard.dismiss();
     // Verified by unwrapping the vault key, not by comparing a stored value.
     // Wrong passwords in a row make the next try wait.
-    const {ok, waitSeconds} = await verifySecretAccessPassword(values.password);
+    const answer = await verifySecretAccessPassword(values.password);
     isChecking.current = false;
-    if (ok) {
+    if (answer.ok) {
       setWaitMessage(null);
       dispatch(loadingOff());
       dispatch(fingerprintAuthSuccess(true));
       navigation.navigate('VerifyCreate', {isHideNextButton, walletClientId});
     } else {
       setWrong(true);
-      setWaitMessage(
-        waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
-      );
+      setWaitMessage(secretAccessMessage(answer));
       dispatch(loadingOff());
     }
   };
