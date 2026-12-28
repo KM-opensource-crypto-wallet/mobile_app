@@ -77,7 +77,7 @@ const UpdateTransaction = () => {
   const onSubmit = useCallback(
     values => {
       Keyboard.dismiss();
-      dispatch(fetchTransactionData({txHash: values?.tx}));
+      dispatch(fetchTransactionData({txHash: values?.tx?.trim()}));
     },
     [dispatch],
   );
@@ -275,16 +275,14 @@ const UpdateTransaction = () => {
                         theme={{
                           colors: {
                             onSurfaceVariant: '#989898',
-                            primary: errors.fullname ? 'red' : '#989898',
+                            primary: errors.tx ? 'red' : '#989898',
                           },
                         }}
                         outlineColor={
-                          touched.fullname && errors.fullname
-                            ? 'red'
-                            : '#989898'
+                          touched.tx && errors.tx ? 'red' : '#989898'
                         }
                         activeOutlineColor={
-                          touched.fullname && errors.fullname
+                          touched.tx && errors.tx
                             ? 'red'
                             : theme.borderActiveColor
                         }

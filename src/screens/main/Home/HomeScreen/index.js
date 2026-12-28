@@ -64,9 +64,10 @@ import {
   getConversation,
   setSelectedConversation,
 } from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
-import {XMTP} from 'utils/xmtp';
+import {IS_CHAT_AVAILABLE, XMTP} from 'utils/xmtp';
 import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
+import {UNCLEAR_COIN_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
 import {
   getConversationName,
@@ -150,7 +151,7 @@ const HomeScreen = ({navigation, route}) => {
   const conversations = useSelector(getConversations, shallowEqual);
   const ethereumCoin = useSelector(getEthereumCoin, shallowEqual);
   const isBackup = useSelector(selectIsBackedUp);
-  const isChatOptionsEnabled = useSelector(isChatOptions);
+  const isChatOptionsEnabled = useSelector(isChatOptions) && IS_CHAT_AVAILABLE;
   const currentWallet = useSelector(selectCurrentWallet);
   const isAskedBackup = useSelector(isAskedBackedUpModal);
   const newsMessage = useSelector(getNewsMessage);
@@ -254,10 +255,18 @@ const HomeScreen = ({navigation, route}) => {
   useEffect(() => {
     setAddCoinModalVisible(false);
     if (paymentData?.address && paymentData?.currency) {
-      dispatch(searchAndAddCoins({currency: paymentData?.currency}))
+      dispatch(
+        searchAndAddCoins({
+          currency: paymentData.currency,
+          contract: paymentData.contract,
+        }),
+      )
         .unwrap()
         .then(data => {
-          if (data?.coinId) {
+          if (data?.isUnclear) {
+            showToast(UNCLEAR_COIN_TOAST);
+            dispatch(setPaymentData(null));
+          } else if (data?.coinId) {
             setTimeout(() => {
               const isOpened = openSendForm({
                 dispatch,

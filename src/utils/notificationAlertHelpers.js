@@ -11,19 +11,21 @@ export const MAX_ALERTS = 20;
 export const coinKey = (walletClientId, coinId) =>
   `${walletClientId}_${coinId}`;
 
-export const getDefaultMinAmount = coin => {
-  if (!coin?.currencyRate || Number(coin.currencyRate) === 0) {
+// `usdRate` is the coin's price in dollars (hooks/useUsdRates), not its
+// `currencyRate`, which is in the user's currency.
+export const getDefaultMinAmount = (coin, usdRate) => {
+  if (!usdRate) {
     return '';
   }
   const tempValues = validateNumberInInput(MIN_USD_AMOUNT?.toString(), 2);
   const tempAmount = new BigNumber(tempValues)
-    .dividedBy(new BigNumber(coin?.currencyRate))
+    .dividedBy(new BigNumber(usdRate))
     .toFixed(Number(coin?.decimal) || 0);
   return tempAmount;
 };
 
-export const isAmountBelowThreshold = (amount, coin) => {
-  if (!coin?.currencyRate || Number(coin.currencyRate) === 0) {
+export const isAmountBelowThreshold = (amount, usdRate) => {
+  if (!usdRate) {
     return false;
   }
   const bnAmount = new BigNumber(amount);
@@ -31,7 +33,7 @@ export const isAmountBelowThreshold = (amount, coin) => {
     return false;
   }
   const usdAmount = bnAmount
-    .multipliedBy(coin.currencyRate)
+    .multipliedBy(usdRate)
     .absoluteValue()
     .decimalPlaces(0, BigNumber.ROUND_HALF_UP);
 

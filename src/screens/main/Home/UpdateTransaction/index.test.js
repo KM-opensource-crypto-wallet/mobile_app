@@ -5,7 +5,13 @@
  *   npx jest src/screens/main/Home/UpdateTransaction
  */
 import React from 'react';
-import {findText, render} from 'components/WalletConnectRequest/testUtils';
+import {
+  findText,
+  render,
+  texts,
+} from 'components/WalletConnectRequest/testUtils';
+import {act} from 'react-test-renderer';
+import {fetchTransactionData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import UpdateTransaction from 'screens/main/Home/UpdateTransaction';
 
 let mockData;
@@ -41,9 +47,6 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock('dok-wallet-blockchain-networks/helper', () => ({
   getCustomizePublicAddress: value => value,
   isCustomAddressNotSupportedChain: () => true,
-}));
-jest.mock('utils/validationSchema', () => ({
-  updateTransactionValidation: undefined,
 }));
 jest.mock('utils/wlData', () => ({wlName: 'dokwallet'}));
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({})}));
@@ -117,5 +120,28 @@ describe('UpdateTransaction buttons', () => {
     const renderer = render(<UpdateTransaction />);
     expect(findText(renderer, 'Cancel transaction')).toBeUndefined();
     expect(findText(renderer, 'Speed up transaction')).toBeUndefined();
+  });
+});
+
+describe('the hash typed by hand', () => {
+  const HASH = '0x' + 'ab'.repeat(32);
+  const type = async text => {
+    mockData = {};
+    const renderer = render(<UpdateTransaction />);
+    const field = () => renderer.root.findByType('TextInput').props;
+    await act(async () => field().onChangeText(text));
+    await act(async () => field().onBlur({target: {name: 'tx'}}));
+    return renderer;
+  };
+
+  it('says what is wrong with it', async () => {
+    const renderer = await type('0x123');
+    expect(texts(renderer).join()).toContain('This is not a transaction hash');
+  });
+
+  it('shows no problem with a right one', async () => {
+    const renderer = await type(HASH);
+    expect(texts(renderer).join()).not.toContain('not a transaction hash');
+    expect(fetchTransactionData).not.toHaveBeenCalled();
   });
 });

@@ -90,7 +90,9 @@ const AddCoins = ({visible, hideModal}) => {
     if (paymentData?.redirect_url) {
       // Checked before it opens; leaving the wallet this way is a normal
       // background, so the re-lock is not skipped.
-      openRedirectLink(paymentData.redirect_url).catch(() => {});
+      openRedirectLink(paymentData.redirect_url, {
+        isFromChat: paymentData.isFromChat,
+      }).catch(() => {});
     }
   };
 

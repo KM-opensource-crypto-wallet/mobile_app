@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   Dimensions,
+  Linking,
   View,
   StyleSheet,
 } from 'react-native';
@@ -17,8 +18,10 @@ import {
 import * as Animatable from 'react-native-animatable';
 import myStyles from './ScannerStyles';
 import {ThemeContext} from 'theme/ThemeContext';
-import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
-import {PAYMENT_LINK_CONFLICT_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
+import {
+  parseCryptoQrCodeString,
+  PAYMENT_LINK_CONFLICT_TOAST,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getQrCoinCandidates, getQrCoinLabel} from 'utils/qrScan';
@@ -95,6 +98,7 @@ const Scanner = ({navigation, route}) => {
     {photoAspectRatio: screenAspectRatio},
     {photoResolution: 'max'},
   ]);
+  const [isCameraRefused, setIsCameraRefused] = useState(false);
   const processingQR = useRef(false);
   // Set once a refused code closes the scanner. The camera reports the code
   // again until it is gone, and going back twice closes the form behind it.
@@ -124,6 +128,7 @@ const Scanner = ({navigation, route}) => {
             qrScheme: coinObj?.scheme,
             qrAddress: coinObj?.address,
             qrAmount: coinObj?.parameters?.amount,
+            qrSplToken: coinObj?.parameters?.['spl-token'],
             ...(coinObj?.memo ? {memo: coinObj.memo} : {}),
             newDateToString: new Date().toISOString(),
           },
@@ -155,10 +160,10 @@ const Scanner = ({navigation, route}) => {
         });
       } else if (
         ADDRESS_PAGES.includes(page) &&
-        parseCryptoQrCodeString(data)?.hasConflict
+        parseCryptoQrCodeString(data).refusal
       ) {
         isClosing.current = true;
-        showToast(PAYMENT_LINK_CONFLICT_TOAST);
+        showToast(parseCryptoQrCodeString(data).refusal);
         navigation.goBack();
       } else if (page === 'ManageCoins') {
         const coinObj = parseCryptoQrCodeString(data);
@@ -209,7 +214,11 @@ const Scanner = ({navigation, route}) => {
         });
       } else if (page === 'Home') {
         const coinObj = parseCryptoQrCodeString(data);
-        const candidates = getQrCoinCandidates(allUserCoins, coinObj?.scheme);
+        const candidates = getQrCoinCandidates(
+          allUserCoins,
+          coinObj?.scheme,
+          coinObj?.parameters?.['spl-token'],
+        );
         if (candidates.length > 1) {
           // Several networks have this ticker: the user picks, the scanner
           // never does.
@@ -291,10 +300,24 @@ const Scanner = ({navigation, route}) => {
     // no stale mark can suppress a later, genuine background (on iOS the
     // dialog never fires 'background', so the mark would otherwise linger).
     markExpectedBackground();
-    requestPermission().finally(() => {
-      consumeExpectedBackground();
-    });
+    requestPermission()
+      .catch(() => false)
+      .then(isAllowed => {
+        consumeExpectedBackground();
+        // Asked before and refused: the system shows no question any more.
+        setIsCameraRefused(!isAllowed);
+      });
   }, [hasPermission, requestPermission]);
+
+  const openCameraSettings = useCallback(async () => {
+    markExpectedBackground();
+    try {
+      await Linking.openSettings();
+    } catch (e) {
+      consumeExpectedBackground();
+      console.error('The settings could not be opened', e);
+    }
+  }, []);
 
   const networkPicker = networkChoice ? (
     <View style={styles.networkChoice}>
@@ -417,6 +440,23 @@ const Scanner = ({navigation, route}) => {
             </TouchableOpacity>
           </View>
         </View>
+        {isCameraRefused && !hasPermission && (
+          <View style={styles.networkChoice}>
+            <Text style={styles.networkChoiceTitle}>
+              {'The camera is not allowed'}
+            </Text>
+            <Text style={styles.networkChoiceInfo}>
+              {
+                'To scan a code, allow the camera for this app in the settings of your phone.'
+              }
+            </Text>
+            <TouchableOpacity
+              style={styles.networkChoiceItem}
+              onPress={openCameraSettings}>
+              <Text style={styles.networkChoiceCancel}>{'Open Settings'}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {networkPicker}
       </View>
     </>

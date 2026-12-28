@@ -33,22 +33,24 @@ jest.mock('dok-wallet-blockchain-networks/helper', () => ({
 
 const TextInput = require('react-native-paper/lib/module/components/TextInput/TextInput');
 
-const importKey = async chain => {
+const importKey = async (chain, key = '5Kkey', network = 'bitcoin') => {
   getChain.mockReturnValue(chain);
   const navigation = {navigate: jest.fn()};
   const screen = render(<ImportWalletByPrivateKey navigation={navigation} />);
+  if (network) {
+    await act(async () =>
+      screen.root.findByType('SelectInput').props.setValue({value: network}),
+    );
+  }
   await act(async () =>
-    screen.root.findByType('SelectInput').props.setValue({value: 'bitcoin'}),
-  );
-  await act(async () =>
-    screen.root.findByType(TextInput).props.onChangeText('5Kkey'),
+    screen.root.findByType(TextInput).props.onChangeText(key),
   );
   // The title says "Import" too; the button is the one that can be pressed.
   const button = screen.root
     .findAll(node => typeof node.props.onPress === 'function')
     .find(node => !node.props.disabled);
-  await act(async () => button.props.onPress());
-  return {screen, navigation};
+  await act(async () => button?.props.onPress());
+  return {screen, navigation, button};
 };
 
 it('asks for the chosen network and shows why the key does not fit', async () => {
@@ -78,4 +80,23 @@ it('goes on with a right key', async () => {
     privateKey: '5Kkey',
     chain_name: 'bitcoin',
   });
+});
+
+it('takes a key that was copied with a space or a line break', async () => {
+  const {navigation} = await importKey(
+    {isValidPrivateKey: ({privateKey}) => privateKey === '5Kkey'},
+    ' 5Kkey \n',
+  );
+  expect(navigation.navigate).toHaveBeenCalledWith('CreateWallet', {
+    privateKey: '5Kkey',
+    chain_name: 'bitcoin',
+  });
+});
+
+it.each([
+  ['a network', ['5Kkey', null]],
+  ['a key', [' \n']],
+])('cannot be pressed without %s', async (_, args) => {
+  const {button} = await importKey({isValidPrivateKey: () => true}, ...args);
+  expect(button).toBeUndefined();
 });

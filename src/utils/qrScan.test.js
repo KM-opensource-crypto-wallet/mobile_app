@@ -9,7 +9,7 @@ import {
   getQrCoinMismatchMessage,
   getQrPrefill,
 } from 'utils/qrScan';
-import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
+import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 const coins = [
   {
@@ -49,6 +49,45 @@ describe('getQrCoinCandidates', () => {
     expect(getQrCoinCandidates(coins, undefined)).toEqual([]);
     expect(getQrCoinCandidates(coins, '')).toEqual([]);
     expect(getQrCoinCandidates(undefined, 'USDT')).toEqual([]);
+  });
+});
+
+// "bitcoin:bc1…" names the network, not the ticker.
+describe('getQrCoinCandidates for the name of a network', () => {
+  const legacy = {_id: '6', symbol: 'BTC', chain_name: 'bitcoin_legacy'};
+  const tokenOf = (_id, chain_name, contractAddress) => ({
+    _id,
+    symbol: `T${_id}`,
+    type: 'token',
+    chain_name,
+    contractAddress,
+  });
+  const SOLANA = {_id: 's1', symbol: 'SOL', type: 'coin', chain_name: 'solana'};
+  const wallet = [
+    ...coins.filter(({_id}) => _id === '1' || _id === '5'),
+    legacy,
+    tokenOf('7', 'ethereum', '0x7'),
+    SOLANA,
+    tokenOf('8', 'solana', 'MINT'),
+  ];
+
+  it.each([
+    ['bitcoin', undefined, ['5', '6'], undefined],
+    ['ethereum', undefined, ['1'], undefined],
+    ['solana', undefined, ['s1'], undefined],
+    ['solana', 'MINT', ['8'], undefined],
+    // A token the wallet does not have: never the coin in its place.
+    ['solana', 'OTHER', [], undefined],
+    ['tron', undefined, [], undefined],
+    // Its ticker is the name of a network: the user is asked which one.
+    ['BITCOIN', undefined, ['5', '6', '9'], 'BITCOIN'],
+  ])('%s with token %s', (scheme, splToken, ids, symbol) => {
+    const held = symbol
+      ? [...wallet, {...tokenOf('9', 'ethereum', '0x9'), symbol}]
+      : wallet;
+    expect(
+      getQrCoinCandidates(held, scheme, splToken).map(({_id}) => _id),
+    ).toEqual(ids);
   });
 });
 

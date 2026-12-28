@@ -79,6 +79,7 @@ const AddCustomRPC = ({navigation, route}) => {
 
   const formikRef = useRef();
   const customRpcRef = useRef(null);
+  const isSaving = useRef(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -93,21 +94,29 @@ const AddCustomRPC = ({navigation, route}) => {
       const chain_display_name = values?.networkInput?.label;
       const customRpcUrl = values?.customRpcUrl;
       const selectedWallets = values?.wallets?.filter(item => item.isSelected);
+      // The check of the server takes a while: a second tap would save again
+      // and close the page behind this one too.
+      if (isSaving.current) {
+        return;
+      }
       if (chain_name && customRpcUrl) {
+        isSaving.current = true;
         let validationResult;
         try {
           validationResult = await validateRpcUrl(customRpcUrl, chain_name);
         } catch (err) {
+          isSaving.current = false;
           showToast({
-            type: 'error',
+            type: 'errorToast',
             title: 'Validation Error',
             message: 'Failed to validate RPC URL. Please try again.',
           });
           return;
         }
         if (!validationResult.isValid) {
+          isSaving.current = false;
           showToast({
-            type: 'error',
+            type: 'errorToast',
             title: 'Invalid RPC URL',
             message: validationResult.error,
           });
@@ -132,7 +141,10 @@ const AddCustomRPC = ({navigation, route}) => {
         } else {
           dispatch(addCustomRpc(payload));
         }
-        navigation.pop();
+        // The user may have gone back while the server was checked.
+        if (navigation.isFocused()) {
+          navigation.pop();
+        }
       }
     },
     [dispatch, navigation, previousData?.chain_name, previousData?.wallets],

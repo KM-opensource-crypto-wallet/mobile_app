@@ -41,7 +41,6 @@ import {getNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notifi
 import {
   deleteAlertsForWalletThunk,
   fetchSubscriptionsThunk,
-  updateAlertThunk,
 } from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
 import {store} from 'redux/store';
@@ -89,16 +88,21 @@ const HideWallet = ({navigation, route}) => {
   // with its code. A save on this screen hides it on purpose (`savingRef`).
   const savingRef = useRef(false);
   const isEditedWalletHidden = !!editingWallet?.hideSettings?.isHidden;
+  const isHiddenNow = useRef(isEditedWalletHidden);
+  const leaveHiddenWallet = useCallback(() => {
+    showToast({
+      type: 'warningToast',
+      title: 'This wallet is hidden again',
+      message: 'Reveal it with its code to change it.',
+    });
+    navigation.goBack();
+  }, [navigation]);
   useEffect(() => {
+    isHiddenNow.current = isEditedWalletHidden;
     if (isEditedWalletHidden && !savingRef.current) {
-      showToast({
-        type: 'warningToast',
-        title: 'This wallet is hidden again',
-        message: 'Reveal it with its code to change it.',
-      });
-      navigation.goBack();
+      leaveHiddenWallet();
     }
-  }, [isEditedWalletHidden, navigation]);
+  }, [isEditedWalletHidden, leaveHiddenWallet]);
   const otherWalletNames = useMemo(
     () => allWalletName.filter(name => name !== editingWallet?.walletName),
     [allWalletName, editingWallet?.walletName],
@@ -159,10 +163,14 @@ const HideWallet = ({navigation, route}) => {
 
   // Sync this wallet's subscriptions from the backend so the alert count
   // shown in the modals (and the "is there anything to delete?" check in
-  // syncAlertsHideNotification) reflects reality, not just what happens to
-  // be in local state. Fire-and-forget: on failure we fall back to local.
+  // deleteAlertsOfWallet) reflects reality, not just what happens to
+  // be in local state. While it is not known (no answer yet, or none), the
+  // server is asked to delete them even when the local list is empty.
+  const areAlertsKnown = useRef(false);
   useEffect(() => {
-    dispatch(fetchSubscriptionsThunk());
+    dispatch(fetchSubscriptionsThunk()).then(action => {
+      areAlertsKnown.current = fetchSubscriptionsThunk.fulfilled.match(action);
+    });
   }, [dispatch]);
 
   // Every stored payment is active (expired ones are pruned).
@@ -248,52 +256,33 @@ const HideWallet = ({navigation, route}) => {
   // notification. Turning the toggle back off does NOT recreate the
   // alert - the user has to re-add it via the Alert flow if they want
   // notifications for this wallet again.
-  const syncAlertsHideNotification = useCallback(
-    async value => {
-      if (value) {
-        // Single bulk call removes every subscription for this wallet on
-        // the backend and purges the wallet's alerts from local state.
-        // Subscriptions were synced from the backend on mount, so an empty
-        // local list means there is genuinely nothing to delete - skip the
-        // API call entirely.
-        if (!editingWallet?.clientId || walletAlerts.length === 0) {
-          return {value, totalCount: 0, failedCount: 0};
-        }
-        try {
-          const result = await dispatch(
-            deleteAlertsForWalletThunk({
-              walletClientId: editingWallet.clientId,
-            }),
-          ).unwrap();
-          return {
-            value,
-            totalCount: result?.deletedCount ?? walletAlerts.length,
-            failedCount: 0,
-          };
-        } catch (e) {
-          return {
-            value,
-            totalCount: walletAlerts.length,
-            failedCount: walletAlerts.length || 1,
-          };
-        }
+  // Resolves null when there was nothing to do, so no toast is shown.
+  const deleteAlertsOfWallet = useCallback(
+    async areKnown => {
+      // Single bulk call removes every subscription for this wallet on
+      // the backend and purges the wallet's alerts from local state.
+      // An empty local list means that there is nothing to delete only when
+      // the list was read from the backend (`areKnown`).
+      if (!walletClientId || (walletAlerts.length === 0 && areKnown)) {
+        return null;
       }
-      const results = await Promise.allSettled(
-        walletAlerts.map(alert =>
-          dispatch(
-            updateAlertThunk({
-              payload: {...alert, hideNotification: value},
-            }),
-          ).unwrap(),
-        ),
-      );
-      return {
-        value,
-        totalCount: walletAlerts.length,
-        failedCount: results.filter(r => r.status === 'rejected').length,
-      };
+      try {
+        const result = await dispatch(
+          deleteAlertsForWalletThunk({walletClientId}),
+        ).unwrap();
+        return {
+          totalCount: result?.deletedCount ?? walletAlerts.length,
+          failedCount: 0,
+        };
+      } catch (e) {
+        return {
+          totalCount: walletAlerts.length,
+          failedCount: walletAlerts.length,
+          isUnknown: walletAlerts.length === 0,
+        };
+      }
     },
-    [walletAlerts, editingWallet?.clientId, dispatch],
+    [walletAlerts.length, walletClientId, dispatch],
   );
 
   // "Delete schedule notifications" on: the wallet's scheduled payments are
@@ -322,6 +311,9 @@ const HideWallet = ({navigation, route}) => {
       return;
     }
     savingRef.current = true;
+    // As of the press, like `walletAlerts`: the answer can come while the
+    // wallet is being sealed.
+    const areAlertsKnownNow = areAlertsKnown.current;
     let syncResult = null;
     let scheduleSyncResult = null;
     if (isHideEnabled) {
@@ -347,7 +339,9 @@ const HideWallet = ({navigation, route}) => {
             },
           }),
         ).unwrap();
-        syncResult = await syncAlertsHideNotification(hideNotification);
+        if (hideNotification) {
+          syncResult = await deleteAlertsOfWallet(areAlertsKnownNow);
+        }
         if (deleteScheduleNotification) {
           scheduleSyncResult = await deleteScheduledPayments();
         }
@@ -365,22 +359,29 @@ const HideWallet = ({navigation, route}) => {
             deleteScheduleNotification,
           }),
         );
-        syncResult = await syncAlertsHideNotification(hideNotification);
+        if (hideNotification) {
+          syncResult = await deleteAlertsOfWallet(areAlertsKnownNow);
+        }
         if (deleteScheduleNotification) {
           scheduleSyncResult = await deleteScheduledPayments();
         }
       }
     } else if (initialHideSettings) {
+      // Its alerts and scheduled payments need nothing: they were either
+      // deleted when it was hidden or left alone.
       dispatch(clearWalletHideSettings({clientId: walletClientId}));
-      // Wallet is no longer hidden - its alerts should behave normally
-      // again rather than staying suppressed forever. Scheduled payments
-      // need nothing: they were either deleted at hide time or left alone.
-      syncResult = await syncAlertsHideNotification(false);
     }
     if (syncResult) {
-      const {value, totalCount, failedCount} = syncResult;
+      const {totalCount, failedCount, isUnknown} = syncResult;
       const s = n => (n > 1 ? 's' : '');
-      if (failedCount > 0) {
+      if (isUnknown) {
+        showToast({
+          type: 'warningToast',
+          title: 'Notifications may still arrive',
+          message:
+            'The server could not be reached. If this wallet has transaction notifications, reveal it and save these settings again.',
+        });
+      } else if (failedCount > 0) {
         showToast({
           type: 'errorToast',
           title: `${failedCount} alert${s(failedCount)} not synced`,
@@ -391,9 +392,7 @@ const HideWallet = ({navigation, route}) => {
         showToast({
           type: 'successToast',
           title: `${totalCount} alert${s(totalCount)} synced`,
-          message: value
-            ? 'Removed since this wallet has notifications hidden.'
-            : 'Updated for this wallet.',
+          message: 'Removed since this wallet has notifications hidden.',
         });
       }
       // totalCount === 0: no alerts exist for this wallet - nothing to sync.
@@ -442,7 +441,7 @@ const HideWallet = ({navigation, route}) => {
     walletClientId,
     dispatch,
     navigation,
-    syncAlertsHideNotification,
+    deleteAlertsOfWallet,
     deleteScheduledPayments,
   ]);
 
@@ -450,10 +449,23 @@ const HideWallet = ({navigation, route}) => {
     setIsSaving(true);
     try {
       await doHideSave();
+    } catch (e) {
+      savingRef.current = false;
+      console.error('Hiding the wallet failed', e?.message);
+      if (isHiddenNow.current) {
+        // It hid itself with its old code meanwhile.
+        leaveHiddenWallet();
+        return;
+      }
+      showToast({
+        type: 'errorToast',
+        title: 'Wallet not hidden',
+        message: 'Your changes were not saved. Please try again.',
+      });
     } finally {
       setIsSaving(false);
     }
-  }, [doHideSave]);
+  }, [doHideSave, leaveHiddenWallet]);
 
   const handleSubmit = useCallback(async () => {
     if (isHideEnabled) {

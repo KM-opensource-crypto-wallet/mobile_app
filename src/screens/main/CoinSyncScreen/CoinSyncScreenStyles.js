@@ -65,6 +65,12 @@ const myStyles = theme =>
       fontWeight: '600',
       color: theme.font,
     },
+    uncheckedNote: {
+      fontSize: 14,
+      fontFamily: 'Roboto-Regular',
+      color: theme.gray,
+      marginTop: 4,
+    },
   });
 
 export default myStyles;

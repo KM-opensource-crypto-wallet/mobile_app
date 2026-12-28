@@ -87,6 +87,12 @@ const CreateWallet = ({navigation, route}) => {
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
 
+  // Whether the user confirmed the phrase of this wallet, or typed it in.
+  const shownWallet = editingWallet ?? currentWallet;
+  const isBackedUp = !!shownWallet?.isBackedup;
+  // A wallet made from a private key has no phrase to back up.
+  const hasPhrase = !shownWallet?.isImportWalletWithPrivateKey;
+
   // The wallet hid itself again while this screen was open (re-hide on
   // background or relaunch): it is changed only after it is revealed with
   // its code.
@@ -403,7 +409,7 @@ const CreateWallet = ({navigation, route}) => {
                         * Choose a different wallet name
                       </Text>
                     )}
-                    {walletName ? (
+                    {walletName && hasPhrase ? (
                       <View>
                         <Text style={styles.listTitle}>
                           Secret phrase backups
@@ -416,6 +422,9 @@ const CreateWallet = ({navigation, route}) => {
                               if (item.title === 'Manual Backup') {
                                 navigation.push('VerifyLogin', {
                                   walletClientId,
+                                  // Not confirmed yet: the phrase page goes
+                                  // on to its confirmation.
+                                  isBackup: !isBackedUp,
                                 });
                               }
                             }}>
@@ -432,10 +441,9 @@ const CreateWallet = ({navigation, route}) => {
                               <Text
                                 style={{
                                   ...styles.itemText,
-                                  color:
-                                    item.body === 'Active' ? 'green' : 'red',
+                                  color: isBackedUp ? 'green' : 'red',
                                 }}>
-                                {item.body}
+                                {isBackedUp ? 'Active' : 'Not active'}
                               </Text>
                             </View>
                           </TouchableOpacity>

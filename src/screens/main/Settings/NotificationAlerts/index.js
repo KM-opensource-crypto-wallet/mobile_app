@@ -390,7 +390,9 @@ const NotificationAlerts = ({navigation}) => {
                 />
               }
               ListEmptyComponent={EmptyView({
-                text: 'No notification alerts configured',
+                text: searchText
+                  ? 'No alerts found'
+                  : 'No notification alerts configured',
                 buttonText: 'Add Alert',
                 onPressButton: checkPermissionAndNavigate,
               })}

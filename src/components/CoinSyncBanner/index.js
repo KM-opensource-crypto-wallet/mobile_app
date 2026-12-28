@@ -14,7 +14,10 @@ import {
   selectSyncingWalletName,
   selectCoinSyncStatus,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
-import {dismissBanner} from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
+import {
+  dismissBanner,
+  forgetUnaddedScan,
+} from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
 import {dismissCoinSyncBanner} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {myStyles} from './CoinSyncBannerStyles';
 import {
@@ -72,8 +75,12 @@ const CoinSyncBanner = () => {
   };
 
   const onPressScan = useCallback(() => {
-    navigation.navigate('CoinSyncScreen');
-  }, [navigation]);
+    // The page of the wallet whose scan is shown: that of another wallet
+    // removes the coins it found.
+    navigation.navigate('CoinSyncScreen', {
+      walletClientId: syncingWalletClientId || undefined,
+    });
+  }, [navigation, syncingWalletClientId]);
 
   const onPressClose = useCallback(() => {
     // Persisted, per-wallet: once closed the banner never shows again.
@@ -85,7 +92,8 @@ const CoinSyncBanner = () => {
         clientId: syncingWalletClientId || currentWalletClientId,
       }),
     );
-    // Resets a finished scan's completed/error status back to idle
+    dispatch(forgetUnaddedScan());
+    // Removes a finished or failed scan
     dispatch(dismissBanner());
   }, [dispatch, syncingWalletClientId, currentWalletClientId]);
 
