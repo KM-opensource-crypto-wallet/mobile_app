@@ -104,7 +104,7 @@ const StakingList = ({navigation}) => {
       }
       return (
         <View style={styles.itemView} key={title}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={2}>
             {title}
           </Text>
           <View style={styles.rightItemView}>
