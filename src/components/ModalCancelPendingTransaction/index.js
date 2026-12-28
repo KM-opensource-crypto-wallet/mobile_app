@@ -95,6 +95,12 @@ const ModalCancelPendingTransactions = ({
                   {currencySymbol[localCurrency] + fiatEstimateFee}
                 </Text>
               </View>
+            ) : pendingTransferData?.error ? (
+              <Text style={styles.checkNotice}>
+                {
+                  'The network fee could not be worked out. Close this window and try again.'
+                }
+              </Text>
             ) : null}
           </View>
           {!!check && (

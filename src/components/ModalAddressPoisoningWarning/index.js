@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react';
 import {Modal, ScrollView, Text, TouchableOpacity, View} from 'react-native';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ModalAddressPoisoningWarningStyles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -23,6 +24,7 @@ const ModalAddressPoisoningWarning = ({
   onCancel,
 }) => {
   const {theme} = useContext(ThemeContext);
+  const isShown = useVisibleUnlessLocked(visible);
   const [checked, setChecked] = useState(false);
   const styles = myStyles(theme);
 
@@ -80,7 +82,7 @@ const ModalAddressPoisoningWarning = ({
 
   return (
     <Modal
-      visible={visible}
+      visible={isShown}
       transparent
       animationType="fade"
       statusBarTranslucent

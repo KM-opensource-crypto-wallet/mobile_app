@@ -64,7 +64,7 @@ public class SolanaCoin extends CoinFactory.Coin {
         WritableMap obj = Arguments.createMap();
         PrivateKey tempPrivateKey = wallet.getKey(CoinType.SOLANA,derivePath);
         String address = CoinType.SOLANA.deriveAddress(tempPrivateKey);
-        String privateKeyString =  CoinFactory.Coin.toHex(tempPrivateKey.data());
+        String privateKeyString =  privateKeyToString(tempPrivateKey);
         obj.putString("address",address);
         obj.putString("derivePath",derivePath);
         obj.putString("privateKey",privateKeyString);

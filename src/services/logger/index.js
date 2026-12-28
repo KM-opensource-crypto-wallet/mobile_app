@@ -21,7 +21,7 @@ import {ignoreErrors} from './ignoreErrors';
 
 const IS_DEV = typeof __DEV__ !== 'undefined' && __DEV__;
 const ENABLE_IN_DEV = process.env.SENTRY_ENABLE_IN_DEV === 'true';
-// Attributes support wants `tx_hash` searchable; it is public chain data.
+// Support searches for the `tx_hash` of a failed payment.
 const EVENT_ALLOW_KEYS = ['tx_hash'];
 // Console breadcrumbs are context for an error, not the log stream; the full
 // stream is in Logs. Dropping `log`/`debug` keeps the 50-entry ring useful.

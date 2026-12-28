@@ -25,7 +25,12 @@ const EMPTY_STATE_CONFIG = {
   },
 };
 
-const CoinSyncEmptyState = ({theme, status, hasCoinsWithBalance}) => {
+const CoinSyncEmptyState = ({
+  theme,
+  status,
+  hasCoinsWithBalance,
+  uncheckedNote,
+}) => {
   const styles = myStyles(theme);
 
   const config = useMemo(() => {
@@ -42,10 +47,12 @@ const CoinSyncEmptyState = ({theme, status, hasCoinsWithBalance}) => {
       return EMPTY_STATE_CONFIG.idle;
     }
     if (status === 'completed' && !hasCoinsWithBalance) {
-      return EMPTY_STATE_CONFIG.completed;
+      return uncheckedNote
+        ? {title: 'No coins found so far', subtitle: uncheckedNote}
+        : EMPTY_STATE_CONFIG.completed;
     }
     return null;
-  }, [status, hasCoinsWithBalance]);
+  }, [status, hasCoinsWithBalance, uncheckedNote]);
 
   if (!config) {
     return null;

@@ -31,7 +31,12 @@ const CustomRPC = () => {
 
   // Group entries by chain_name + customRpcUrl so wallets sharing same RPC appear in one card
   const groupedList = useMemo(() => {
-    const items = Object.values(allCustomRpcList);
+    // Entries of hidden wallets are left out: the list must not show that a
+    // hidden wallet exists. (They stay saved and keep working.)
+    const visibleIds = new Set((allWallets || []).map(item => item.clientId));
+    const items = Object.values(allCustomRpcList).filter(item =>
+      visibleIds.has(item?.walletClientId),
+    );
     const map = {};
     items.forEach(item => {
       const key = `${item.chain_name}__${item.customRpcUrl}`;
@@ -47,7 +52,7 @@ const CustomRPC = () => {
       map[key].walletClientIds.push(item.walletClientId);
     });
     return Object.values(map);
-  }, [allCustomRpcList]);
+  }, [allCustomRpcList, allWallets]);
 
   const keyExtractor = useCallback(item => item.key, []);
 

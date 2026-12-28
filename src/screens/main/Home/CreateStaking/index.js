@@ -41,6 +41,7 @@ import {
   validateBigNumberStr,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import DokDropdown from 'components/DokDropdown';
 import ValidatorOptionItem from 'components/ValidatorOptionItem';
 import {
@@ -57,6 +58,7 @@ import {
 import Loading from 'components/Loading';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import AllowanceInfoSheet from 'components/AllowanceInfoSheet';
+import {showToast} from 'utils/toast';
 
 const CreateStaking = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
@@ -199,6 +201,11 @@ const CreateStaking = ({navigation}) => {
           }
         } catch (e) {
           console.warn('[CreateStaking] allowance fetch failed:', e?.message);
+          showToast({
+            type: 'errorToast',
+            title: 'Could not check the approval',
+            message: 'Please check your connection and try again.',
+          });
         }
         return;
       }
@@ -429,11 +436,11 @@ const CreateStaking = ({navigation}) => {
                                   text,
                                   2,
                                 );
-                                const tempAmount = new BigNumber(tempValues)
-                                  .dividedBy(
-                                    new BigNumber(currentCoin?.currencyRate),
-                                  )
-                                  .toFixed(Number(currentCoin?.decimal));
+                                const tempAmount = getCoinAmountFromFiat(
+                                  tempValues,
+                                  currentCoin?.currencyRate,
+                                  currentCoin?.decimal,
+                                );
                                 setFieldValue('currencyAmount', tempValues);
                                 setFieldValue('amount', tempAmount);
                               }}

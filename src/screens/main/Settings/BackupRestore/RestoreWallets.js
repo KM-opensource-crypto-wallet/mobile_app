@@ -18,6 +18,9 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 
 import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getRestoreToast} from 'dok-wallet-blockchain-networks/helper/restoreResult';
+import {currencySymbol} from 'data/currency';
 import {createWalletsBatch} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   fetchEncryptedBackup,
@@ -48,6 +51,8 @@ const RestoreWallets = ({navigation}) => {
   const [isCheckingSession, setIsCheckingSession] = useState(true);
 
   const existingWallets = useSelector(selectAllWallets);
+  const localCurrency = useSelector(getLocalCurrency);
+  const symbol = currencySymbol[localCurrency] || '$';
 
   const [restorableWallets, setRestorableWallets] = useState([]);
   const [selectedWalletIds, setSelectedWalletIds] = useState([]);
@@ -61,6 +66,7 @@ const RestoreWallets = ({navigation}) => {
   const [passwordError, setPasswordError] = useState('');
   // An old backup without a backup password, waiting for the user's choice.
   const [legacyBackup, setLegacyBackup] = useState(null);
+  const [isLegacyDeclined, setIsLegacyDeclined] = useState(false);
 
   // `fromLegacyBackup`: the backup has no backup password. Its wallets keep
   // only their phrase or key; addresses and keys are worked out again from
@@ -95,6 +101,7 @@ const RestoreWallets = ({navigation}) => {
         setShowPasswordModal(true);
       } else if (isLegacy) {
         // Opens without a password: the user decides first.
+        setIsLegacyDeclined(false);
         setLegacyBackup(encryptedData);
       } else {
         processBackupData(decryptBackup(encryptedData));
@@ -273,6 +280,7 @@ const RestoreWallets = ({navigation}) => {
 
   const handleLegacyCancel = () => {
     setLegacyBackup(null);
+    setIsLegacyDeclined(true);
     setRestorableWallets([]);
   };
 
@@ -338,25 +346,17 @@ const RestoreWallets = ({navigation}) => {
         const result = await dispatch(
           createWalletsBatch(walletsToRestore),
         ).unwrap();
-        const successCount = result?.newWallets?.length || 0;
-        const failCount = result?.failedWallets?.length || 0;
-        const fromLegacyBackup = walletsToRestore.some(w => w.fromLegacyBackup);
-
-        if (successCount > 0) {
-          showToast({
-            type: 'successToast',
-            title: 'Restore Complete',
-            message: fromLegacyBackup
-              ? `Restored ${successCount} wallets. Back up again to protect your backup with a password.`
-              : `Restored ${successCount} wallets.`,
-          });
+        const restored = result?.newWallets?.length || 0;
+        showToast(
+          getRestoreToast({
+            restored,
+            failed: result?.failedWallets?.length,
+            skippedCoins: result?.skippedCoins,
+            fromLegacyBackup: walletsToRestore.some(w => w.fromLegacyBackup),
+          }),
+        );
+        if (restored) {
           navigation.goBack();
-        } else if (failCount > 0) {
-          showToast({
-            type: 'errorToast',
-            title: 'Restore Issues',
-            message: `Failed to restore ${failCount} wallets.`,
-          });
         }
       } catch (err) {
         showToast({
@@ -386,6 +386,7 @@ const RestoreWallets = ({navigation}) => {
         isSelected={selectedWalletIds.includes(item.clientId)}
         toggleSelect={toggleSelect}
         isRestored={isRestored}
+        currencySymbol={symbol}
       />
     );
   };
@@ -501,7 +502,11 @@ const RestoreWallets = ({navigation}) => {
 
       {restorableWallets.length === 0 ? (
         <View style={[styles.container, styles.center]}>
-          <Text style={styles.text}>No backups found in your Drive.</Text>
+          <Text style={styles.text}>
+            {isLegacyDeclined
+              ? 'The older backup was not opened.'
+              : 'No backups found in your Drive.'}
+          </Text>
         </View>
       ) : (
         <FlatList

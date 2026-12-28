@@ -29,6 +29,8 @@ import {syncCoinsWithServer} from 'dok-wallet-blockchain-networks/redux/wallets/
 import BatchTransactionBanner from 'components/BatchTransactionBanner';
 import CoinSyncBanner from 'components/CoinSyncBanner';
 import {formatBalance} from 'dok-wallet-blockchain-networks/helper';
+import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const {width: screenWidth} = Dimensions.get('window');
 
@@ -95,6 +97,7 @@ const Coins = () => {
             {currencySymbol[localCurrency] + formatBalance(totalAssets)}
           </Text>
         </View>
+        <UnreadNote text={getUnreadCoinsNote(userCoins)} />
         <CryptoList
           number={1}
           list={userCoins}

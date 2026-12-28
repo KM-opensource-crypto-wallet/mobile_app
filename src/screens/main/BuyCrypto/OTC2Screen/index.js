@@ -19,6 +19,7 @@ import CryptoRadioButton from 'components/CryptoRadioButton';
 import CryptoCheckbox from 'components/CryptoCheckbox';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
+import {getOtcCoin} from 'dok-wallet-blockchain-networks/helper/otcCoin';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
@@ -85,6 +86,7 @@ export const OTC2Screen = ({navigation, route}) => {
       if (previousOTCData) {
         setIsSubmitting(true);
         const postCode = previousOTCData?.zipcode;
+        const coin = getOtcCoin(state?.selectedCryptoCoin);
         const payload = {
           fullName: previousOTCData?.fullname,
           email: previousOTCData?.email,
@@ -93,11 +95,9 @@ export const OTC2Screen = ({navigation, route}) => {
           postCode: postCode,
           country: previousOTCData?.country,
           fundSource: state?.sourceOfFund?.toLowerCase(),
-          chain: state?.selectedCryptoCoin?.options?.chain_name,
-          asset: state?.selectedCryptoCoin?.options?.symbol,
+          ...coin,
           type: state.isBuy ? 'buy' : 'sell',
           amount: `${state?.selectedAmount?.value} ${localCurrency}`,
-          walletAddress: state?.selectedCryptoCoin?.options?.walletAddress,
         };
         if (previousOTCData?.address2) {
           payload.address2 = previousOTCData?.address2;
@@ -109,18 +109,19 @@ export const OTC2Screen = ({navigation, route}) => {
           navigation.popTo('Sidebar', {
             screen: 'Home',
           });
+        } else {
+          Alert.alert('Request not sent', resp?.error);
         }
       }
     } catch (e) {
       console.error(' Error in add OTC', e);
       setIsSubmitting(false);
+      Alert.alert('Request not sent', 'Please try again.');
     }
   }, [
     route?.params?.data,
     state?.sourceOfFund,
-    state?.selectedCryptoCoin?.options?.chain_name,
-    state?.selectedCryptoCoin?.options?.walletAddress,
-    state?.selectedCryptoCoin?.options?.symbol,
+    state?.selectedCryptoCoin,
     state.isBuy,
     state?.selectedAmount?.value,
     localCurrency,
@@ -134,7 +135,8 @@ export const OTC2Screen = ({navigation, route}) => {
     !selectedAmount ||
     !selectedCryptoCoin?.label ||
     !sourceOfFund ||
-    !terms;
+    !terms ||
+    isSubmitting;
   return (
     <KeyboardAwareScrollView
       enableOnAndroid={true}

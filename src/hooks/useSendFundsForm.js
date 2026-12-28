@@ -95,7 +95,12 @@ const useSendFundsForm = ({coin, wallet}) => {
   // already been shown as a toast or a field error.
   const applyChainRules = useCallback(
     (values, formik) => {
-      const result = validateChainRules({chain_name, values, availableAmount});
+      const result = validateChainRules({
+        chain_name,
+        values,
+        availableAmount,
+        minimumBalance: coin?.minimumBalance,
+      });
       if (!result) {
         return false;
       }
@@ -107,7 +112,7 @@ const useSendFundsForm = ({coin, wallet}) => {
       }
       return true;
     },
-    [chain_name, availableAmount],
+    [chain_name, availableAmount, coin?.minimumBalance],
   );
 
   // Fixed-amount BOLT11 invoices must be paid exactly, so the amount fields
