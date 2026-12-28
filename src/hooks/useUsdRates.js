@@ -19,7 +19,7 @@ export const useUsdRates = coins => {
       isDollar
         ? ''
         : [...new Set(coins.filter(hasRate).map(coin => coin.symbol))]
-            .sort()
+            .sort((a, b) => a.localeCompare(b))
             .join(','),
     [coins, isDollar],
   );

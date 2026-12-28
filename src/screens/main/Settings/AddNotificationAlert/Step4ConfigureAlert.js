@@ -208,7 +208,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
     setToggleError('');
     for (const entry of selectedCoinEntries) {
       const key = coinKey(entry.walletClientId, entry.coin._id);
-      const amt = parseFloat(getMinAmount(entry));
+      const amt = Number.parseFloat(getMinAmount(entry));
       if (!amt || amt <= 0) {
         setAmountError('All amounts must be greater than 0');
         setConfigCoinKey(key);
