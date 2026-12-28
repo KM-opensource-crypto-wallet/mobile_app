@@ -160,6 +160,7 @@ const toastConfig = theme => {
         chain_name={props?.chain_name}
         chainDisplayName={props?.chainDisplayName}
         hasCustomRpc={props?.hasCustomRpc}
+        customRpcUrl={props?.customRpcUrl}
         onDismiss={() => Toast.hide()}
       />
     ),

@@ -62,9 +62,18 @@ const deleteAlerts = async dispatch => {
  * Account" and "Forgot password" all end here, so none of them leaves data
  * for the next account. Network steps (alerts, dApp sessions) are best
  * effort and wait a few seconds at most; the local wipe always runs, and
- * the app restarts on the start screen.
+ * the app restarts on the start screen. Asked again while it runs, it is the
+ * same wipe.
  */
-export const wipeAccountAndRestart = async ({dispatch, reason}) => {
+let running = null;
+export const wipeAccountAndRestart = args => {
+  running ??= wipeAndRestart(args).finally(() => {
+    running = null;
+  });
+  return running;
+};
+
+const wipeAndRestart = async ({dispatch, reason}) => {
   addBreadcrumb('wallet', 'reset', {reason});
   // Needs the install id, so it runs before anything is cleared.
   await bestEffort('alerts', () => deleteAlerts(dispatch));

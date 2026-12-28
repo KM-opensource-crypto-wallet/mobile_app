@@ -10,15 +10,6 @@ import {isEVMChain} from 'dok-wallet-blockchain-networks/helper';
 
 const upper = value => (typeof value === 'string' ? value.toUpperCase() : '');
 
-/** The wallet's coins whose ticker is the one the code names. */
-export const getQrCoinCandidates = (coins, scheme) => {
-  const ticker = upper(scheme);
-  if (!ticker || !Array.isArray(coins)) {
-    return [];
-  }
-  return coins.filter(coin => upper(coin?.symbol) === ticker);
-};
-
 /** "USDT on Tron" */
 export const getQrCoinLabel = coin =>
   `${coin?.symbol} on ${coin?.chain_display_name || coin?.chain_name}`;
@@ -51,6 +42,32 @@ const isNetworkOf = (asked, coin) =>
   NETWORK_ALIASES[asked] === coin?.chain_name ||
   (asked === 'BITCOIN' && isBitcoinAddressType(coin?.chain_name));
 
+const SOLANA_PAY_SCHEME = 'SOLANA';
+
+/**
+ * The wallet's coins a code can ask for: those with its ticker and the coin of
+ * the network it names ("bitcoin:", for every kind of Bitcoin address; a token
+ * can have the name of a network as its ticker). A Solana Pay code names a
+ * token by its mint.
+ */
+export const getQrCoinCandidates = (coins, scheme, splToken) => {
+  const ticker = upper(scheme);
+  if (!ticker || !Array.isArray(coins)) {
+    return [];
+  }
+  if (ticker === SOLANA_PAY_SCHEME && splToken) {
+    return coins.filter(
+      coin =>
+        coin?.chain_name === 'solana' && coin.contractAddress === splToken,
+    );
+  }
+  return coins.filter(
+    coin =>
+      upper(coin?.symbol) === ticker ||
+      (coin?.type !== 'token' && isNetworkOf(nameKey(scheme), coin)),
+  );
+};
+
 /**
  * A warning when the code names another coin or network than the one being
  * sent, otherwise null. The wallet need not hold the coin of the code.
@@ -75,8 +92,6 @@ export const getQrCoinMismatchMessage = (scheme, coin, amount) => {
   }
   return mismatchMessage(upper(scheme), sending);
 };
-
-const SOLANA_PAY_SCHEME = 'SOLANA';
 
 /**
  * Solana Pay ("solana:<recipient>?amount=..&spl-token=<mint>") names the

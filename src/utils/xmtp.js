@@ -8,6 +8,10 @@
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
 // import { ContentTypeCustomReplyCodec } from './xmtpContentReplyType';
 
+// The chat library was taken out: every call below answers with nothing. The
+// switch in Settings and the way to the messages stay hidden until it is back.
+export const IS_CHAT_AVAILABLE = false;
+
 export const XMTP = {
   client: null,
   initializeClient: async ({wallet, address}) => {

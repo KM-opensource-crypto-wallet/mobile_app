@@ -1,7 +1,20 @@
-import {getCoinSlug, getQueryParams, parsePaymentUrl} from './common';
+import {
+  getCoinSlug,
+  getLinkContractQuery,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
+import {
+  getQueryParams,
+  handleTransferRedirect,
+  parsePaymentUrl,
+} from './common';
+import {openRedirectLink} from 'utils/redirectLink';
 import {showToast} from 'utils/toast';
 
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+jest.mock('utils/redirectLink', () => ({
+  ...jest.requireActual('utils/redirectLink'),
+  openRedirectLink: jest.fn(async () => true),
+}));
 
 const ADDR = '0xF8eC8f7f7D5Ece27130227Bd7846ef24e86E8091';
 const QS = `address=${ADDR}&amount=0.01`;
@@ -155,12 +168,47 @@ describe('parsePaymentUrl: only the known fields', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  // An exchange does not credit a payment without its tag.
+  it.each(['dt', 'tag', 'destination_tag', 'destinationTag'])(
+    'reads the memo from "%s"',
+    name => {
+      expect(parsePaymentUrl(`${LINK}${QS}&${name}=12`).memo).toBe('12');
+    },
+  );
+
   it('says nothing about a repeated field on another page', () => {
     showToast.mockClear();
     expect(
       parsePaymentUrl('https://dokwallet.app/home?address=a&address=b'),
     ).toBeNull();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+// A chat shows links of anybody.
+describe('parsePaymentUrl: only links of this wallet', () => {
+  const PATH = `home/send/ethereum-eth/send-funds?${QS}`;
+
+  it.each([
+    'https://dokwallet.app/',
+    'https://www.app.dokwallet.com/wallet/',
+    'https://app.kimlwallet.com/wallet/w1/',
+    'https://www.kimlview.xyz/',
+    'dokwallet://',
+    'kimlwallet://',
+  ])('takes %s', start => {
+    expect(parsePaymentUrl(`${start}${PATH}`)).toMatchObject({address: ADDR});
+  });
+
+  it.each([
+    'https://evil.example/',
+    'https://app.dokwallet.com.evil.example/',
+    'https://evil.example/app.dokwallet.com/',
+    'https://app.dokwallet.com@evil.example/',
+    'http://app.dokwallet.com/',
+    'myshop://',
+  ])('does not take %s', start => {
+    expect(parsePaymentUrl(`${start}${PATH}`)).toBeNull();
   });
 });
 
@@ -174,13 +222,36 @@ describe('getQueryParams', () => {
   });
 });
 
+describe('parsePaymentUrl: which coin', () => {
+  const LINK =
+    'https://dokwallet.app/wallet/home/send/ethereum-usdt/send-funds?';
+
+  it('passes the contract on', () => {
+    expect(parsePaymentUrl(`${LINK}${QS}&contract=0xabc`)).toMatchObject({
+      currency: 'ethereum:usdt',
+      contract: '0xabc',
+    });
+  });
+
+  it('refuses another coin in the fields than in the path', () => {
+    showToast.mockClear();
+    expect(parsePaymentUrl(`${LINK}${QS}&currency=tron:USDT`)).toBeNull();
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Payment link not used'}),
+    );
+    expect(
+      parsePaymentUrl(`${LINK}${QS}&currency=ethereum:USDT`),
+    ).toMatchObject({currency: 'ethereum:usdt'});
+  });
+});
+
 describe('getCoinSlug', () => {
   it.each([
     [{chain_name: 'ethereum', symbol: 'ETH'}, 'ethereum-eth'],
     [{chain_name: 'ethereum', symbol: 'USDT'}, 'ethereum-usdt'],
     // Mixed case is flattened; searchAndAddCoins matches case-insensitively.
     [{chain_name: 'ethereum', symbol: 'stETH'}, 'ethereum-steth'],
-    // The chain's own '_' survives - currencyFromSlug splits on the LAST '-'.
+    // The chain's own '_' survives - currencyFromSlug splits on the first '-'.
     [{chain_name: 'bitcoin_cash', symbol: 'BCH'}, 'bitcoin_cash-bch'],
   ])('builds %o into a url slug', (coin, expected) => {
     expect(getCoinSlug(coin)).toBe(expected);
@@ -198,7 +269,7 @@ describe('the Request Crypto link round-trips', () => {
       coin,
     )}/send-funds?address=${encodeURIComponent(
       address,
-    )}&amount=${encodeURIComponent(amount)}`;
+    )}&amount=${encodeURIComponent(amount)}${getLinkContractQuery(coin)}`;
 
   it('produces the exact string the web app produces', () => {
     expect(
@@ -214,6 +285,16 @@ describe('the Request Crypto link round-trips', () => {
     [{chain_name: 'ethereum', symbol: 'stETH'}],
     [{chain_name: 'bitcoin_cash', symbol: 'BCH'}],
     [{chain_name: 'binance_smart_chain', symbol: 'BNB'}],
+    [{chain_name: 'avalanche', symbol: 'BTC-B'}],
+    [{chain_name: 'solana', symbol: '$A/B #1'}],
+    [
+      {
+        chain_name: 'aptos',
+        symbol: 'USDT',
+        type: 'token',
+        contractAddress: '0x1::usdt::USDT',
+      },
+    ],
   ])('parses back to the same coin: %o', coin => {
     const parsed = parsePaymentUrl(buildLink(coin, ADDR, '0.01'));
     expect(parsed).toMatchObject({address: ADDR, amount: '0.01'});
@@ -221,5 +302,30 @@ describe('the Request Crypto link round-trips', () => {
     const [chain, symbol] = parsed.currency.split(':');
     expect(chain).toBe(coin.chain_name.toLowerCase());
     expect(symbol).toBe(coin.symbol.toLowerCase());
+    expect(parsed.contract).toBe(coin.contractAddress);
+  });
+});
+
+describe('handleTransferRedirect', () => {
+  // As the payment link brings it: decoded once.
+  const openedFor = async link => {
+    await handleTransferRedirect(link, '0x1', 'success');
+    return openRedirectLink.mock.calls.at(-1)[0];
+  };
+
+  it('keeps an address inside the link whole', async () => {
+    const back = encodeURIComponent('https://shop.example/a?x=1&y=2');
+    const opened = new URL(await openedFor(`https://shop.example/?to=${back}`));
+    expect(opened.searchParams.get('to')).toBe(
+      'https://shop.example/a?x=1&y=2',
+    );
+    expect(opened.searchParams.get('tx_hash')).toBe('0x1');
+  });
+
+  it('reads a link that was encoded twice, and one with a "%"', async () => {
+    expect(
+      await openedFor(encodeURIComponent('https://shop.example/done?o=1')),
+    ).toBe('https://shop.example/done?o=1&tx_hash=0x1&status=success');
+    expect(await openedFor('https://shop.example/100%?o=1')).toContain('o=1');
   });
 });

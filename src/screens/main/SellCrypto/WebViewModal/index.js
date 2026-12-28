@@ -12,6 +12,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {IS_ANDROID} from 'utils/dimensions';
 import {readSellReturnUrl, sellReturnLinkData} from 'utils/sellReturnUrl';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import {showToast} from 'utils/toast';
 import myStyles from './WebViewModalStyles';
 
@@ -28,6 +29,7 @@ export const WebViewModal = props => {
   const styles = myStyles(theme);
   const insets = useSafeAreaInsets();
   const [currentUrl, setCurrentUrl] = useState('');
+  const isShown = useVisibleUnlessLocked(props.visible);
 
   // The modal renders in its own window with statusBarTranslucent, where
   // SafeAreaView reports no insets - on Android the app is not edge-to-edge
@@ -81,7 +83,7 @@ export const WebViewModal = props => {
   return (
     <Modal
       animationType="slide"
-      visible={props.visible}
+      visible={isShown}
       statusBarTranslucent={true}
       onRequestClose={onCloseHandler}>
       <View style={[styles.container, {paddingBottom: insets.bottom}]}>

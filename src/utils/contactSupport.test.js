@@ -1,4 +1,5 @@
-import {Linking} from 'react-native';
+import {Alert, Linking} from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import {getSupportId} from 'services/logger';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {
@@ -8,6 +9,7 @@ import {
   openSupportTelegram,
 } from './contactSupport';
 
+jest.mock('@react-native-clipboard/clipboard', () => ({setString: jest.fn()}));
 jest.mock('services/logger', () => ({getSupportId: jest.fn()}));
 jest.mock('utils/wlData', () => ({
   CONTACT_DETAILS: {
@@ -22,6 +24,7 @@ const DRAFT = 'Support%20ID%3A%201a0fc14f-b769-48e7-9df8-b9605282da40%0A%0A';
 
 beforeEach(() => {
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -72,3 +75,18 @@ it.each([
     expect(consumeExpectedBackground()).toBe(false);
   },
 );
+
+it.each([
+  ['email', openSupportEmail, 'support@dokwallet.com'],
+  ['Telegram', openSupportTelegram, 'https://t.me/dokwallet'],
+])('shows the address when %s does not open', async (_name, open, contact) => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await open();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  Linking.openURL.mockRejectedValueOnce(new Error('no app for this link'));
+  await open();
+  const [, message, buttons] = Alert.alert.mock.lastCall;
+  expect(message).toContain(contact);
+  buttons.find(button => button.text === 'Copy').onPress();
+  expect(Clipboard.setString).toHaveBeenLastCalledWith(contact);
+});

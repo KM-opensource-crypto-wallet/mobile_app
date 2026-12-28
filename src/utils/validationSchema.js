@@ -180,7 +180,7 @@ export const amountValidation = Yup.object().shape({
     .typeError('amount must be number')
     .positive('amount must be positive')
     .required('amount cannot be empty'),
-  selectedCoin: Yup.object().required('Coin is required'),
+  selectedCoin: Yup.mixed().required('Coin is required'),
 });
 
 export const sellCryptoValidation = Yup.object().shape({
@@ -280,5 +280,11 @@ export const getValidationSchemaForCreateStaking = (
 };
 
 export const updateTransactionValidation = Yup.object().shape({
-  tx: Yup.string().required('amount cannot be empty'),
+  tx: Yup.string()
+    .trim()
+    .required('Enter the transaction hash')
+    .matches(
+      /^0x[0-9a-fA-F]{64}$/,
+      'This is not a transaction hash. It starts with 0x and has 66 characters.',
+    ),
 });

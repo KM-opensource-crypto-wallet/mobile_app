@@ -4,8 +4,8 @@ import {Modal, Text} from 'react-native-paper';
 import myStyles from './ModalQRStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 
-// Says that a scanned code or an opened link is for a chain the wallet does
-// not support.
+// Says that a scanned code or an opened link is for a coin this wallet does
+// not have.
 export const ModalQR = ({visible, hideModal, qrScheme}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
@@ -21,7 +21,7 @@ export const ModalQR = ({visible, hideModal, qrScheme}) => {
     flexDirection: 'column',
     alignSelf: 'center',
     borderRadius: 10,
-    height: screenHeight / 8,
+    minHeight: screenHeight / 8,
   };
 
   return (
@@ -32,11 +32,9 @@ export const ModalQR = ({visible, hideModal, qrScheme}) => {
       <View>
         <Text style={styles.info2}>
           {qrScheme
-            ? `Currently we are not supporting "${
-                typeof qrScheme === 'string'
-                  ? qrScheme?.toUpperCase()
-                  : 'not known'
-              }" chain`
+            ? `This wallet has no coin for "${String(qrScheme)
+                .slice(0, 30)
+                .toUpperCase()}". Add the coin first, then scan the code again.`
             : 'Address not supported yet'}
         </Text>
       </View>

@@ -16,7 +16,8 @@ extension Data {
 }
 
 @objc(CustomMethods) class CustomMethods: NSObject {
-  var coins: [String: CoinFactory.Coin] = [:]
+  // A coin holds the phrase, so it is made for each call and never kept: the
+  // phrase would stay in memory after "Delete all data".
 
 
   override init() {
@@ -190,11 +191,7 @@ extension Data {
   ) -> Void {
 
 
-    var coin = coins[mnemonic + ":" + coinName]
-    if coin == nil {
-      coin = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
-      coins[mnemonic + ":" + coinName] = coin
-    }
+    let coin: CoinFactory.Coin? = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
 
     if let unwrappedCoin = coin {
       let privateKeyHex = unwrappedCoin.getPrivateKey(isTestNet:isTestNet) // This is a hexadecimal String
@@ -227,11 +224,7 @@ extension Data {
     resolver resolve: RCTPromiseResolveBlock,
     rejecter reject: RCTPromiseRejectBlock
   ) -> Void {
-    var coin = coins[mnemonic + ":" + coinName]
-    if coin == nil {
-      coin = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
-      coins[mnemonic + ":" + coinName] = coin
-    }
+    let coin: CoinFactory.Coin? = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
     if let unwrappedCoin = coin {
       let deriveAddresses = unwrappedCoin.getDeriveAddresses(isTestNet: isTestNet)
       let result: [String: Any] = [
@@ -254,11 +247,7 @@ extension Data {
     resolver resolve: RCTPromiseResolveBlock,
     rejecter reject: RCTPromiseRejectBlock
   ) -> Void {
-    var coin = coins[mnemonic + ":" + coinName]
-    if coin == nil {
-      coin = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
-      coins[mnemonic + ":" + coinName] = coin
-    }
+    let coin: CoinFactory.Coin? = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
     if let unwrappedCoin = coin {
       let deriveAddresses = unwrappedCoin.getDeriveAddressRange(
         chainIndex: chainIndex.intValue,
@@ -283,11 +272,7 @@ extension Data {
     resolver resolve: RCTPromiseResolveBlock,
     rejecter reject: RCTPromiseRejectBlock
   ) -> Void {
-      var coin = coins[mnemonic + ":" + coinName]
-      if coin == nil {
-        coin = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
-        coins[mnemonic + ":" + coinName] = coin
-      }
+      let coin: CoinFactory.Coin? = CoinFactory.createCoin(coinName: coinName, mnemonic: mnemonic)
       if let unwrappedCoin = coin {
         let createAccount = unwrappedCoin.addCustomDerivation(derivePath: derivePath, isTestNet: isTestNet )
         let result: [String: Any] = [

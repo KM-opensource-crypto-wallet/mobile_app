@@ -7,7 +7,9 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import Transfer from './index';
 
 const mockState = {};
@@ -64,7 +66,7 @@ jest.mock(
   () => ({
     selectExchangeAmountFrom: () => null,
     selectExchangeAmountTo: () => null,
-    selectExchangeFromAsset: () => null,
+    selectExchangeFromAsset: () => mockState.fromAsset ?? null,
     selectExchangeFromWallet: () => null,
     selectExchangeLoading: () => false,
     selectExchangeToAddress: () => null,
@@ -118,6 +120,7 @@ const page = fromScreen => (
     route={{
       params: {
         fromScreen,
+        redirect_url: mockState.redirect_url,
         isStakingRewards: mockState.isStakingRewards,
         isDeactivateStaking: mockState.isDeactivateStaking,
       },
@@ -144,6 +147,7 @@ const open = async (state, fromScreen = 'SendFunds') => {
       customError: null,
       isStakingRewards: false,
       isDeactivateStaking: false,
+      redirect_url: undefined,
     },
     state,
   );
@@ -245,6 +249,14 @@ it('does not count the coins that come back as a cost', async () => {
   ]);
 });
 
+it('says what a batch switches on, and only a batch', async () => {
+  await open({success: true}, 'BatchTransaction');
+  expect(texts()).toContain(BATCH_PERMISSION_NOTE);
+  act(() => screen.unmount());
+  await open({success: true});
+  expect(texts()).not.toContain(BATCH_PERMISSION_NOTE);
+});
+
 it('does not ask for a payment that was refused before this screen', async () => {
   await open({transferData: {}, customError: 'The wallet is gone'});
   await wait(3 * TICK);
@@ -281,6 +293,23 @@ it('stays quiet with a fee of the user after a send that did not go out', async 
   expect(calculateEstimateFee).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['a site waits for', 'https://shop.test/paid', true],
+  ['nobody waits for', undefined, false],
+])('marks a payment that %s', async (_, redirect_url, isForSite) => {
+  sendFunds.mockReturnValue({unwrap: async () => undefined});
+  await open({success: true, redirect_url});
+  await act(async () => confirm().props.onPress());
+  await act(async () => {
+    const done = mockConfirm.onSuccess();
+    jest.advanceTimersByTime(300);
+    await done;
+  });
+  expect(sendFunds).toHaveBeenLastCalledWith(
+    expect.objectContaining({to: '0xto', isForSite}),
+  );
+});
+
 it('counts the coins of a sale in the total, not only the fee', async () => {
   await open({success: true}, 'SellCrypto');
   mockState.transferData = {
@@ -289,6 +318,18 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({}, 'SellCrypto');
   expect(texts().join('\n')).toContain('4001.00');
+});
+
+it('offers no payment when a wallet of the swap was hidden meanwhile', async () => {
+  const closed = 'The swap was closed';
+  const fromAsset = {symbol: 'ETH', chain_display_name: 'Ethereum'};
+  await open({success: true, fromAsset}, 'Exchange');
+  expect(texts().join('\n')).not.toContain(closed);
+  expect(confirm().props.disabled).toBe(false);
+  await change({fromAsset: null}, 'Exchange');
+  expect(texts().join('\n')).toContain(closed);
+  expect(texts().join('\n')).not.toContain('undefined');
+  expect(confirm().props.disabled).toBe(true);
 });
 
 it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {

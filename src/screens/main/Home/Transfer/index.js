@@ -77,6 +77,7 @@ import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {handleTransferRedirect} from 'utils/common';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import dayjs from 'dayjs';
 import {showToast} from 'utils/toast';
@@ -434,6 +435,7 @@ const Transfer = ({navigation, route}) => {
   const fromScreen = route?.params?.fromScreen;
   const redirect_url = route?.params?.redirect_url;
   const meta = route?.params?.meta;
+  const isFromChat = route?.params?.isFromChat;
   // Set when a scheduled payment opened this screen ("Send now" or its
   // reminder): the occurrence this send pays.
   const scheduledPaymentId = route?.params?.scheduledPaymentId;
@@ -734,11 +736,13 @@ const Transfer = ({navigation, route}) => {
             nonce: finalNonce,
             navigation,
           }),
+          // The site gets the id of this payment (handleTransferRedirect).
+          isForSite: !!redirect_url,
           onSent,
         }),
       ).unwrap();
     },
-    [dispatch, transferContext, flags, finalNonce, navigation],
+    [dispatch, transferContext, flags, finalNonce, navigation, redirect_url],
   );
 
   // A scheduled payment ends, or moves on to its next occurrence, as soon as
@@ -805,6 +809,7 @@ const Transfer = ({navigation, route}) => {
             data?.tx_hash,
             data?.status,
             meta,
+            {isFromChat},
           );
         } catch (error) {
           console.error('Failed to open redirect URL:', error);
@@ -816,6 +821,7 @@ const Transfer = ({navigation, route}) => {
       resumeFeePolling();
     }
   }, [
+    isFromChat,
     meta,
     redirect_url,
     submitTransferData,
@@ -844,7 +850,10 @@ const Transfer = ({navigation, route}) => {
     transferData,
     transferContext.amountForSend,
   );
+  // A wallet of the swap hid itself meanwhile: the form is empty.
+  const isSwapClosed = isExchangeScreen && !selectedFromAsset;
   const isDisabled =
+    isSwapClosed ||
     !!orderProblem ||
     isBalanceNotAvailable(
       transferData?.selectedUTXOsValue || balance,
@@ -955,6 +964,15 @@ const Transfer = ({navigation, route}) => {
   };
 
   const renderExchangeUI = () => {
+    if (isSwapClosed) {
+      return (
+        <Text style={styles.errorText}>
+          {
+            'The swap was closed, because one of its wallets is hidden now. Go back and start it again.'
+          }
+        </Text>
+      );
+    }
     return (
       <View style={styles.formInput}>
         <View style={styles.box}>
@@ -1130,6 +1148,7 @@ const Transfer = ({navigation, route}) => {
             localCurrency={localCurrency}
           />
         ))}
+        <Text style={styles.title}>{BATCH_PERMISSION_NOTE}</Text>
         <FeeSummaryBox {...feeSummaryProps} />
       </View>
     );
@@ -1216,7 +1235,7 @@ const Transfer = ({navigation, route}) => {
                     <ChevronIcon width={20} height={20} fill={theme.gray} />
                   </TouchableOpacity>
                 )}
-              {isDisabled && (
+              {isDisabled && !isSwapClosed && (
                 <Text style={styles.errorText}>
                   {orderProblem ||
                     `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}

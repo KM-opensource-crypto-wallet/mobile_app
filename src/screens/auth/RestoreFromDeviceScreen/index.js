@@ -20,9 +20,10 @@ const restoredMessage = ({wallets, skipped}) => {
   if (!wallets) {
     return 'Create or import a wallet to go on. A wallet you have hidden opens with its secret code.';
   }
+  const restored = `Restored ${wallets} wallet${wallets === 1 ? '' : 's'}.`;
   return skipped
-    ? `Restored ${wallets} wallets. ${skipped} had no keys to restore.`
-    : `Restored ${wallets} wallets. Add any other coins you used from Manage coins.`;
+    ? `${restored} ${skipped} had no keys to restore.`
+    : `${restored} Add any other coins you used from Manage coins.`;
 };
 
 // Onboarding found a vault without an account: the wallets' keys are still on

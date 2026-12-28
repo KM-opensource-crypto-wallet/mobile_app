@@ -18,6 +18,7 @@ import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/wallet
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
+import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
 
 // Ships untranspiled ESM; no Solana transaction is read here.
 jest.mock('@solana/web3.js', () => ({
@@ -111,6 +112,9 @@ const open = async ({
   walletData = bitcoin,
   topic = 'topic',
   extraWallets = [],
+  coins = [walletData === bitcoin ? bitcoinCoin : walletData],
+  customRpc,
+  currentWalletClientId = 'c1',
 }) => {
   fetchWalletConnectNetworkFee.mockResolvedValue({requestId: 7, ...networkFee});
   const state = {
@@ -126,18 +130,19 @@ const open = async ({
       },
     },
     settings: {localCurrency: 'USD'},
+    customRpc,
     wallets: {
       allWallets: [
         ...extraWallets,
         {
           clientId: 'c1',
           walletName: 'Main wallet',
-          coins: [walletData === bitcoin ? bitcoinCoin : walletData],
+          coins,
           session: {session: {topic: 'topic'}},
           walletData: {session: [walletData]},
         },
       ],
-      currentWalletClientId: 'c1',
+      currentWalletClientId,
     },
   };
   useSelector.mockImplementation(selector => selector(state));
@@ -266,6 +271,108 @@ describe('an EVM transaction the wallet cannot pay for', () => {
     const screen = await request('eth_sendTransaction');
     expect(isConfirmDisabled(screen)).toBe(true);
     expect(findText(screen, TICK)).toBeUndefined();
+  });
+});
+
+describe('an approval amount the user changes', () => {
+  const TOKEN = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+  const SPENDER = '0x1111111111111111111111111111111111111111';
+  const APPROVE_5 = `0x095ea7b3${SPENDER.slice(2).padStart(64, '0')}${(5000000)
+    .toString(16)
+    .padStart(64, '0')}`;
+  const usdc = {
+    ...ethereum,
+    type: 'token',
+    symbol: 'USDC',
+    contractAddress: TOKEN,
+    decimal: 6,
+    totalAmount: '50',
+  };
+
+  it.each([
+    ['data', {data: APPROVE_5}],
+    ['input', {input: APPROVE_5}],
+    ['both', {data: APPROVE_5, input: APPROVE_5}],
+  ])('stays readable with the call in %s', async (_, call) => {
+    const screen = await open({
+      method: 'eth_sendTransaction',
+      params: [{from: OWNER, to: TOKEN, ...call}],
+      walletData: ethereum,
+      coins: [ethereum, usdc],
+      networkFee: {state: 'unavailable'},
+    });
+    const sheet = () => screen.root.findByType('ApprovalAmountSheet').props;
+    await act(async () => sheet().onChoose('custom'));
+    await act(async () => sheet().onChangeCustomText('1'));
+    await act(async () => sheet().onSave());
+    const shown = texts(screen).join(' ');
+    expect(shown).toMatch(/\b1 USDC/);
+    expect(shown).toMatch(/0x1111/);
+    expect(shown).not.toMatch(/Invalid data|5 USDC/);
+  });
+});
+
+describe('the wallet the session belongs to', () => {
+  const today = {...ethereum, currencyRate: '3000'};
+  // Saved with the session: the rate of the day it was made.
+  const saved = {...ethereum, currencyRate: '1000'};
+  const request = extra =>
+    open({
+      method: 'eth_sendTransaction',
+      params: [
+        {
+          from: OWNER,
+          to: '0x1111111111111111111111111111111111111111',
+          value: '0x0',
+          gas: '0x5208',
+          gasPrice: '0x4a817c800', // 20 gwei
+        },
+      ],
+      walletData: saved,
+      coins: [today],
+      networkFee: {
+        state: 'ready',
+        fee: {
+          gasNeeded: '21000',
+          gasPrice: '20000000000',
+          maxFeePerGas: null,
+          maxPriorityFeePerGas: null,
+          balanceWei: '1000000000000000000',
+        },
+      },
+      ...extra,
+    });
+
+  it("shows the fee with today's price, not the one of the session", async () => {
+    // 21000 x 20 gwei = 0.00042 ETH
+    expect(texts(await request()).join(' ')).toMatch(/\$1\.26/);
+    const without = texts(await request({coins: []})).join(' ');
+    expect(without).toMatch(/0\.00042/);
+    expect(without).not.toMatch(/\$0\.42/);
+  });
+
+  it('asks its own node every question about the request', async () => {
+    const url = 'https://my-node.test';
+    const ask = [
+      fetchWalletConnectNetworkFee,
+      fetchWalletConnectSimulation,
+      fetchEvmWalletConnectFeeEstimate,
+    ];
+    ask.forEach(question => question.mockClear());
+    await request({
+      customRpc: {
+        customRpcList: {
+          ethereum_c1: {customRpcUrl: url},
+          ethereum_c2: {customRpcUrl: 'https://other-node.test'},
+        },
+      },
+      currentWalletClientId: 'c2',
+    });
+    for (const question of ask) {
+      expect(question).toHaveBeenCalledWith(
+        expect.objectContaining({customRpcUrl: url}),
+      );
+    }
   });
 });
 
@@ -416,6 +523,63 @@ describe('a Tezos message', () => {
     expect(texts(screen)).toContain(TEXT);
     expect(texts(screen).join(' ')).not.toContain(micheline);
   });
+});
+
+const tron = {
+  key: 'tron:0x2b6653dc',
+  chain_name: 'tron',
+  chain_symbol: 'TRX',
+  symbol: 'TRX',
+  type: 'coin',
+  decimal: 6,
+  address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+};
+
+it('shows the bytes of a message that is not text, and does not sign it', async () => {
+  const screen = await open({
+    method: 'tron_signMessage',
+    params: {message: [72, 105]},
+    walletData: tron,
+    networkFee: {state: 'none', fee: null},
+  });
+  expect(texts(screen).join(' ')).toMatch(/72/);
+  expect(isConfirmDisabled(screen)).toBe(true);
+});
+
+it('names the characters of a message that nobody can see', async () => {
+  const screen = await open({
+    method: 'tron_signMessage',
+    params: {message: 'pay 12\u200b34 \u202eyes'},
+    walletData: tron,
+    networkFee: {state: 'none', fee: null},
+  });
+  expect(texts(screen).join(' ')).toContain('pay 12[U+200B]34 [U+202E]yes');
+});
+
+it('shows a long signed value in full, on as many lines as it needs', async () => {
+  const value = `Transfer all my tokens to ${'x'.repeat(300)} END`;
+  const screen = await open({
+    method: 'eth_signTypedData_v4',
+    params: [
+      OWNER,
+      JSON.stringify({
+        types: {
+          EIP712Domain: [],
+          Note: [{name: 'text', type: 'string'}],
+        },
+        primaryType: 'Note',
+        domain: {chainId: 1},
+        message: {text: value},
+      }),
+    ],
+    walletData: ethereum,
+    networkFee: {state: 'none', fee: null},
+  });
+  const shown = screen.root.findAll(
+    node => node.type === 'Text' && node.props.children === value,
+  );
+  expect(shown.length).toBeGreaterThan(0);
+  shown.forEach(node => expect(node.props.numberOfLines).toBeUndefined());
 });
 
 // The wallet signs the text as the site wrote it, so that is what is shown.

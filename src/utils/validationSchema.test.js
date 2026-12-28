@@ -6,6 +6,7 @@
  *   npx jest src/utils/validationSchema.test.js
  */
 import {
+  updateTransactionValidation,
   validationSchemaSchedulePayment,
   validationSchemaSendFunds,
 } from 'utils/validationSchema';
@@ -50,5 +51,28 @@ describe('validationSchemaSendFunds decimals', () => {
       decimals: 2,
     });
     expect(await amountError(schema, '1.234')).toBe('Up to 2 decimals');
+  });
+});
+
+describe('the hash of a waiting payment', () => {
+  const HASH = '0x' + 'aB'.repeat(32);
+  const problem = tx =>
+    updateTransactionValidation.validate({tx}).then(
+      () => null,
+      error => error.message,
+    );
+
+  it.each([HASH, ` ${HASH}\n`])('is accepted', async tx => {
+    expect(await problem(tx)).toBeNull();
+  });
+
+  it.each([
+    ['', 'Enter the transaction hash'],
+    ['   ', 'Enter the transaction hash'],
+    ['0x123', 'This is not a transaction hash'],
+    ['0x' + 'aB'.repeat(20), 'This is not a transaction hash'],
+    [HASH.slice(2), 'This is not a transaction hash'],
+  ])('%j is refused: %s', async (tx, text) => {
+    expect(await problem(tx)).toContain(text);
   });
 });

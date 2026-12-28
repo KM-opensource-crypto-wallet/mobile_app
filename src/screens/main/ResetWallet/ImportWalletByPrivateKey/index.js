@@ -22,7 +22,7 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
   usePreventScreenshot();
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
-  const [networkInput, setNetworkInput] = useState({});
+  const [networkInput, setNetworkInput] = useState(null);
   const formikRef = useRef();
   const data = route?.params?.data;
 
@@ -36,7 +36,8 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
     async values => {
       try {
         const chainName = networkInput?.value;
-        const privateKey = values?.privateKey;
+        // A copied key often ends in a space or a line break.
+        const privateKey = values?.privateKey?.trim();
         if (chainName && privateKey) {
           // here is is fine if mnemonic and custom rpc not passed because wallet is not created
           const chain = getChain(chainName);
@@ -46,7 +47,7 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
           });
           if (isValid) {
             navigation.navigate('CreateWallet', {
-              privateKey: values.privateKey,
+              privateKey,
               chain_name: chainName,
             });
           } else {
@@ -149,11 +150,11 @@ const ImportWalletByPrivateKey = ({navigation, route}) => {
               <TouchableOpacity
                 style={[
                   styles.button,
-                  (!values?.privateKey || !networkInput) && {
+                  (!values?.privateKey?.trim() || !networkInput?.value) && {
                     backgroundColor: theme.gray,
                   },
                 ]}
-                disabled={!values?.privateKey || !networkInput}
+                disabled={!values?.privateKey?.trim() || !networkInput?.value}
                 onPress={handleSubmit}>
                 <Text style={styles.buttonTitle}>Import</Text>
               </TouchableOpacity>

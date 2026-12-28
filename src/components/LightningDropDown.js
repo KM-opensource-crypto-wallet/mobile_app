@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback} from 'react';
 import DokDropdown from './DokDropdown';
 
 const data = [
@@ -9,13 +9,11 @@ const data = [
 
 export default function LightningDropDown({
   isLightning,
+  value,
   handleLightningDropDownChange,
 }) {
-  const [selectedValue, setSelectedValue] = useState(data[0].value);
-
   const handleOnChangeValue = useCallback(
     item => {
-      setSelectedValue(item.value);
       handleLightningDropDownChange(item.value);
     },
     [handleLightningDropDownChange],
@@ -27,7 +25,7 @@ export default function LightningDropDown({
     <DokDropdown
       title=""
       data={data}
-      value={selectedValue}
+      value={value}
       onChangeValue={handleOnChangeValue}
       placeholder="Select Invoice Type"
     />

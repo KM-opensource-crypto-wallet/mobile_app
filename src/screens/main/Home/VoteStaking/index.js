@@ -30,6 +30,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {
   countSelectedVotes,
+  isSameVotes,
   getSelectedVotes,
   getStakingLoading,
   getStakingValidatorsByChain,
@@ -216,8 +217,7 @@ const VoteStaking = ({navigation}) => {
 
   const isValid =
     availableAmount >= selectedTotal &&
-    JSON.stringify(initialSelectedVotes.current) !==
-      JSON.stringify(selectedVotes) &&
+    !isSameVotes(initialSelectedVotes.current, selectedVotes) &&
     selectedTotal > 0;
 
   return (

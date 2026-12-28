@@ -30,7 +30,13 @@ const decimalOf = hex => {
  * saved; reopening starts from the last Save. `enabled` is the view's
  * canEditFees: otherwise nothing is asked from the network.
  */
-const useWalletConnectFeeSettings = ({requestId, tx, chainName, enabled}) => {
+const useWalletConnectFeeSettings = ({
+  requestId,
+  tx,
+  chainName,
+  enabled,
+  customRpcUrl,
+}) => {
   const sheetRef = useRef(null);
   const [defaults, setDefaults] = useState(undefined);
   useEffect(() => {
@@ -38,13 +44,15 @@ const useWalletConnectFeeSettings = ({requestId, tx, chainName, enabled}) => {
       return undefined;
     }
     let active = true;
-    fetchEvmWalletConnectFeeDefaults({chain_name: chainName, tx}).then(
-      result => {
-        if (active) {
-          setDefaults(result);
-        }
-      },
-    );
+    fetchEvmWalletConnectFeeDefaults({
+      chain_name: chainName,
+      tx,
+      customRpcUrl,
+    }).then(result => {
+      if (active) {
+        setDefaults(result);
+      }
+    });
     return () => {
       active = false;
     };
@@ -126,7 +134,7 @@ const useWalletConnectFeeSettings = ({requestId, tx, chainName, enabled}) => {
     onChangeCustomNonce: text => setField('nonce', digitsOnly(text)),
     onChangeCustomGasLimit: text => setField('gasLimit', digitsOnly(text)),
     noncePlaceholder:
-      defaults?.nonce ?? decimalOf(tx?.nonce) ?? 'Enter nonce value',
+      decimalOf(tx?.nonce) ?? defaults?.nonce ?? 'Enter nonce value',
     gasLimitPlaceholder:
       decimalOf(tx?.gasLimit) ?? defaults?.gasLimit ?? 'Enter gas limit',
     customFeesError: check?.error ?? null,

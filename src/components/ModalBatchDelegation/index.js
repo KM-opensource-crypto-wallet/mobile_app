@@ -4,6 +4,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import BigNumber from 'bignumber.js';
 import Toast from 'react-native-toast-message';
 import {ThemeContext} from 'theme/ThemeContext';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import {currencySymbol} from 'data/currency';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
@@ -39,6 +40,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
   const styles = myStyles(theme);
   const dispatch = useDispatch();
   const localCurrency = useSelector(getLocalCurrency);
+  const isShown = useVisibleUnlessLocked(!!notice);
   const [isRemoving, setIsRemoving] = useState(false);
   // Shown in the card: the app-level toast renders behind this native Modal.
   const [error, setError] = useState('');
@@ -81,7 +83,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
 
   return (
     <Modal
-      visible={!!notice}
+      visible={isShown}
       transparent
       animationType="fade"
       onRequestClose={handleClose}>

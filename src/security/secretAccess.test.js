@@ -37,6 +37,20 @@ describe('secret access', () => {
     jest.restoreAllMocks();
   });
 
+  it('a password that could not be checked is no wrong one', async () => {
+    const broken = new Error('storage');
+    vault.verifyPassword.mockImplementation(async () => {
+      throw broken;
+    });
+    for (let i = 0; i < 6; i++) {
+      expect(await verifySecretAccessPassword('right')).toEqual({
+        ok: false,
+        waitSeconds: 0,
+        error: broken,
+      });
+    }
+  });
+
   it('accepts the right password', async () => {
     await expect(verifySecretAccessPassword('right')).resolves.toEqual({
       ok: true,

@@ -37,17 +37,27 @@ import {
   markExpectedBackground,
   consumeExpectedBackground,
 } from 'utils/expectedBackground';
+import {showToast} from 'utils/toast';
+import Loading from 'components/Loading';
 const SCREEN_WIDTH = Dimensions.get('window').width;
+
+// The kinds of address of a Lightning wallet and who makes them.
+const LIGHTNING_ADDRESSES = {
+  lightning_address: 'generateSparkAddress',
+  btc_mainnet: 'generateInvoiceViaBitcoinAddress',
+  invoice: 'generateInvoiceViaBolt11',
+};
+const COIN_ADDRESS = {kind: 'lightning_address', address: ''};
+// Connecting to the Lightning network has no time limit of its own.
+const ANSWER_MS = 30000;
 
 const RecieveFunds = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
-  const address = useRef('');
   const currentWallet = useSelector(selectCurrentWallet);
   const currentCoin = useSelector(selectCurrentCoin);
   const currentPhrase = useSelector(getCurrentWalletPhrase);
   const allCustomRPC = useSelector(selectAllCustomRpc);
-  address.current = currentCoin?.address ?? '';
   const isLightning = currentCoin?.chain_name === 'bitcoin_lightning';
   const isHedera = currentCoin?.chain_name === 'hedera';
   // The Hedera address is always the EVM address; the ledger account id
@@ -55,16 +65,25 @@ const RecieveFunds = ({navigation}) => {
   // lookup covers a wallet funded since the last coin refresh.
   const [hederaIds, setHederaIds] = useState(null);
   const hederaAccountId = currentCoin?.accountId ?? hederaIds?.accountId;
-  const [addressState, setAddressState] = useState('');
-  const [showBtcMainnetBanner, setShowBtcMainnetBanner] = useState(false);
-  const [productQRref, setProductQRref] = useState(
-    `${currentCoin?.symbol}:${address}`,
-  );
+  // The note, the address and the code belong together, so they change
+  // together, once the address is there. `askedKind` is still being loaded.
+  const [shown, setShown] = useState(COIN_ADDRESS);
+  const [askedKind, setAskedKind] = useState(null);
+  const lastRequest = useRef(0);
+  const waitTimer = useRef(null);
+  const shownAddress = shown.address || currentCoin?.address || '';
   const [tempState, setTempState] = useState(false);
 
-  useEffect(() => {
-    setProductQRref(`${currentCoin?.symbol}:${currentCoin.address}`);
-  }, [currentCoin.address, currentCoin?.symbol]);
+  useEffect(
+    () => () => {
+      // Another coin, or the page is left: an answer on its way is too late.
+      lastRequest.current += 1;
+      clearTimeout(waitTimer.current);
+      setAskedKind(null);
+      setShown(COIN_ADDRESS);
+    },
+    [currentCoin?._id, currentCoin?.address],
+  );
 
   useEffect(() => {
     if (!isHedera || currentCoin?.accountId) {
@@ -103,15 +122,14 @@ const RecieveFunds = ({navigation}) => {
   const qrCodeRef = useRef();
 
   const shareQR = useCallback(async () => {
-    qrCodeRef.current.toDataURL(dataUrl => {
-      const address = currentCoin.address;
+    qrCodeRef.current?.toDataURL(dataUrl => {
       const shareImageBase64 = {
         title: 'React Native',
         url: `data:image/png;base64,${dataUrl.replace(/(\r\n|\n|\r)/gm, '')}`,
-        subject: address, //  for email
+        subject: shownAddress, //  for email
         type: 'PNG',
         filename: 'QRCode.png',
-        message: address,
+        message: shownAddress,
       };
       markExpectedBackground();
       // iOS can finish sharing without leaving the app: no mark may stay.
@@ -122,14 +140,26 @@ const RecieveFunds = ({navigation}) => {
     setTimeout(() => {
       setTempState(prevState => !prevState);
     }, 0);
-  }, [currentCoin.address]);
+  }, [shownAddress]);
 
   useEffect(() => {
     navigation.dispatch(CommonActions.setParams({shareQR}));
   }, [navigation, shareQR]);
 
+  const hasCoinAddress = !!currentCoin?.address;
   const handleLightningDropDownChange = useCallback(
-    async currentValue => {
+    async kind => {
+      lastRequest.current += 1;
+      const request = lastRequest.current;
+      clearTimeout(waitTimer.current);
+      if (kind === COIN_ADDRESS.kind && hasCoinAddress) {
+        // Known already: it needs no connection.
+        setAskedKind(null);
+        setShown(COIN_ADDRESS);
+        return;
+      }
+      setAskedKind(kind);
+      let address;
       try {
         const customRPC = getCustomRPCWithData(
           allCustomRPC,
@@ -141,40 +171,42 @@ const RecieveFunds = ({navigation}) => {
           currentWallet?.phrase,
           customRPC,
         );
-        let newAddress = '';
-
-        if (currentValue === 'btc_mainnet') {
-          setShowBtcMainnetBanner(true);
-          const respAddress = await chain.generateInvoiceViaBitcoinAddress(
-            currentPhrase,
-          );
-          newAddress = respAddress?.address;
-        } else if (currentValue === 'invoice') {
-          setShowBtcMainnetBanner(false);
-          const respAddress = await chain.generateInvoiceViaBolt11(
-            currentPhrase,
-          );
-          newAddress = respAddress?.address;
-        } else if (currentValue === 'lightning_address') {
-          setShowBtcMainnetBanner(false);
-          // generateSparkAddress
-          const respAddress = await chain.generateSparkAddress(currentPhrase);
-          newAddress = respAddress?.address;
-        }
-
-        setAddressState(newAddress);
-        setProductQRref(`${currentCoin?.symbol}:${newAddress}`);
+        const answer = await Promise.race([
+          chain[LIGHTNING_ADDRESSES[kind]](currentPhrase),
+          new Promise((_, reject) => {
+            waitTimer.current = setTimeout(
+              () => reject(new Error('No answer in time')),
+              ANSWER_MS,
+            );
+          }),
+        ]);
+        address = answer?.address;
       } catch (error) {
-        console.log(error);
+        console.error('Error in making a Lightning address', error);
+      }
+      if (request !== lastRequest.current) {
+        return;
+      }
+      clearTimeout(waitTimer.current);
+      setAskedKind(null);
+      if (address) {
+        setShown({kind, address});
+      } else {
+        showToast({
+          type: 'errorToast',
+          title: 'Address not loaded',
+          message:
+            'The address before it is shown again. Choose this kind once more to try again.',
+        });
       }
     },
     [
       allCustomRPC,
       currentCoin?.chain_name,
-      currentCoin?.symbol,
       currentPhrase,
       currentWallet?.clientId,
       currentWallet?.phrase,
+      hasCoinAddress,
     ],
   );
 
@@ -184,7 +216,7 @@ const RecieveFunds = ({navigation}) => {
       behavior={keyboardHeight}
       scrollEnabled={false}>
       <ScrollView style={styles.section}>
-        {showBtcMainnetBanner && (
+        {shown.kind === 'btc_mainnet' && !askedKind && (
           <View style={styles.bannerContainer}>
             <Text style={styles.bannerText}>
               Note: On-chain BTC deposits require 4 confirmations before the
@@ -200,31 +232,34 @@ const RecieveFunds = ({navigation}) => {
         <View style={styles.title}>
           <LightningDropDown
             isLightning={isLightning}
+            value={askedKind || shown.kind}
             handleLightningDropDownChange={handleLightningDropDownChange}
           />
         </View>
-        <Text style={styles.qrContainer}>
-          <QRCode
-            value={productQRref}
-            size={SCREEN_WIDTH * 0.7}
-            quietZone={SCREEN_WIDTH * 0.12}
-            getRef={ref => (qrCodeRef.current = ref)}
-          />
-        </Text>
-        <Text style={styles.addressTitle}>YOUR ADDRESS</Text>
-        <View style={styles.addressContainer}>
-          <Text style={styles.address}>
-            {addressState ? addressState : address.current}
-          </Text>
-          <TouchableOpacity
-            onPress={() => {
-              Clipboard.setString(
-                addressState ? addressState : address.current,
-              );
-            }}>
-            <CopyIcon fill={theme.background} width={20} height={30} />
-          </TouchableOpacity>
-        </View>
+        {askedKind ? (
+          <Loading />
+        ) : (
+          <>
+            <Text style={styles.qrContainer}>
+              <QRCode
+                value={`${currentCoin?.symbol}:${shownAddress}`}
+                size={SCREEN_WIDTH * 0.7}
+                quietZone={SCREEN_WIDTH * 0.12}
+                getRef={ref => (qrCodeRef.current = ref)}
+              />
+            </Text>
+            <Text style={styles.addressTitle}>YOUR ADDRESS</Text>
+            <View style={styles.addressContainer}>
+              <Text style={styles.address}>{shownAddress}</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  Clipboard.setString(shownAddress);
+                }}>
+                <CopyIcon fill={theme.background} width={20} height={30} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
         {isHedera && (
           <>
             <Text style={styles.addressTitle}>ACCOUNT ID</Text>

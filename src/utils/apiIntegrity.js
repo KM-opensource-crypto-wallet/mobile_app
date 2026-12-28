@@ -112,7 +112,17 @@ const getStorageValue = async key => {
     return null;
   }
 };
-const setStorageValue = (key, value) => setItem(key, value, storageOptions);
+// "Delete all data" ends the saving until the app has restarted: a registration
+// that is still under way goes on, but leaves no id for the next account.
+let isWiped = false;
+let lastSave = Promise.resolve();
+const setStorageValue = async (key, value) => {
+  if (isWiped) {
+    return;
+  }
+  lastSave = setItem(key, value, storageOptions);
+  await lastSave;
+};
 const removeStorageValue = key => deleteItem(key, storageOptions);
 
 // Returns e.g. 'dokwallet-ios', 'kimlwallet-android'
@@ -508,8 +518,11 @@ const clearAndroidRegistration = async () => {
 // one before. The app then registers a new key. Every entry is tried; the first
 // failure is rethrown afterwards.
 export const clearIntegrityRegistration = async () => {
+  isWiped = true;
   cachedIosKeyId = null;
   cachedAndroidKeyId = null;
+  // One that is being saved right now would land after the removal.
+  await lastSave.catch(() => {});
   const results = await Promise.allSettled(
     Object.values(INTEGRITY_STORAGE_KEYS).map(removeStorageValue),
   );
