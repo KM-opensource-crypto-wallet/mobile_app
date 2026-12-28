@@ -87,10 +87,6 @@ jest.mock(
     isWalletReset: () => mockIsResetOn,
   }),
 );
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
-  () => ({isNoUpdateAvailable: () => true}),
-);
 
 const open = {clientId: 'a', walletName: 'Open', coins: []};
 const hidden = {
@@ -105,7 +101,12 @@ const openLock = async allWallets => {
   const wallets = {allWallets, currentWalletClientId: allWallets[0]?.clientId};
   const auth = (state = {isWipeDue: mockIsWipeDue}, {type}) =>
     type === 'auth/setWipeDue' ? {isWipeDue: true} : state;
-  const store = configureStore({reducer: {auth, wallets: () => wallets}});
+  // The start is over. Nothing here says whether the store or the server ever
+  // answered: without internet the fingerprint opens the wallet too.
+  const walletConnect = () => ({isReduxStoreLoaded: true});
+  const store = configureStore({
+    reducer: {auth, walletConnect, wallets: () => wallets},
+  });
   const onClose = jest.fn();
   let screen;
   await act(async () => {

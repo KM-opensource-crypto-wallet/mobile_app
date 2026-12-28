@@ -21,6 +21,7 @@ import {
   setWalletHideSettings,
   resetWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {setStoreVersion} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import {setRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 
 jest.mock('dok-wallet-blockchain-networks/cryptoChain', () => ({
@@ -62,6 +63,12 @@ jest.mock('utils/scheduledPaymentNotifications', () => ({
   cancelDisplayedRemindersForPayment: jest.fn(),
   reconcileScheduledPaymentNotifications: jest.fn(),
   createScheduledPaymentNotification: jest.fn(),
+}));
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/docs',
+  exists: jest.fn(async () => false),
+  mkdir: jest.fn(async () => {}),
+  moveFile: jest.fn(async () => {}),
 }));
 jest.mock('utils/xmtp', () => ({}));
 jest.mock('utils/asyncStorage', () => ({
@@ -164,6 +171,7 @@ describe('store persistence guard', () => {
         'persist:addressBook',
         'persist:auth',
         'persist:batchTransaction',
+        'persist:cryptoProvider',
         'persist:customRpc',
         'persist:message',
         'persist:notificationAlerts',
@@ -176,6 +184,30 @@ describe('store persistence guard', () => {
     );
     expect(keys).not.toContain('persist:currentTransfer');
     expect(keys).not.toContain('persist:walletConnect');
+  });
+
+  it('keeps whether the app may be used, and nothing else of the settings', async () => {
+    store.dispatch({
+      type: 'cryptoProvider/fetchSupportedBuyCryptoCurrency/fulfilled',
+      payload: {
+        disableMessage: 'This wallet is closed.',
+        isUpdateRequired: true,
+        android_latest_version: '0.0.45',
+        providers: [{name: 'someone'}],
+        google_analytics_key: 'G-1',
+      },
+      meta: {requestId: null, arg: {fromDevice: 'ios', appVersion: '0.0.44'}},
+    });
+    store.dispatch(setStoreVersion('0.0.46'));
+    await persistor.flush();
+    const {_persist, ...saved} = persistedValues()['persist:cryptoProvider'];
+    expect(saved).toEqual({
+      disableMessage: 'This wallet is closed.',
+      isUpdateRequired: true,
+      statusAppVersion: '0.0.44',
+      android_latest_version: '0.0.45',
+      storeVersion: '0.0.46',
+    });
   });
 
   it('never persists the password or the unlock flag', async () => {
@@ -280,6 +312,7 @@ describe('store persistence guard', () => {
     store.dispatch({
       type: 'batchTransaction/addBatchTransaction/fulfilled',
       payload: {wallet_id: 'w1', chain_name: 'ethereum', transaction: tx},
+      meta: {requestId: 'r1'},
     });
     store.dispatch({
       type: 'batchTransaction/initializeFilters/fulfilled',

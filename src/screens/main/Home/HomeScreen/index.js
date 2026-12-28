@@ -10,7 +10,7 @@ import NetInfo from '@react-native-community/netinfo';
 import myStyles from './HomeScreenStyles';
 import {Portal, Provider} from 'react-native-paper';
 import {ModalQR} from 'components/ModalQR';
-import {useSelector, useDispatch, shallowEqual} from 'react-redux';
+import {useSelector, useDispatch, useStore, shallowEqual} from 'react-redux';
 
 import {ErrorBoundary} from 'react-error-boundary';
 import {captureError} from 'services/logger';
@@ -26,8 +26,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   checkBatchDelegation,
+  refreshCoins,
   sortCurrentWalletCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import {VerifyInfoModal} from 'components/VerifyInfo';
 import ModalBatchDelegation from 'components/ModalBatchDelegation';
 import {
@@ -134,6 +136,7 @@ const HomeScreen = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
+  const store = useStore();
   const [modalVisible, setmodalVisible] = useState(false);
   const [backupModalVisible, setBackupModalVisible] = useState(false);
   const [addCoinModalVisible, setAddCoinModalVisible] = useState(false);
@@ -203,6 +206,11 @@ const HomeScreen = ({navigation, route}) => {
       const isConnected = !!state?.isConnected;
       if (isConnected && !wasConnected) {
         runCheck();
+        // What a refresh without internet could not read.
+        const {coins} = selectCurrentWallet(store.getState()) || {};
+        if (getUnreadCoinsNote(coins || [])) {
+          dispatch(refreshCoins());
+        }
       }
       wasConnected = isConnected;
     });
@@ -211,7 +219,7 @@ const HomeScreen = ({navigation, route}) => {
       appStateSubscription.remove();
       unsubscribeNetInfo();
     };
-  }, [currentWallet?.clientId, ethereumCoin?.address, dispatch]);
+  }, [currentWallet?.clientId, ethereumCoin?.address, dispatch, store]);
 
   useEffect(() => {
     if (routeStateData?.navigateToTransactionList) {

@@ -54,19 +54,23 @@ export const removePendingAlertOwners = ownerIds =>
  * Asks the server again, once per id. `currentOwnerIds`: the ids the account
  * on this device uses now. One of those is here only when the wipe never
  * finished, and its alerts stay, also when it cannot be taken off the list.
+ * Rejects while alerts are left, so it is tried again.
  */
 export const retryPendingAlertDeletions = async currentOwnerIds => {
   removePendingAlertOwners(currentOwnerIds);
   const removedOwnerIds = readOwnerIds().filter(
     id => !currentOwnerIds.includes(id),
   );
+  let isLeft = false;
   for (const userId of removedOwnerIds) {
     try {
       await deleteSubscriptionsBulk({userId});
       removePendingAlertOwners([userId]);
     } catch (e) {
-      // No network or no answer: the next start tries again.
-      console.warn('The alerts of a removed account are still there');
+      isLeft = true;
     }
+  }
+  if (isLeft) {
+    throw new Error('The alerts of a removed account are still there');
   }
 };

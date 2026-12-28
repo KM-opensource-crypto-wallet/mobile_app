@@ -70,16 +70,17 @@ let iosAssertionChain = Promise.resolve();
 // for the full initialization (iOS registration / Android prepare) before
 // the request interceptor tries to attach integrity headers.
 let integrityInitPromise = null;
-// iOS registration retry backoff. A failed registration used to latch for the
+// Registration retry backoff. A failed iOS registration used to latch for the
 // whole session, so one network blip or one App Attest failure (App Review
 // devices hit this on every new build) left every request without a proof —
 // 403 PROOF_MISSING until the app was restarted. Now the next attempt waits
 // 30 s, doubling up to 5 min, so the challenge endpoint is still not hammered.
-const IOS_REGISTRATION_RETRY_BASE_MS = 30 * 1000;
-const IOS_REGISTRATION_RETRY_MAX_MS = 5 * 60 * 1000;
-let iosRegistrationFailures = 0;
-let iosRegistrationRetryAt = 0;
-// Android keeps its per-session permanent failure flag.
+const REGISTRATION_RETRY_BASE_MS = 30 * 1000;
+const REGISTRATION_RETRY_MAX_MS = 5 * 60 * 1000;
+let registrationFailures = 0;
+let registrationRetryAt = 0;
+// Android keeps its per-session permanent failure flag for a refusal. Without an
+// answer of the worker it waits like iOS.
 let androidRegistrationPermanentlyFailed = false;
 
 // ─── In-memory key ID caches ──────────────────────────────────────────────────
@@ -145,22 +146,48 @@ const isAppAttestServerUnavailable = err =>
     String(err?.userInfo?.error ?? ''),
   );
 
-const isIOSRegistrationBackingOff = () => Date.now() < iosRegistrationRetryAt;
+const isRegistrationBackingOff = () => Date.now() < registrationRetryAt;
 
-// Returns the delay before the next attempt.
-const recordIOSRegistrationFailure = () => {
-  iosRegistrationFailures += 1;
+const CHALLENGE_PATH = '/attest/challenge';
+const REGISTER_PATH = '/attest/register';
+// Every request of the app waits for the registration.
+const WORKER_TIMEOUT_MS = 30 * 1000;
+
+const askWorker = async (path, options) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WORKER_TIMEOUT_MS);
+  try {
+    return await fetch(`${ATTEST_WORKER_URL}${path}`, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    err.unansweredPath = path;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// Returns the delay before the next attempt: none when not even the challenge
+// was answered. No key was made yet, and a start without internet must not hold
+// the registration back when it is there again.
+const recordRegistrationFailure = err => {
+  if (err?.unansweredPath === CHALLENGE_PATH) {
+    return 0;
+  }
+  registrationFailures += 1;
   const delay = Math.min(
-    IOS_REGISTRATION_RETRY_BASE_MS * 2 ** (iosRegistrationFailures - 1),
-    IOS_REGISTRATION_RETRY_MAX_MS,
+    REGISTRATION_RETRY_BASE_MS * 2 ** (registrationFailures - 1),
+    REGISTRATION_RETRY_MAX_MS,
   );
-  iosRegistrationRetryAt = Date.now() + delay;
+  registrationRetryAt = Date.now() + delay;
   return delay;
 };
 
-const resetIOSRegistrationBackoff = () => {
-  iosRegistrationFailures = 0;
-  iosRegistrationRetryAt = 0;
+const resetRegistrationBackoff = () => {
+  registrationFailures = 0;
+  registrationRetryAt = 0;
 };
 
 // SHA256(METHOD\nPATH\nRAW_BODY) — must match CF Worker's createRequestHash.
@@ -215,7 +242,7 @@ const registerIOSDevice = async () => {
   }
 
   // 1. Request a server-side challenge
-  const challengeResp = await fetch(`${ATTEST_WORKER_URL}/attest/challenge`, {
+  const challengeResp = await askWorker(CHALLENGE_PATH, {
     method: 'GET',
     headers: {'x-app-name': appName},
   });
@@ -236,7 +263,7 @@ const registerIOSDevice = async () => {
     const attestation = await getAttestation(challenge, keyId);
 
     // 4. Register with CF Worker
-    const registerResp = await fetch(`${ATTEST_WORKER_URL}/attest/register`, {
+    const registerResp = await askWorker(REGISTER_PATH, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -277,7 +304,7 @@ const registerIOSDevice = async () => {
 const ensureIOSRegistered = async () => {
   // A registration failed recently: wait out the backoff before trying again
   // so the challenge/register endpoints are not hammered.
-  if (isIOSRegistrationBackingOff()) {
+  if (isRegistrationBackingOff()) {
     throw new Error('iOS registration failed recently, waiting to retry');
   }
 
@@ -312,12 +339,12 @@ const ensureIOSRegistered = async () => {
   iosRegistrationPromise = registerIOSDevice()
     .then(keyId => {
       cachedIosKeyId = keyId;
-      resetIOSRegistrationBackoff();
+      resetRegistrationBackoff();
       return keyId;
     })
     .catch(err => {
       // .catch before .finally ensures the rejection re-propagates to callers.
-      const delay = recordIOSRegistrationFailure();
+      const delay = recordRegistrationFailure(err);
       console.error(
         `[integrity] ensureIOSRegistered: registration failed, retry in ${
           delay / 1000
@@ -420,7 +447,7 @@ const registerAndroidDevice = async () => {
   }
 
   // 1. Request a server-side challenge
-  const challengeResp = await fetch(`${ATTEST_WORKER_URL}/attest/challenge`, {
+  const challengeResp = await askWorker(CHALLENGE_PATH, {
     method: 'GET',
     headers: {'x-app-name': appName},
   });
@@ -469,7 +496,7 @@ const registerAndroidDevice = async () => {
   }
 
   // 4. Register with CF Worker — Worker verifies ECDSA sig, APK hash, and cert chain
-  const registerResp = await fetch(`${ATTEST_WORKER_URL}/attest/register`, {
+  const registerResp = await askWorker(REGISTER_PATH, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -536,6 +563,9 @@ const ensureKimlwalletAndroidRegistered = async () => {
   if (androidRegistrationPermanentlyFailed) {
     throw new Error('Android registration permanently failed this session');
   }
+  if (isRegistrationBackingOff()) {
+    throw new Error('Android registration failed recently, waiting to retry');
+  }
 
   if (androidRegistrationPromise) {
     return androidRegistrationPromise;
@@ -563,10 +593,15 @@ const ensureKimlwalletAndroidRegistered = async () => {
   androidRegistrationPromise = registerAndroidDevice()
     .then(keyId => {
       cachedAndroidKeyId = keyId;
+      resetRegistrationBackoff();
       return keyId;
     })
     .catch(err => {
-      androidRegistrationPermanentlyFailed = true;
+      if (err?.unansweredPath) {
+        recordRegistrationFailure(err);
+      } else {
+        androidRegistrationPermanentlyFailed = true;
+      }
       console.error(
         '[integrity] ensureKimlwalletAndroidRegistered: registration failed:',
         err?.message,
@@ -776,7 +811,7 @@ export const setupDokApiIntegrity = dokApi => {
             console.warn(
               '[integrity] integrity rejected — re-registration already in progress, joining',
             );
-          } else if (isIOSRegistrationBackingOff()) {
+          } else if (isRegistrationBackingOff()) {
             console.warn(
               '[integrity] integrity rejected but registration failed recently — skipping re-registration',
             );
@@ -791,11 +826,11 @@ export const setupDokApiIntegrity = dokApi => {
             iosRegistrationPromise = clearIOSRegistration()
               .then(() => registerIOSDevice())
               .then(keyId => {
-                resetIOSRegistrationBackoff();
+                resetRegistrationBackoff();
                 return keyId;
               })
               .catch(err => {
-                const delay = recordIOSRegistrationFailure();
+                const delay = recordRegistrationFailure(err);
                 console.error(
                   `[integrity] re-registration failed, retry in ${
                     delay / 1000

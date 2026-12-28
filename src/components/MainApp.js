@@ -24,6 +24,10 @@ import {attachDokApiLogging, captureError} from 'services/logger';
 setupDokApiIntegrity(DokApi);
 attachDokApiLogging(DokApi);
 
+// A phone without internet cannot register: the wallet opens all the same, and
+// every request still waits for the registration (setupDokApiIntegrity).
+const INTEGRITY_WAIT_MS = 5 * 1000;
+
 export default function MainApp() {
   const [integrityReady, setIntegrityReady] = useState(false);
 
@@ -41,10 +45,13 @@ export default function MainApp() {
     // Pre-warm the platform token provider (Android) / pre-register the device
     // (iOS) before allowing child components to mount and fire API calls.
     // .finally() ensures the gate opens even if initialization fails gracefully.
-
+    const open = () => setIntegrityReady(true);
+    const timer = setTimeout(open, INTEGRITY_WAIT_MS);
     initializeDokApiIntegrity().finally(() => {
-      setIntegrityReady(true);
+      clearTimeout(timer);
+      open();
     });
+    return () => clearTimeout(timer);
   }, []);
 
   return (

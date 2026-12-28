@@ -140,7 +140,9 @@ describe('wipeAccountAndRestart', () => {
           action.type === 'deleteAlerts' ? deleteAnswer() : dispatch(action),
         reason: 'delete_all_data',
       });
-    const start = () => retryPendingAlertDeletions(['owner-of-new-account']);
+    // Rejects while alerts are left (utils/pendingAlertDeletion.test.js).
+    const start = () =>
+      retryPendingAlertDeletions(['owner-of-new-account']).catch(() => {});
 
     beforeEach(() => {
       jest.spyOn(console, 'warn').mockImplementation(() => {});

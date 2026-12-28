@@ -16,6 +16,7 @@ import {
   getSelectedCountry,
 } from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DokCountryPicker from 'components/DokCountryPicker';
+import {getVersion} from 'react-native-device-info';
 import {showToast} from 'utils/toast';
 import {
   fetchSupportedBuyCryptoCurrency,
@@ -40,6 +41,7 @@ const SelectCountry = ({navigation, route}) => {
       await dispatch(
         fetchSupportedBuyCryptoCurrency({
           fromDevice: Platform.OS,
+          appVersion: getVersion(),
           country: selectedCountry,
         }),
       ).unwrap();

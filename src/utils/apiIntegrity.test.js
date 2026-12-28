@@ -144,15 +144,15 @@ it("keeps the key when Apple's server is unavailable", async () => {
 });
 
 it('doubles the wait after each failure in a row', async () => {
-  global.fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  global.fetch.mockResolvedValueOnce({ok: false, status: 503});
   await sendRequest();
 
   now += 31_000;
-  global.fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  global.fetch.mockResolvedValueOnce({ok: false, status: 503});
   await sendRequest();
   expect(console.error).toHaveBeenLastCalledWith(
     expect.stringContaining('retry in 60s'),
-    'Network request failed',
+    'Challenge request failed: 503',
   );
 
   now += 31_000;
@@ -166,7 +166,7 @@ it('doubles the wait after each failure in a row', async () => {
 });
 
 it('a successful registration resets the backoff', async () => {
-  global.fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  global.fetch.mockResolvedValueOnce({ok: false, status: 503});
   await sendRequest();
   now += 31_000;
   await sendRequest();
@@ -182,10 +182,64 @@ it('a successful registration resets the backoff', async () => {
     expect.stringContaining('com.apple.devicecheck.error error 2'),
   );
 
-  global.fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  global.fetch.mockResolvedValueOnce({ok: false, status: 503});
   await sendRequest();
   expect(console.error).toHaveBeenLastCalledWith(
     expect.stringContaining('retry in 30s'),
-    'Network request failed',
+    'Challenge request failed: 503',
   );
+});
+
+it('a start without internet does not hold the registration back', async () => {
+  const noInternet = () =>
+    global.fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  noInternet();
+  await sendRequest();
+  noInternet();
+  const failed = await sendRequest();
+  expect(failed.headers[PROOF_HEADER]).toBeUndefined();
+
+  // Nothing was made that the next try would throw away.
+  expect(attest.generateHardwareKey).not.toHaveBeenCalled();
+
+  // The internet is back a moment later.
+  now += 100;
+  const recovered = await sendRequest();
+  expect(recovered.headers[PROOF_HEADER]).toBe('assertion');
+});
+
+it('waits when the connection was lost after the key was made', async () => {
+  const answer = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(async url => {
+    if (url.endsWith('/attest/register')) {
+      throw new TypeError('Network request failed');
+    }
+    return answer(url);
+  });
+  for (let i = 0; i < 20; i += 1) {
+    await sendRequest();
+  }
+  // Not a new key and a new question to Apple for every request.
+  expect(attest.generateHardwareKey).toHaveBeenCalledTimes(1);
+  expect(attest.getAttestation).toHaveBeenCalledTimes(1);
+
+  global.fetch.mockImplementation(answer);
+  now += 31_000;
+  const recovered = await sendRequest();
+  expect(recovered.headers[PROOF_HEADER]).toBe('assertion');
+});
+
+it('a worker that never answers does not hold the requests for ever', async () => {
+  jest.useFakeTimers({doNotFake: ['Date']});
+  global.fetch.mockImplementationOnce(
+    (_, {signal}) =>
+      new Promise((resolve, reject) =>
+        signal.addEventListener('abort', () => reject(new Error('Aborted'))),
+      ),
+  );
+  const waiting = sendRequest();
+  await jest.advanceTimersByTimeAsync(30_000);
+  expect((await waiting).headers[PROOF_HEADER]).toBeUndefined();
+  jest.useRealTimers();
+  expect((await sendRequest()).headers[PROOF_HEADER]).toBe('assertion');
 });

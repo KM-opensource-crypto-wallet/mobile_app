@@ -34,7 +34,7 @@ import {
 } from 'security/unlockFlow';
 import myStyles from './LoginScreenStyles';
 import {hasVisibleWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {isNoUpdateAvailable} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
+import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import {LOGO, LOGO_DARK, WL_APP_NAME} from 'utils/wlData';
 import ModalInfo from 'components/ModalInfo';
 import {Constants} from 'utils/common';
@@ -74,7 +74,8 @@ const LoginComponent = ({onClose, visible}) => {
   // "use fingerprint" affordance for after a cancelled/failed prompt.
   const [biometricReady, setBiometricReady] = useState(false);
   const fingerprint = useSelector(isFingerprint);
-  const isNoAppUpdate = useSelector(isNoUpdateAvailable);
+  // The start is over: the splash screen goes, a prompt can be seen.
+  const isStarted = useSelector(isReduxStoreLoaded);
   // One password at a time: with "Wallet Reset on Failure" every wrong one
   // counts, and one typo must not count as many as the button was pressed.
   const isChecking = useRef(false);
@@ -129,7 +130,7 @@ const LoginComponent = ({onClose, visible}) => {
   // (and Android's lockout-recovery PIN screen) pause/resume the activity, so
   // an unguarded foreground trigger looped prompt → PIN → prompt.
   const handleFingerprintAuth = useCallback(async () => {
-    if (!fingerprint || !isNoAppUpdate || isWipeDue) {
+    if (!fingerprint || !isStarted || isWipeDue) {
       return;
     }
     if (!biometricGate.begin()) {
@@ -199,7 +200,7 @@ const LoginComponent = ({onClose, visible}) => {
     }
   }, [
     fingerprint,
-    isNoAppUpdate,
+    isStarted,
     isWipeDue,
     dispatch,
     hasWallet,
@@ -210,14 +211,14 @@ const LoginComponent = ({onClose, visible}) => {
 
   useEffect(() => {
     dispatch(loadingOff());
-    if (isNoAppUpdate) {
+    if (isStarted) {
       // A fresh Login mount is a user-visible moment: lift any suppression
       // left by an earlier cancel/failure and prompt once.
       biometricGate.reset();
       handleFingerprintAuth();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNoAppUpdate]);
+  }, [isStarted]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextAppState => {
@@ -355,7 +356,7 @@ const LoginComponent = ({onClose, visible}) => {
                       />
                     }
                     name="password"
-                    autoFocus={!fingerprint && isNoAppUpdate}
+                    autoFocus={!fingerprint && isStarted}
                     onChangeText={handleChange('password')}
                     onBlur={handleBlur('password')}
                     value={values.password}

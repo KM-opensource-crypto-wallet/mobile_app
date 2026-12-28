@@ -101,6 +101,37 @@ describe.each([
     expect(await sentId()).toBe(id);
   });
 
+  it('a connection lost on the way: waits a little, then registers', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const now = jest.spyOn(Date, 'now');
+    const start = Date.now();
+    const asked = () => global.fetch.mock.calls.length;
+    const lose = path => {
+      beforeAnswer = async url => {
+        if (url.endsWith(path)) {
+          throw new TypeError('Network request failed');
+        }
+      };
+    };
+    // Before anything was made: every request may try again.
+    lose(CHALLENGE);
+    await sendRequest();
+    await sendRequest();
+    expect(asked()).toBe(2);
+    // Later: not a new registration for each request.
+    lose(REGISTER);
+    await sendRequest();
+    await sendRequest();
+    await sendRequest();
+    expect(asked()).toBe(4);
+
+    beforeAnswer = async () => {};
+    now.mockReturnValue(start + 60 * 1000);
+    expect(await sentId()).toBeTruthy();
+    jest.restoreAllMocks();
+  });
+
   it('shows a new id after a wipe', async () => {
     const id = await sentId();
     await integrity.clearIntegrityRegistration();

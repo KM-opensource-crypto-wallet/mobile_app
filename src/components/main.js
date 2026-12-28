@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Platform, Linking, Text, TextInput, StatusBar} from 'react-native';
+import {Linking, Text, TextInput, StatusBar} from 'react-native';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {NavigationContainer} from '@react-navigation/native';
 import {useRoute} from 'routers/router';
@@ -17,18 +17,11 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import Spinner from 'components/Spinner';
 import {MainNavigation} from 'utils/navigation';
-import {
-  checkNewsAvailable,
-  fetchCurrencies,
-} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
 import {BottomSheetModalProvider} from '@gorhom/bottom-sheet';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {AppLifecycle} from 'react-native-applifecycle';
-import {
-  isNewerVersion,
-  safelyJsonParse,
-} from 'dok-wallet-blockchain-networks/helper';
+import {safelyJsonParse} from 'dok-wallet-blockchain-networks/helper';
 import {
   getErrorReporting,
   getLockTime,
@@ -51,17 +44,7 @@ import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletCon
 import {hasWalletConnectSessions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {clearWalletConnectStorage} from 'security/walletConnectStorage';
 import LoginModal from 'components/LoginModal';
-import {fetchRPCUrl} from 'dok-wallet-blockchain-networks/rpcUrls/rpcUrls';
-import {
-  fetchSupportedBuyCryptoCurrency,
-  setCountry,
-} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
-import {
-  getBuildNumber,
-  getBundleId,
-  getVersion,
-} from 'react-native-device-info';
-import {IS_ANDROID, IS_IOS} from 'utils/dimensions';
+import {IS_ANDROID} from 'utils/dimensions';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {
   isPreAuthRoute,
@@ -71,51 +54,34 @@ import {
 } from 'utils/appLock';
 import {isInAppBrowserSessionActive} from 'utils/inAppBrowser';
 import {openPushLink} from 'utils/pushLink';
-import {getCountry} from 'react-native-localize';
 import {MenuProvider} from 'react-native-popup-menu';
 import {parsePaymentUrl, parseUrlQS, validateWCUrl} from 'utils/common';
 import {
-  setIsUpdateAvailable,
   setIsWalletConnectInitialized,
   setPaymentData,
   setWcUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {checkNotifications, RESULTS} from 'react-native-permissions';
-import ModalAppUpdate from 'components/ModalAppUpdates';
-import dayjs from 'dayjs';
-import axios from 'axios';
-import {isTestFlight} from 'react-native-test-flight';
 import {setAdjustPan} from 'rn-android-keyboard-adjust';
-import {
-  getAndroidLatestVersion,
-  getDisableMessage,
-} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DisableComponent from 'components/DisableComponent';
-import {getLastUpdateCheckTimestamp} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
-import {setLastUpdateCheckTimestamp} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
-import {IS_KIML_WALLET, WALLET_CONNECT_DATA} from 'utils/wlData';
+import UpdateRequired from 'components/UpdateRequired';
+import {WALLET_CONNECT_DATA} from 'utils/wlData';
 import {ThemeContext} from 'theme/ThemeContext';
-import ModalApkDownload from 'components/ModalApkDownload';
 import ModalErrorReporting from 'components/ModalErrorReporting';
 import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CoinSyncWidget from 'components/CoinSyncWidget';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
-import {
-  ensureAlertOwner,
-  getAlertOwnerIds,
-} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
-import {retryPendingAlertDeletions} from 'utils/pendingAlertDeletion';
+import {useAppBlock} from 'hooks/useAppBlock';
+import {useIsOnline} from 'hooks/useIsOnline';
+import {useLaunchTasks} from 'hooks/useLaunchTasks';
 import {getMasterClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   addBreadcrumb,
   captureError,
-  logger,
   setSentryEnabled,
   setUserContext,
 } from 'services/logger';
-
-let lastCallTimeStamp;
 
 Text.defaultProps = Text.defaultProps || {};
 Text.defaultProps.allowFontScaling = false;
@@ -139,10 +105,8 @@ const Main = () => {
   const isVaultUnlocked = useSelector(getIsVaultUnlocked);
   const lockTime = useSelector(getLockTime);
   const isReduxStoreLoad = useSelector(isReduxStoreLoaded);
-  const kimlWalletLatestVersion = useSelector(getAndroidLatestVersion);
   // Of every wallet: leftovers are cleared only when no wallet has one.
   const hasConnectedSites = useSelector(hasWalletConnectSessions);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
   // const phrase = useSelector(getWalletPhrase);
   const routing = useRoute(hasAccount);
   const appState = useRef(AppLifecycle.currentState);
@@ -150,9 +114,10 @@ const Main = () => {
   const backgroundAt = useRef(null);
   const lockTimeRef = useRef(lockTime);
   const lastBackgroundSelfInitiated = useRef(false);
-  const compareRpcUrlsIntervalRef = useRef(null);
-  const disableMessage = useSelector(getDisableMessage);
-  const lastUpdateCheckTimestamp = useSelector(getLastUpdateCheckTimestamp);
+  const isOnline = useIsOnline();
+  useLaunchTasks(isOnline);
+  const appBlock = useAppBlock(isOnline);
+  const isBlocked = !!appBlock;
   const {
     pendingScheduledPaymentData,
     setPendingNotificationData,
@@ -169,17 +134,12 @@ const Main = () => {
     setUserContext(masterClientId);
   }, [masterClientId]);
 
-  // Transaction notifications get an owner id of their own, once (best effort).
+  // After a block the app starts at its sign-in page: no second one over it.
   useEffect(() => {
-    if (masterClientId) {
-      dispatch(ensureAlertOwner());
+    if (!isBlocked) {
+      setLoginModalVisible(false);
     }
-  }, [masterClientId, dispatch]);
-
-  // Alerts of an account that was removed while the server could not be asked.
-  useEffect(() => {
-    retryPendingAlertDeletions(getAlertOwnerIds(store.getState()));
-  }, []);
+  }, [isBlocked]);
 
   useEffect(() => {
     setSentryEnabled(errorReporting === true);
@@ -191,13 +151,6 @@ const Main = () => {
       lastRouteNameRef.current = routeName;
       addBreadcrumb('navigation', routeName);
     }
-  }, []);
-
-  const fetchAndCompareRpcUrls = useCallback(() => {
-    fetchRPCUrl();
-    compareRpcUrlsIntervalRef.current = setInterval(() => {
-      fetchRPCUrl();
-    }, 1000 * 60 * 10);
   }, []);
 
   const initializeWalletConnect = useCallback(async () => {
@@ -235,81 +188,6 @@ const Main = () => {
     }
   };
 
-  const getLiveVersion = useCallback(async () => {
-    try {
-      let latestVersion = '';
-      if (IS_IOS) {
-        const resp = await axios.get(
-          `https://itunes.apple.com/lookup?bundleId=${getBundleId()}`,
-        );
-        latestVersion = resp.data?.results?.[0]?.version;
-      } else if (IS_ANDROID) {
-        const playstore = await axios.get(
-          `https://play.google.com/store/apps/details?id=${getBundleId()}&hl=en`,
-        );
-        const data = playstore.data;
-        latestVersion = data.match(/Current Version.+?>([\d.-]+)<\/span>/);
-        if (!latestVersion) {
-          const matchNewLayout = data.match(/\[\[\["([\d-.]+?)"]]/);
-          latestVersion = matchNewLayout[1].trim();
-        }
-      }
-      return latestVersion;
-    } catch (e) {
-      console.error('Error in fetching latest version', e);
-      throw e;
-    }
-  }, []);
-  const checkInAppUpdates = async isAppLaunched => {
-    const isDevelopmentOrTestFlight = __DEV__ || isTestFlight;
-    const hasRecentUpdateCheck =
-      lastUpdateCheckTimestamp &&
-      dayjs().diff(dayjs(lastUpdateCheckTimestamp), 'minutes') <= 10;
-    const hasRecentCallWhenNotLaunched =
-      lastCallTimeStamp &&
-      dayjs().diff(dayjs(lastCallTimeStamp), 'minutes') <= 60;
-
-    if (
-      !isDevelopmentOrTestFlight &&
-      ((isAppLaunched && !hasRecentUpdateCheck) ||
-        (!isAppLaunched && !hasRecentCallWhenNotLaunched))
-    ) {
-      console.log('checking');
-      try {
-        lastCallTimeStamp = new Date();
-        if (isAppLaunched) {
-          dispatch(setLastUpdateCheckTimestamp(new Date()));
-        }
-        const liveVersion =
-          IS_ANDROID && IS_KIML_WALLET
-            ? kimlWalletLatestVersion
-            : await getLiveVersion();
-        if (!liveVersion) {
-          dispatch(setIsUpdateAvailable('no'));
-          return;
-        }
-        const currentVersion = getVersion();
-        if (isNewerVersion(liveVersion, currentVersion)) {
-          setShowUpdateModal(true);
-        } else {
-          dispatch(setIsUpdateAvailable('no'));
-        }
-      } catch (e) {
-        // Store scraping is flaky; a warning is enough.
-        logger.warn('app.update_check_failed', {message: e?.message});
-      }
-    } else {
-      dispatch(setIsUpdateAvailable('no'));
-    }
-  };
-
-  useEffect(() => {
-    if (IS_KIML_WALLET && IS_ANDROID && kimlWalletLatestVersion) {
-      checkInAppUpdates(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kimlWalletLatestVersion]);
-
   useEffect(() => {
     let unsubscribe = null;
     if (IS_ANDROID) {
@@ -319,9 +197,6 @@ const Main = () => {
       BootSplash.hide({fade: true}).catch(e =>
         captureError(e, {tags: {area: 'bootsplash'}}),
       );
-      if (!IS_KIML_WALLET || !IS_ANDROID) {
-        checkInAppUpdates(true);
-      }
       getInitialUrlLink();
       dispatch(createIfNotExistsMasterClientId());
       dispatch(createClientIdIfNotExist());
@@ -359,10 +234,6 @@ const Main = () => {
         }
       };
       unsubscribe = Linking.addEventListener('url', onUrlGet);
-      const key = `${
-        IS_IOS ? 'ios' : 'android'
-      }_${getVersion()}_${getBuildNumber()}`;
-      dispatch(checkNewsAvailable({key}));
     }
     return () => {
       unsubscribe?.remove && unsubscribe.remove();
@@ -384,19 +255,10 @@ const Main = () => {
   }, [isReduxStoreLoad, isVaultUnlocked]);
 
   useEffect(() => {
-    const fromDevice = Platform.OS;
-    const country = getCountry();
-    dispatch(setCountry(country));
-    dispatch(fetchSupportedBuyCryptoCurrency({fromDevice, country}));
-    fetchAndCompareRpcUrls();
-    dispatch(fetchCurrencies({checkNewCoins: true, ignoreLimit: true}));
     // The NFT screens are gone; this only clears what older versions saved.
     setTimeout(() => {
       dispatch(resetNfts({}));
     }, 2000);
-    return () => {
-      clearInterval(compareRpcUrlsIntervalRef.current);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -466,8 +328,6 @@ const Main = () => {
           backgroundAt.current = null;
           // One-shot: the next background decides again.
           lastBackgroundSelfInitiated.current = false;
-          checkInAppUpdates();
-          fetchRPCUrl();
         } else if (nextAppState === 'background') {
           // Persist writes are throttled and the vault write debounced; push
           // both out before the OS suspends the process.
@@ -562,9 +422,9 @@ const Main = () => {
           theme.backgroundColor === '#121212' ? 'light-content' : 'dark-content'
         }
       />
-      {disableMessage ? (
-        <DisableComponent />
-      ) : (
+      {appBlock?.isUpdate && <UpdateRequired message={appBlock.message} />}
+      {appBlock && !appBlock.isUpdate && <DisableComponent />}
+      {!appBlock && (
         <NavigationContainer
           ref={navigationRef}
           onReady={() => {
@@ -574,12 +434,6 @@ const Main = () => {
           onStateChange={recordRouteChange}>
           <MenuProvider SafeAreaComponent={SafeAreaView}>
             <BottomSheetModalProvider>{routing}</BottomSheetModalProvider>
-            {(!IS_KIML_WALLET || !IS_ANDROID) && (
-              <ModalAppUpdate visible={showUpdateModal} />
-            )}
-            {IS_KIML_WALLET && IS_ANDROID && (
-              <ModalApkDownload visible={showUpdateModal} />
-            )}
             <ModalErrorReporting
               visible={errorReporting === null}
               onChoose={enabled => dispatch(setErrorReporting(enabled))}
@@ -589,8 +443,8 @@ const Main = () => {
         </NavigationContainer>
       )}
       {/*<Delete />*/}
-      <CoinSyncWidget />
-      {isLoading && <Spinner />}
+      {!appBlock && <CoinSyncWidget />}
+      {!appBlock && isLoading && <Spinner />}
     </GestureHandlerRootView>
   );
 };

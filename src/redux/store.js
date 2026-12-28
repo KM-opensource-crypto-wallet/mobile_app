@@ -81,12 +81,21 @@ const TRANSIENT_SLICES = [
   currencySlice,
   walletConnectSlice,
   extraDataSlice,
-  cryptoProviderSlice,
   coinSyncSlice,
   stakingSlice,
 ];
 
-const makePersistConfig = (slice, {blacklist, transforms} = {}) => ({
+// The last known answers to "may this app be used?" (utils/appBlock), so a block
+// counts from the first second of the next start. All else is asked for again.
+const APP_STATUS_FIELDS = [
+  'disableMessage',
+  'isUpdateRequired',
+  'statusAppVersion',
+  'android_latest_version',
+  'storeVersion',
+];
+
+const makePersistConfig = (slice, {blacklist, whitelist, transforms} = {}) => ({
   key: slice.name,
   storage: mmkvStorage,
   version: PERSIST_VERSION,
@@ -100,6 +109,7 @@ const makePersistConfig = (slice, {blacklist, transforms} = {}) => ({
       tags: {area: 'storage', op: 'persist_write_failed', slice: slice.name},
     }),
   ...(blacklist ? {blacklist} : {}),
+  ...(whitelist ? {whitelist} : {}),
   ...(transforms ? {transforms} : {}),
   // Dev only: per-slice serialize timing (R9a evidence); read with
   // getPersistTimingStats() from redux/storage/persistTiming.
@@ -131,6 +141,9 @@ export const rootReducer = combineReducers({
   }),
   [notificationAlertsSlice.name]: persisted(notificationAlertsSlice),
   [customRpcSlice.name]: persisted(customRpcSlice),
+  [cryptoProviderSlice.name]: persisted(cryptoProviderSlice, {
+    whitelist: APP_STATUS_FIELDS,
+  }),
   [sentAddressHistorySlice.name]: persisted(sentAddressHistorySlice),
   [schedulePaymentSlice.name]: persisted(schedulePaymentSlice, {
     transforms: [schedulePaymentPersistTransform],
