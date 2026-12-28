@@ -25,6 +25,7 @@ jest.mock('redux/store', () => ({
     subscribe: () => () => {},
   },
 }));
+jest.mock('react-native-bootsplash', () => ({hide: jest.fn()}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeProvider: ({children}) => children,
 }));
