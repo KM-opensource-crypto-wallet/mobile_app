@@ -45,6 +45,8 @@ import FastImage from '@d11/react-native-fast-image';
 import Loading from 'components/Loading';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import Toast from 'react-native-toast-message';
+import {showToast} from 'utils/toast';
+import {delegationRemovalToast} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import {
   delay,
@@ -242,14 +244,8 @@ const SendScreen = ({navigation, route}) => {
       if (status === 'pending') {
         setRemovalSentFor(addressKeyOf(currentCoin));
       }
-      Toast.show(
-        status === 'pending'
-          ? {
-              type: 'successToast',
-              text1: 'Removal submitted',
-              text2: 'It should finish within a minute.',
-            }
-          : {type: 'successToast', text1: 'Delegation removed successfully'},
+      showToast(
+        delegationRemovalToast(status, 'Delegation removed successfully'),
       );
       // Only for the button; it says nothing about the removal itself.
       await dispatch(refreshCurrentCoin({isFetchDelegation: true}));

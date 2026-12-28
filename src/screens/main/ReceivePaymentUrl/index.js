@@ -20,7 +20,7 @@ import {Portal, Provider, TextInput} from 'react-native-paper';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {ThemeContext} from 'theme/ThemeContext';
 import {
-  getUserCoinsOptions,
+  getPaymentLinkCoinsOptions,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import FastImage from '@d11/react-native-fast-image';
@@ -51,7 +51,7 @@ const ReceivePaymentUrl = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const localCurrency = useSelector(getLocalCurrency);
-  const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
+  const coinOptions = useSelector(getPaymentLinkCoinsOptions, shallowEqual);
   const walletClientId = useSelector(selectCurrentWalletClientId);
   const dispatch = useDispatch();
   const addMoreCoinsSheet = useRef();

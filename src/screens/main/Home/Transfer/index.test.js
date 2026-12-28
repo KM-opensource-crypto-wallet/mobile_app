@@ -359,3 +359,25 @@ it('says when a swap has no minimum, and only for a swap', async () => {
   await change({}, 'SendFunds');
   expect(texts().join('\n')).not.toContain(note);
 });
+
+it('offers no payment below the smallest one, also when the fee took the rest', async () => {
+  const problem = 'The smallest payment this wallet sends is 0.00000546 BTC.';
+  await open({success: true});
+  const bitcoin = {
+    ...mockState.transferData,
+    currentCoin: {
+      ...mockState.transferData.currentCoin,
+      chain_name: 'bitcoin',
+      symbol: 'BTC',
+      decimal: 8,
+    },
+  };
+  for (const amount of ['0', '0.000001']) {
+    await change({transferData: {...bitcoin, amount}}, 'SendFunds');
+    expect(texts().join('\n')).toContain(problem);
+    expect(confirm().props.disabled).toBe(true);
+  }
+  await change({transferData: {...bitcoin, amount: '0.0001'}}, 'SendFunds');
+  expect(texts().join('\n')).not.toContain(problem);
+  expect(confirm().props.disabled).toBe(false);
+});

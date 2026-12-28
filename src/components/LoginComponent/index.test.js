@@ -6,6 +6,7 @@
  *   npx jest src/components/LoginComponent
  */
 import React from 'react';
+import {AppState} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Formik} from 'formik';
 import {Provider} from 'react-redux';
@@ -97,13 +98,15 @@ const hidden = {
 };
 
 let mockIsWipeDue = false;
+let isStarted;
 const openLock = async allWallets => {
   const wallets = {allWallets, currentWalletClientId: allWallets[0]?.clientId};
   const auth = (state = {isWipeDue: mockIsWipeDue}, {type}) =>
     type === 'auth/setWipeDue' ? {isWipeDue: true} : state;
-  // The start is over. Nothing here says whether the store or the server ever
-  // answered: without internet the fingerprint opens the wallet too.
-  const walletConnect = () => ({isReduxStoreLoaded: true});
+  // Whether the start is over. Nothing here says whether the store or the
+  // server ever answered: without internet the fingerprint opens the wallet too.
+  const walletConnect = (state = {isReduxStoreLoaded: isStarted}, {type}) =>
+    type === 'started' ? {isReduxStoreLoaded: true} : state;
   const store = configureStore({
     reducer: {auth, walletConnect, wallets: () => wallets},
   });
@@ -116,7 +119,7 @@ const openLock = async allWallets => {
       </Provider>,
     );
   });
-  return {onClose, screen};
+  return {onClose, screen, store};
 };
 const signInWithFingerprint = async allWallets =>
   (await openLock(allWallets)).onClose;
@@ -125,6 +128,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockIsResetOn = false;
   mockIsWipeDue = false;
+  isStarted = true;
   biometricGate.__resetForTests();
 });
 
@@ -139,6 +143,28 @@ it.each([
 ])('closes over the page to create a wallet: %s', async (_, wallets) => {
   expect(await signInWithFingerprint(wallets)).toHaveBeenCalledTimes(1);
   expect(mockReset.mock.lastCall[0].routes[0].name).toBe('ResetWallet');
+});
+
+it('closes over that page after the password, too', async () => {
+  // Switches the fingerprint off.
+  mockIsResetOn = true;
+  const {onClose, screen} = await openLock([hidden]);
+  await act(() =>
+    screen.root.findByType(Formik).props.onSubmit({password: 'right'}),
+  );
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(mockReset.mock.lastCall[0].routes[0].name).toBe('ResetWallet');
+});
+
+it('asks for no fingerprint behind the splash screen', async () => {
+  isStarted = false;
+  AppState.currentState = 'background';
+  const {onClose, store} = await openLock([open]);
+  const [, onAppState] = AppState.addEventListener.mock.lastCall;
+  await act(async () => onAppState('active'));
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => store.dispatch({type: 'started'}));
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it('no fingerprint opens a wallet that is being deleted', async () => {

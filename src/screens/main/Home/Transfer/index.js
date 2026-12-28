@@ -88,6 +88,7 @@ import {
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
 import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {getSmallestPaymentProblem} from 'dok-wallet-blockchain-networks/helper/smallestPayment';
 import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // Single source of truth for the per-mode values that the estimate-fee poll,
@@ -846,16 +847,16 @@ const Transfer = ({navigation, route}) => {
     setShowConfirmModal(true);
     isPauseCalculateFees.current = true;
   };
-  // A swap or a sale is paid with its amount or not at all.
-  const orderProblem = getOrderFundsProblem(
-    transferData,
-    transferContext.amountForSend,
-  );
+  // A swap or a sale is paid with its amount or not at all, and a fee the user
+  // sets can leave less than the network takes.
+  const amountProblem =
+    getOrderFundsProblem(transferData, transferContext.amountForSend) ||
+    getSmallestPaymentProblem(transferData);
   // A wallet of the swap hid itself meanwhile: the form is empty.
   const isSwapClosed = isExchangeScreen && !selectedFromAsset;
   const isDisabled =
     isSwapClosed ||
-    !!orderProblem ||
+    !!amountProblem ||
     isBalanceNotAvailable(
       transferData?.selectedUTXOsValue || balance,
       transferData?.transactionFee,
@@ -1241,7 +1242,7 @@ const Transfer = ({navigation, route}) => {
               )}
               {isDisabled && !isSwapClosed && (
                 <Text style={styles.errorText}>
-                  {orderProblem ||
+                  {amountProblem ||
                     `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
                 </Text>
               )}

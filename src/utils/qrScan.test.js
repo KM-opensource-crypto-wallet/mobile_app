@@ -314,6 +314,33 @@ describe('getQrPrefill', () => {
     );
   });
 
+  // "币安人生" has no letter of ours; USD0 is not USD₮0.
+  it.each([
+    ['币安人生', 'BNB'],
+    ['USD0', 'USD₮0'],
+    ['BNB', '币安人生'],
+  ])('leaves the amount of %s out of a payment of %s', (named, symbol) => {
+    const {scheme, parameters} = parseCryptoQrCodeString(
+      `${named}:0x52908400098527886E0F7030069857D2E4169EE7?amount=100`,
+    );
+    const coin = {symbol, type: 'token', chain_name: 'binance_smart_chain'};
+    const shown = getQrPrefill({
+      coins: [coin],
+      coin,
+      scheme,
+      amount: parameters.amount,
+    });
+    expect(shown.amount).toBe('');
+    expect(shown.warning).toContain(`This code is for ${named}`);
+  });
+
+  it('takes the code of a token whose symbol has no letter of ours', () => {
+    const coin = {symbol: '币安人生', type: 'token', chain_name: 'tron'};
+    expect(
+      getQrPrefill({coins: [coin], coin, scheme: '币安人生', amount: '5'}),
+    ).toMatchObject({amount: '5', warning: null});
+  });
+
   it('leaves the amount out when the code names another coin of the wallet', () => {
     const result = prefill('USDT:0xabc?amount=500', ETH);
     expect(result.amount).toBe('');

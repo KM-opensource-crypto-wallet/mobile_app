@@ -6,14 +6,25 @@
  *   npx jest src/screens/main/SellCrypto/index.test.js
  */
 import React from 'react';
-import {Text} from 'react-native';
+import {Text, TouchableOpacity} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import ProgressDialog from 'react-native-progress-dialog';
 import Toast from 'react-native-toast-message';
 import {useDispatch} from 'react-redux';
 import SellCrypto from 'screens/main/SellCrypto';
 import {WebViewModal} from 'screens/main/SellCrypto/WebViewModal';
-import {endDetailsLookup} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {Formik} from 'formik';
+import {
+  endDetailsLookup,
+  fetchSellCryptoQuote,
+  fetchSellCryptoUrl,
+  setRequestDetails,
+} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {getSellCryptoProviders} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
+import {
+  selectCurrentWalletClientId,
+  selectVisibleWallets,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 
 let mockNote = '';
 function mockPassThrough(name) {
@@ -117,6 +128,69 @@ const formBlocked = renderer =>
   renderer.root
     .findAll(node => node.props.testID === 'sellCryptoForm')
     .some(node => node.props.pointerEvents === 'none');
+
+// Polygon has two tokens that call themselves USDC.
+it('a sale names and pays with the picked token, not one with its symbol', async () => {
+  const usdc = (contractAddress, isInWallet) => ({
+    symbol: 'USDC',
+    chain_name: 'polygon',
+    address: '0xme',
+    contractAddress,
+    isInWallet,
+  });
+  const wallet = {
+    clientId: 'w1',
+    coins: [usdc('0xold', false), usdc('0xnew', true)],
+  };
+  selectVisibleWallets.mockReturnValue([wallet]);
+  selectCurrentWalletClientId.mockReturnValue('w1');
+  getSellCryptoProviders.mockReturnValue([
+    {provider_name: 'paybis', title: 'Paybis', toAmount: 95},
+  ]);
+  fetchSellCryptoUrl.mockReturnValue({type: 'url'});
+  useDispatch.mockReturnValue(
+    jest.fn(async () => ({payload: 'https://sell.test/?requestId=r1'})),
+  );
+  const navigation = {addListener: () => () => {}};
+  let renderer;
+  act(() => {
+    renderer = TestRenderer.create(<SellCrypto navigation={navigation} />);
+  });
+  const {innerRef, onSubmit} = renderer.root.findByType(Formik).props;
+  const {contractAddress, symbol, chain_name} = usdc('0xnew');
+  const selectedCoin = {options: {contractAddress, symbol, chain_name}};
+  await act(async () => {
+    await innerRef.current.setValues({amount: '100', selectedCoin});
+    await onSubmit({amount: '100', selectedCoin}, null, true);
+  });
+  expect(fetchSellCryptoQuote.mock.calls[0][0]).toMatchObject({
+    contractAddress: '0xnew',
+  });
+
+  const offer = renderer.root
+    .findAllByType(TouchableOpacity)
+    .find(button =>
+      button
+        .findAllByType(Text)
+        .some(({props: {children}}) => children === 'Paybis'),
+    );
+  await act(async () => offer.props.onPress());
+  expect(fetchSellCryptoUrl.mock.calls[0][0]).toMatchObject({
+    selectedCoin: {contractAddress: '0xnew'},
+  });
+  expect(setRequestDetails).toHaveBeenCalledWith(
+    expect.objectContaining({
+      requestId: 'r1',
+      selectedFromAsset: wallet.coins[1],
+      selectedFromWallet: wallet,
+    }),
+  );
+  [
+    selectVisibleWallets,
+    selectCurrentWalletClientId,
+    getSellCryptoProviders,
+  ].forEach(selector => selector.mockReset());
+});
 
 describe('SellCrypto return from the provider', () => {
   let answerDetails;

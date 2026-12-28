@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
 import Wallets from 'screens/main/Wallets';
 
-const mockWallets = [
+let mockWallets = [
   {clientId: 'a', walletName: 'Main', coins: []},
   {clientId: 'b', walletName: 'Savings', coins: []},
 ];
@@ -29,6 +29,10 @@ jest.mock(
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  rearrangeWallet: ({allWallets}) => [
+    'order',
+    allWallets.map(({clientId}) => clientId),
+  ],
   refreshCoins: payload => ['refresh', payload],
   setCurrentWalletClientId: clientId => ['open', clientId],
 }));
@@ -74,10 +78,14 @@ jest.mock('assets/images/icons/filter-list.svg', () => () => null);
 jest.mock('@d11/react-native-fast-image', () => () => null);
 jest.mock('react-native-vector-icons/FontAwesome6', () => () => null);
 jest.mock('react-native-vector-icons/Ionicons', () => () => null);
-jest.mock('react-native-vector-icons/AntDesign', () => () => null);
+jest.mock('react-native-vector-icons/AntDesign', () => 'Arrow');
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));
+
+beforeEach(() => {
+  mockDispatched.length = 0;
+});
 
 it('refreshes the wallet it opens', async () => {
   const navigation = {setOptions: jest.fn(), popTo: jest.fn()};
@@ -98,5 +106,34 @@ it('refreshes the wallet it opens', async () => {
     ['refresh', {walletClientId: 'b'}],
   ]);
   expect(navigation.popTo).toHaveBeenCalled();
+  act(() => tree.unmount());
+});
+
+// A hidden wallet that was opened can have the name of another one.
+it('does not mix up two wallets with one name', async () => {
+  const names = ['Main', 'Savings', 'Main'];
+  mockWallets = ['a', 'b', 'h'].map((clientId, index) => ({
+    clientId,
+    walletName: names[index],
+    coins: [],
+  }));
+  let tree;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <Wallets navigation={{setOptions: jest.fn()}} />,
+    );
+  });
+  expect(
+    tree.root
+      .findAllByType(Text)
+      .filter(text => text.props.children === 'Active'),
+  ).toHaveLength(1);
+
+  let moveUp = tree.root.findAllByProps({name: 'caretup'})[2];
+  while (!moveUp.props.onPress) {
+    moveUp = moveUp.parent;
+  }
+  act(() => moveUp.props.onPress());
+  expect(mockDispatched).toEqual([['order', ['a', 'h', 'b']]]);
   act(() => tree.unmount());
 });

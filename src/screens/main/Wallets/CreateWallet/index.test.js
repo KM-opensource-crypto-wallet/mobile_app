@@ -7,18 +7,23 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
+import {deleteAlertsForWalletThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {showToast} from 'utils/toast';
+import {Formik} from 'formik';
 import CreateWallet from '.';
 
 let mockWallets;
+let mockIsLastPublic = false;
+const mockDispatch = jest.fn();
 const mockOpen = {clientId: 'open', walletName: 'Open', isBackedup: true};
 jest.mock('react-redux', () => ({
-  useDispatch: () => jest.fn(),
+  useDispatch: () => mockDispatch,
   useSelector: selector => selector(),
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
-    isLastPublicWallet: () => false,
+    isLastPublicWallet: () => mockIsLastPublic,
     isWalletHiddenAndLocked: () => false,
     selectCurrentWalletClientId: () => 'open',
     selectVisibleWalletNames: () => [],
@@ -121,4 +126,50 @@ it('offers no phrase backup for a wallet made from a private key', async () => {
     .findAllByType(Text)
     .map(({props}) => props.children);
   expect(texts).not.toContain('Manual Backup');
+});
+
+it('says why the last wallet that is not hidden stays', async () => {
+  mockIsLastPublic = true;
+  const navigation = {reset: jest.fn(), setOptions: jest.fn()};
+  await act(async () => {
+    screen = TestRenderer.create(
+      <CreateWallet
+        navigation={navigation}
+        route={{params: {walletClientId: 'open', walletName: 'Open'}}}
+      />,
+    );
+  });
+  await act(() => screen.root.findByType('ModalDelete').props.onPressYes());
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({title: 'Wallet not deleted'}),
+  );
+  // Nothing of the wallet is gone, and its page stays.
+  expect(deleteAlertsForWalletThunk).not.toHaveBeenCalled();
+  expect(navigation.reset).not.toHaveBeenCalled();
+});
+
+it('does not stay silent when a key could not be imported', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  mockDispatch.mockReturnValueOnce({
+    unwrap: async () => {
+      throw new Error('derivation failed');
+    },
+  });
+  const navigation = {reset: jest.fn(), setOptions: jest.fn()};
+  await act(async () => {
+    screen = TestRenderer.create(
+      <CreateWallet
+        navigation={navigation}
+        route={{params: {privateKey: 'key', chain_name: 'bitcoin'}}}
+      />,
+    );
+  });
+  showToast.mockClear();
+  await act(() =>
+    screen.root.findByType(Formik).props.onSubmit({name: 'Imported'}),
+  );
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({title: 'Wallet not imported'}),
+  );
+  expect(navigation.reset).not.toHaveBeenCalled();
 });

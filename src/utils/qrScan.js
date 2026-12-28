@@ -37,10 +37,11 @@ const isBitcoinAddressType = chainName =>
   /^bitcoin(_legacy|_segwit|_taproot|_lightning)?$/.test(chainName || '');
 
 const isNetworkOf = (asked, coin) =>
-  asked === nameKey(coin?.chain_name) ||
-  asked === nameKey(coin?.chain_display_name) ||
-  NETWORK_ALIASES[asked] === coin?.chain_name ||
-  (asked === 'BITCOIN' && isBitcoinAddressType(coin?.chain_name));
+  !!asked &&
+  (asked === nameKey(coin?.chain_name) ||
+    asked === nameKey(coin?.chain_display_name) ||
+    NETWORK_ALIASES[asked] === coin?.chain_name ||
+    (asked === 'BITCOIN' && isBitcoinAddressType(coin?.chain_name)));
 
 const SOLANA_PAY_SCHEME = 'SOLANA';
 
@@ -78,9 +79,11 @@ export const getQrCoinCandidates = (coins, scheme, splToken) => {
  * every EVM network, because the address is the same there.
  */
 export const getQrCoinMismatchMessage = (scheme, coin, amount) => {
+  // A symbol counts as it is: "币安人生" has no letter of ours, and USD0 is
+  // not USD₮0.
   const asked = nameKey(scheme);
   const sending = upper(coin?.symbol);
-  if (!asked || !sending || asked === nameKey(sending)) {
+  if (!scheme || !sending || upper(scheme) === sending) {
     return null;
   }
   const isAddressOnly = !amount;

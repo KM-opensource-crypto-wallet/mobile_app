@@ -56,14 +56,7 @@ jest.mock(
     setHideSmallTransactions: jest.fn(),
   }),
 );
-jest.mock('dok-wallet-blockchain-networks/helper', () => ({
-  getAddressDetailsUrl: jest.fn(),
-  isBitcoinChain: () => false,
-  isPendingTransactionSupportedChain: () => true,
-  isTransactionListLimit100: () => false,
-  isTransactionListNotSupported: () => false,
-}));
-jest.mock('components/SortTransactions', () => () => null);
+jest.mock('components/SortTransactions', () => 'SortTransactions');
 jest.mock('components/ModalCancelPendingTransaction', () => () => null);
 jest.mock('components/Spinner', () => () => null);
 jest.mock('components/Loading', () => () => null);
@@ -88,7 +81,12 @@ afterEach(() => {
   act(() => screen.unmount());
 });
 
-const open = async (transactions, currencyRate) => {
+const shown = () =>
+  screen.root
+    .findAllByType(Text)
+    .map(({props}) => [].concat(props.children).join(''));
+
+const open = async (transactions, currencyRate, coin) => {
   mockState = {
     pending: {},
     coin: {
@@ -99,6 +97,7 @@ const open = async (transactions, currencyRate) => {
       address: 'me',
       currencyRate,
       transactions,
+      ...coin,
     },
   };
   await act(async () => {
@@ -108,9 +107,7 @@ const open = async (transactions, currencyRate) => {
       </ThemeContext.Provider>,
     );
   });
-  return screen.root
-    .findAllByType(Text)
-    .map(({props}) => [].concat(props.children).join(''));
+  return shown();
 };
 
 it('hides small payments, but none that still waits', async () => {
@@ -138,6 +135,35 @@ it.each([
   ['1234.5678', '-1234.57 ETH'],
 ])('writes the amount %s out', async (amount, text) => {
   expect(await open([row(amount)], undefined)).toContain(text);
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('sorts Bitcoin payments of every own address into Received and Send', async () => {
+  await open(
+    [
+      row('1', {from: 'payer', to: 'shown'}),
+      row('2', {from: 'payer', to: 'other'}),
+      row('3', {from: 'other', to: 'shop'}),
+    ],
+    undefined,
+    {
+      chain_name: 'bitcoin',
+      symbol: 'BTC',
+      address: 'shown',
+      deriveAddresses: [{address: 'shown'}, {address: 'other'}],
+    },
+  );
+  const amountsOf = filter => {
+    act(() =>
+      screen.root
+        .findByType('SortTransactions')
+        .props.onPressAppy('Amount Ascending', filter, false),
+    );
+    return shown().filter(text => text.endsWith(' BTC'));
+  };
+  expect(amountsOf('Received')).toEqual(['+1 BTC', '+2 BTC']);
+  expect(amountsOf('Send')).toEqual(['-3 BTC']);
 });
 
 it('ends the spinner when a refresh gets no answer', async () => {

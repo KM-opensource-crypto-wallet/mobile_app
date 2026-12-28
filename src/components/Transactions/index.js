@@ -20,6 +20,7 @@ import {
   isPendingTransactionSupportedChain,
   isTransactionListNotSupported,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isReceivedPayment} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ModalCancelPendingTransactions from 'components/ModalCancelPendingTransaction';
@@ -117,7 +118,7 @@ const TxIcon = ({config}) => {
   return <IoniconIcon name={config.name} size={20} color={config.color} />;
 };
 
-const Transactions = ({renderList, selectedAddress}) => {
+const Transactions = ({renderList}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
@@ -229,7 +230,7 @@ const Transactions = ({renderList, selectedAddress}) => {
                 ? true
                 : txType === 'stake'
                 ? false
-                : item?.to?.toUpperCase() === selectedAddress?.toUpperCase();
+                : isReceivedPayment(item, currentCoin);
 
             const iconCfg =
               ICON_CONFIG[txType] ||

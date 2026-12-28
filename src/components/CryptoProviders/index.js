@@ -43,6 +43,7 @@ import {
   BUY_LINK_MESSAGES,
   getBuyLinkProblem,
   getBuyLinkRequestError,
+  getBuyOrder,
 } from 'dok-wallet-blockchain-networks/helper/buyLink';
 import {showToast} from 'utils/toast';
 import {
@@ -145,15 +146,15 @@ const CryptoProviders = () => {
         } else {
           let resp;
           try {
-            resp = await getBuyCryptoUrl({
-              ...item,
-              selectedCoin,
-              fiatCurrency,
-              amount,
-              payment_method: paymentMethod,
-              appVersion: APP_VERSION,
-              from_device: Platform.OS,
-            });
+            resp = await getBuyCryptoUrl(
+              getBuyOrder(item, {
+                selectedCoin,
+                fiatCurrency,
+                amount,
+                payment_method: paymentMethod,
+                appVersion: APP_VERSION,
+              }),
+            );
           } catch (e) {
             // Without this a failed request showed nothing at all.
             showToast({

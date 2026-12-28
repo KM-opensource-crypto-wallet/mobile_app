@@ -48,18 +48,18 @@ jest.mock('components/Spinner', () => () => null);
 
 const ROW = {link: '0x1', status: 'SUCCESS', amount: '1', to: '0xme'};
 let screen;
-const show = async (transactions, isHistoryUnread) => {
+const show = async (transactions, isHistoryUnread, coin) => {
   mockCoin = {
     chain_name: 'ethereum',
     type: 'coin',
     symbol: 'ETH',
+    address: '0xMe',
     transactions,
     isHistoryUnread,
+    ...coin,
   };
   await act(async () => {
-    screen = TestRenderer.create(
-      <Transactions renderList={transactions} selectedAddress="0xMe" />,
-    );
+    screen = TestRenderer.create(<Transactions renderList={transactions} />);
   });
   return screen.root
     .findAllByType(Text)
@@ -86,4 +86,17 @@ it('invites to a first payment when there really is none', async () => {
   const text = await show([], false);
   expect(text).not.toMatch(/could not/);
   expect(text).toMatch(/Make a payment/);
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('shows what came in on another Bitcoin address as received', async () => {
+  const text = await show([{...ROW, to: 'bc1qother'}], false, {
+    chain_name: 'bitcoin',
+    symbol: 'BTC',
+    address: 'bc1qshown',
+    deriveAddresses: [{address: 'bc1qshown'}, {address: 'bc1qother'}],
+  });
+  expect(text).toMatch(/Received.*\+1 BTC/);
+  expect(text).not.toMatch(/Sent/);
 });

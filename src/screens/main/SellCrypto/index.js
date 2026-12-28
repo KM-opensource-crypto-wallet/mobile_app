@@ -29,6 +29,7 @@ import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import FiatCurrencyOptionItem from 'components/FiatCurrencyOptionItem';
 import {validateNumberInInput} from 'dok-wallet-blockchain-networks/helper';
+import {getCoinToSell} from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import CopyIcon from 'assets/images/icons/copy.svg';
@@ -111,41 +112,6 @@ const SellCrypto = ({navigation}) => {
     addMoreCoinsSheet.current?.close?.();
   }, []);
 
-  const getCoinDetails = useCallback(
-    coinDetails => {
-      let selectedCoinDetails = {};
-      let selectedWalletDetails = {};
-      let possibleCoinDetails = [];
-      for (let i = 0; i < allWallets.length; i++) {
-        const tempWallet = allWallets[i];
-        const tempCoinDetails = tempWallet?.coins.find(
-          item =>
-            item?.symbol?.toUpperCase() ===
-              coinDetails?.options?.symbol?.toUpperCase() &&
-            item?.chain_name === coinDetails?.options?.chain_name,
-        );
-        if (tempWallet?.clientId === currentWalletClientId && tempCoinDetails) {
-          selectedCoinDetails = tempCoinDetails;
-          selectedWalletDetails = tempWallet;
-        }
-        if (tempCoinDetails) {
-          const tempAddress = tempCoinDetails?.address;
-          const optionPayload = {
-            label: `${tempWallet?.walletName}: ${tempAddress}`,
-            value: tempAddress,
-            options: {
-              coinDetails: tempCoinDetails,
-              walletDetails: selectedWalletDetails,
-            },
-          };
-          possibleCoinDetails.push(optionPayload);
-        }
-      }
-      return {selectedCoinDetails, possibleCoinDetails, selectedWalletDetails};
-    },
-    [allWallets, currentWalletClientId],
-  );
-
   const onPressItem = useCallback(
     async item => {
       const chainDetails = formikRef?.current?.values?.selectedCoin?.options;
@@ -161,6 +127,7 @@ const SellCrypto = ({navigation}) => {
         selectedCoin: {
           symbol: chainDetails?.symbol,
           chain_name: chainDetails?.chain_name,
+          contractAddress: chainDetails?.contractAddress,
         },
         amount: validateNumber(formikRef?.current?.values?.amount) || '0',
         fiatCurrency: formikRef?.current?.values?.fiatCurrency,
@@ -191,16 +158,20 @@ const SellCrypto = ({navigation}) => {
         } else {
           requestId = splitArr[1];
         }
-        const coinDetails = getCoinDetails(
+        const wallet = allWallets.find(
+          ({clientId}) => clientId === currentWalletClientId,
+        );
+        const coin = getCoinToSell(
           formikRef?.current?.values?.selectedCoin,
+          wallet,
         );
         dispatch(
           setRequestDetails({
             requestId: requestId,
             providerName: item?.provider_name,
             providerDisplayName: item?.title,
-            selectedFromAsset: coinDetails?.selectedCoinDetails,
-            selectedFromWallet: coinDetails?.selectedWalletDetails,
+            selectedFromAsset: coin ?? {},
+            selectedFromWallet: coin ? wallet : {},
           }),
         );
 
@@ -208,7 +179,7 @@ const SellCrypto = ({navigation}) => {
         setWebViewVisible(true);
       }
     },
-    [dispatch, getCoinDetails],
+    [dispatch, allWallets, currentWalletClientId],
   );
 
   const handleWebViewClose = useCallback(
@@ -264,6 +235,7 @@ const SellCrypto = ({navigation}) => {
         amount: validateNumber(values?.amount) || '0',
         chain_name: chainDetails?.chain_name,
         symbol: chainDetails?.symbol,
+        contractAddress: chainDetails?.contractAddress,
         walletAddress: chainDetails?.walletAddress,
         from_device: Platform.OS,
       };

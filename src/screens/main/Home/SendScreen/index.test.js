@@ -188,6 +188,17 @@ describe('removing the delegation', () => {
     expect(texts.includes('Remove Delegation')).toBe(isOffered);
   });
 
+  // "Successfully" would leave the account open, "failed" would cost the fee
+  // twice.
+  it('says that a removal whose answer was lost may have been sent', async () => {
+    const toast = await remove(async () => ({status: 'maybeSent'}));
+    expect(toast).toMatchObject({
+      type: 'warningToast',
+      text1: 'Removal not confirmed',
+      text2: expect.stringContaining('check your history'),
+    });
+  });
+
   it('says why it failed', async () => {
     const toast = await remove(async () => {
       throw new Error('insufficient funds for gas');

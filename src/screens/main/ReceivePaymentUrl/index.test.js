@@ -9,23 +9,12 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import ReceivePaymentUrl from '.';
 
-let mockWallet;
+let mockState;
 jest.mock('react-redux', () => ({
   shallowEqual: jest.fn(),
   useDispatch: () => jest.fn(),
-  useSelector: selector => selector(mockWallet),
+  useSelector: selector => selector(mockState),
 }));
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
-  () => ({getLocalCurrency: ({currency = 'USD'}) => currency}),
-);
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
-  () => ({
-    getUserCoinsOptions: wallet => wallet.coins,
-    selectCurrentWalletClientId: wallet => wallet.clientId,
-  }),
-);
 jest.mock(
   'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice',
   () => ({setCryptoProviderLoading: jest.fn()}),
@@ -40,7 +29,6 @@ jest.mock('@d11/react-native-fast-image', () => 'FastImage');
 jest.mock('assets/images/icons/copy.svg', () => 'Icon');
 jest.mock('components/ModalAddCoins', () => 'ModalAddCoins');
 jest.mock('components/DokDropdown', () => 'DokDropdown');
-jest.mock('components/CryptoCurrencyOptionItem', () => 'Option');
 jest.mock(
   'react-native-paper/lib/module/components/TextInput/TextInput',
   () => 'TextInput',
@@ -58,22 +46,33 @@ jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({theme: {}}),
 }));
 
-const coin = (chain_name, symbol, options) => ({
-  value: `${chain_name}_${symbol}`,
-  options: {chain_name, symbol, type: 'coin', decimal: 4, ...options},
+const coin = (chain_name, symbol, extra) => ({
+  chain_name,
+  symbol,
+  name: symbol,
+  type: 'coin',
+  decimal: 4,
+  isInWallet: true,
+  ...extra,
 });
-const wallet = (clientId, end) => ({
-  clientId,
-  coins: [
-    coin('bitcoin', 'BTC', {walletAddress: `btc-${end}`, currencyRate: 50000}),
-    coin('ethereum', 'ETH', {walletAddress: `eth-${end}`, currencyRate: 2000}),
-    coin('solana', 'NEW', {
-      walletAddress: `new-${end}`,
-      type: 'token',
-      contractAddress: 'MINT',
-    }),
-  ],
+const opened = (clientId, coins, localCurrency = 'USD') => ({
+  settings: {localCurrency},
+  wallets: {allWallets: [{clientId, coins}], currentWalletClientId: clientId},
 });
+const wallet = (clientId, end, btcRate = 50000, localCurrency) =>
+  opened(
+    clientId,
+    [
+      coin('bitcoin', 'BTC', {address: `btc-${end}`, currencyRate: btcRate}),
+      coin('ethereum', 'ETH', {address: `eth-${end}`, currencyRate: 2000}),
+      coin('solana', 'NEW', {
+        address: `new-${end}`,
+        type: 'token',
+        contractAddress: 'MINT',
+      }),
+    ],
+    localCurrency,
+  );
 
 let screen;
 let mockLeave;
@@ -87,12 +86,9 @@ const navigation = {
 };
 const input = name => screen.root.findByProps({name}).props;
 const type = (name, text) => act(async () => input(name).onChangeText(text));
+const picker = () => screen.root.findByType('DokDropdown').props;
 const choose = index =>
-  act(async () =>
-    screen.root
-      .findByType('DokDropdown')
-      .props.onChangeValue(mockWallet.coins[index]),
-  );
+  act(async () => picker().onChangeValue(picker().data[index]));
 const values = () => [input('amount').value, input('currencyAmount').value];
 const link = () =>
   screen.root
@@ -101,12 +97,12 @@ const link = () =>
     .find(child => /^https:/.test(child));
 const show = next =>
   act(async () => {
-    mockWallet = next;
+    mockState = next;
     screen.update(<ReceivePaymentUrl navigation={navigation} />);
   });
 
 beforeEach(async () => {
-  mockWallet = wallet('w1', 'one');
+  mockState = wallet('w1', 'one');
   await act(async () => {
     screen = TestRenderer.create(<ReceivePaymentUrl navigation={navigation} />);
   });
@@ -154,7 +150,7 @@ it('keeps an amount typed before the coin is chosen', async () => {
 
 // Days later the page is still there, with the old price in its amount.
 it.each([
-  ['another currency', () => show({...mockWallet, currency: 'JPY'})],
+  ['another currency', () => show(wallet('w1', 'one', 50000, 'JPY'))],
   ['the page was left', () => act(async () => mockLeave())],
 ])('starts again after %s', async (_, change) => {
   await choose(1);
@@ -168,10 +164,40 @@ it.each([
 it('always uses the address and price the wallet has now', async () => {
   await choose(0);
   await type('amount', '1');
-  const changed = wallet('w1', 'new');
-  changed.coins[0].options.currencyRate = 60000;
-  await show(changed);
+  await show(wallet('w1', 'new', 60000));
   expect(link()).toContain('btc-new');
   await type('amount', '2');
   expect(values()).toEqual(['2', '120000.00']);
+});
+
+// Anyone can make a token with the symbol of another one. The link has to ask
+// for the one the user picked, so both must be there to pick.
+it('asks for the picked one of two tokens with one symbol', async () => {
+  const contracts = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
+  await show(
+    opened(
+      'w3',
+      contracts.map(contractAddress =>
+        coin('ethereum', 'USDT', {
+          type: 'token',
+          address: '0xme',
+          contractAddress,
+        }),
+      ),
+    ),
+  );
+  const rows = picker().data.map(item => {
+    let row;
+    act(() => (row = TestRenderer.create(picker().renderItem(item))));
+    return JSON.stringify(row.toJSON());
+  });
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toContain('0x1111');
+  expect(rows[1]).toContain('0x2222');
+
+  await choose(1);
+  await type('amount', '5');
+  expect(link()).toBe(
+    `https://app.test/wallet/home/send/ethereum-usdt/send-funds?address=0xme&amount=5&contract=${contracts[1]}`,
+  );
 });
