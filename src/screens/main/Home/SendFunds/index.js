@@ -173,7 +173,7 @@ const SendFunds = ({navigation, route}) => {
     },
   });
 
-  useSendFormPrefill(
+  const fillContact = useSendFormPrefill(
     formik,
     {
       address: qrAddress || linkAddress,
@@ -257,6 +257,7 @@ const SendFunds = ({navigation, route}) => {
                     localCurrency={localCurrency}
                     navigation={navigation}
                     scannerPage="SendFunds"
+                    onSelectContact={fillContact}
                     fieldDisable={fieldDisable}
                   />
                 </View>

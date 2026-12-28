@@ -73,6 +73,7 @@ import UnclaimedBottomSheet from 'components/UnclaimedBottomSheet';
 import ModalDelegation from 'components/ModalDelegation';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import {getStakedNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import UnreadNote from 'components/UnreadNote';
 
 const addressKeyOf = coin => `${coin?.chain_name}:${coin?.address}`;
@@ -109,6 +110,7 @@ const SendScreen = ({navigation, route}) => {
     currentCoin?.symbol,
   );
   const isStaking = isStakingChain(stakingKey);
+  const stakedNote = getStakedNote(currentCoin);
   const isDelegationAvailable =
     !!currentCoin?.isDelegationAvailable &&
     removalSentFor !== addressKeyOf(currentCoin) &&
@@ -416,6 +418,9 @@ const SendScreen = ({navigation, route}) => {
                   {currencySymbol[localCurrency] || ''}
                   {currentCoin.totalCourse}
                 </Text>
+                {!!stakedNote && (
+                  <Text style={styles.stakedNote}>{stakedNote}</Text>
+                )}
               </View>
               <View style={styles.btnList}>
                 <TouchableOpacity

@@ -88,6 +88,7 @@ import {
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
 import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // Single source of truth for the per-mode values that the estimate-fee poll,
 // sendFunds submit, duplicate-transaction check and fiat display all read.
@@ -1235,6 +1236,9 @@ const Transfer = ({navigation, route}) => {
                     <ChevronIcon width={20} height={20} fill={theme.gray} />
                   </TouchableOpacity>
                 )}
+              {isExchangeScreen && transferData?.hasNoSwapMinimum && (
+                <Text style={styles.swapNote}>{NO_SWAP_MINIMUM_NOTE}</Text>
+              )}
               {isDisabled && !isSwapClosed && (
                 <Text style={styles.errorText}>
                   {orderProblem ||

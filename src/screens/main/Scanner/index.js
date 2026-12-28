@@ -195,9 +195,7 @@ const Scanner = ({navigation, route}) => {
             // Solana Pay names a token by its mint.
             qrSplToken: coinObj?.parameters?.['spl-token'],
             // The memo / destination tag of the code, when it has one.
-            ...(coinObj?.memo && page !== 'AddAddress'
-              ? {memo: coinObj.memo}
-              : {}),
+            ...(coinObj?.memo ? {memo: coinObj.memo} : {}),
             newDateToString: new Date().toISOString(),
           },
           pop: true,

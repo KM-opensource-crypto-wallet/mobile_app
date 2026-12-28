@@ -272,7 +272,7 @@ const SchedulePayment = ({navigation, route}) => {
     setValues,
   } = formik;
 
-  useSendFormPrefill(
+  const fillContact = useSendFormPrefill(
     formik,
     {
       address: qrAddress,
@@ -421,6 +421,7 @@ const SchedulePayment = ({navigation, route}) => {
               localCurrency={localCurrency}
               navigation={navigation}
               scannerPage="SchedulePayment"
+              onSelectContact={fillContact}
               recipientLabel={`Send ${formCoin?.symbol || ''} to`}>
               <View style={formStyles.boxInput}>
                 <Text style={formStyles.listTitle}>Scheduled date & time</Text>

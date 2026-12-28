@@ -1,9 +1,10 @@
-import {useEffect, useRef} from 'react';
+import {useCallback, useEffect, useRef} from 'react';
 import {
   multiplyBNWithFixed,
   truncateToCoinDecimals,
 } from 'dok-wallet-blockchain-networks/helper';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
+import useAddressMemo from 'hooks/useAddressMemo';
 import {setSendFormFields} from 'utils/sendFormFields';
 
 /**
@@ -18,10 +19,12 @@ import {setSendFormFields} from 'utils/sendFormFields';
  * A code for another coin (`isOtherCoin`) fills in no amount and takes out the
  * one in the form, also Max: it was meant for another recipient, and the
  * screen says that no amount was filled in.
- * The memo or tag of a code or link belongs to its address: it goes when the
- * recipient changes, and comes back with that address, unless the user
- * deleted or changed it before. On a chain without memos it is ignored
+ * The memo or tag of a code, link or contact belongs to its address
+ * (useAddressMemo). On a chain without memos it is ignored
  * (`isMemoSupported`).
+ *
+ * @returns {Function} fillContact({address, memo}) for a contact that was
+ *   chosen
  */
 const useSendFormPrefill = (
   formik,
@@ -36,10 +39,6 @@ const useSendFormPrefill = (
   const recipient = values.toAddress?.trim();
   const rateRef = useRef(currencyRate);
   const filledAmountRef = useRef(null);
-  // {address, memo, isAway, isTaken} of the code or link that brought a memo:
-  // whether the form shows another recipient, and whether the memo was in the
-  // form then and was taken out for it.
-  const filledMemoRef = useRef(null);
 
   // Both before the prefill below: it reads the rate, and they must see the
   // code or link the form was filled from, not the one that is coming in.
@@ -60,24 +59,13 @@ const useSendFormPrefill = (
     }
   }, [currencyRate, formAmount, isMax, isLightning, recipient, setValues]);
 
-  useEffect(() => {
-    const filled = filledMemoRef.current;
-    const isAway = recipient !== filled?.address;
-    if (!filled || filled.isAway === isAway) {
-      return;
-    }
-    filled.isAway = isAway;
-    // One field only: setValues would write the whole form as this render has
-    // it, over the fiat value the effect above may just have set.
-    if (isAway) {
-      filled.isTaken = formMemo === filled.memo;
-      if (filled.isTaken) {
-        setFieldValue('memo', '');
-      }
-    } else if (filled.isTaken && !formMemo) {
-      setFieldValue('memo', filled.memo);
-    }
-  }, [recipient, formMemo, setFieldValue]);
+  // After the effect above: that one writes the whole form as this render has
+  // it, and would bring back a memo that was just taken out.
+  const takeMemo = useAddressMemo({
+    address: values.toAddress,
+    memo: formMemo,
+    setFieldValue,
+  });
 
   useEffect(() => {
     // A fixed-amount invoice must be paid exactly and locks the amount field,
@@ -88,15 +76,9 @@ const useSendFormPrefill = (
     if (!address && !localAmount && !memo) {
       return undefined;
     }
-    const prefilled = {};
+    const prefilled = takeMemo(address, memo);
     if (address) {
       prefilled.toAddress = address;
-    }
-    if (memo) {
-      prefilled.memo = memo;
-      filledMemoRef.current = address
-        ? {address: address.trim(), memo, isAway: false, isTaken: false}
-        : null;
     }
     if (localAmount) {
       filledAmountRef.current = localAmount;
@@ -129,9 +111,19 @@ const useSendFormPrefill = (
     isOtherCoin,
     isLightning,
     decimals,
+    takeMemo,
     setValues,
     setFieldTouched,
   ]);
+
+  return useCallback(
+    contact =>
+      setSendFormFields(setValues, {
+        toAddress: contact.address,
+        ...takeMemo(contact.address, isMemoSupported ? contact.memo : ''),
+      }),
+    [isMemoSupported, takeMemo, setValues],
+  );
 };
 
 export default useSendFormPrefill;

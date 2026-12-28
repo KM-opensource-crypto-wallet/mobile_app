@@ -118,6 +118,26 @@ it.each([
   jest.useRealTimers();
 });
 
+// An exchange tells its customers apart by it.
+it('gives the memo of a code to the contact that is being made', async () => {
+  const navigation = {navigate: jest.fn()};
+  let tree;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <Scanner
+        navigation={navigation}
+        route={{params: {page: 'AddAddress'}}}
+      />,
+    );
+  });
+  await act(async () => mockOnCodeScanned([{value: 'xrpl:rEx?dt=12345'}]));
+  expect(navigation.navigate.mock.lastCall[0]).toMatchObject({
+    name: 'AddAddress',
+    params: {qrAddress: 'rEx', memo: '12345'},
+  });
+  act(() => tree.unmount());
+});
+
 describe('without the camera', () => {
   let tree;
   const open = async answer => {

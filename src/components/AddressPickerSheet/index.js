@@ -10,14 +10,12 @@ import KeyboardHeightView from 'components/KeyboardHeightView';
 import {useSelector} from 'react-redux';
 import {getAddressBook} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSelector';
 import {isEVMChain} from 'dok-wallet-blockchain-networks/helper';
-import AddressBookItem from 'components/AddressBookItem';
+import AddressBookItem, {
+  getAddressBookItemHeight,
+} from 'components/AddressBookItem';
 import EmptyView from 'components/EmptyView';
 import {useNavigation} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-const getItemHeight = item => {
-  return item.label ? 101 : 80;
-};
-
 const AddressPickerSheet = ({
   chain_name,
   bottomSheetRef,
@@ -59,9 +57,9 @@ const AddressPickerSheet = ({
   const getItemLayout = useCallback((fdata, index) => {
     let offset = 0;
     for (let i = 0; i < index; i++) {
-      offset += getItemHeight(fdata[i]);
+      offset += getAddressBookItemHeight(fdata[i]);
     }
-    const length = getItemHeight(fdata[index]);
+    const length = getAddressBookItemHeight(fdata[index]);
     return {length, offset, index};
   }, []);
 

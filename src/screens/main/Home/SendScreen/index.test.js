@@ -209,3 +209,16 @@ it('stops the spinner when a refresh gets no answer', async () => {
   mockRefresh = async () => {};
   expect(spinner().refreshing).toBe(false);
 });
+
+// The wallet cannot unstake them, so nobody would find them otherwise.
+it('says how much is staked', async () => {
+  const texts = () =>
+    tree.root.findAllByType(Text).map(({props}) => String(props.children));
+  mockCoin = {chain_name: 'polkadot', symbol: 'DOT', stakingBalance: '12.5'};
+  await open([]);
+  expect(texts().filter(text => text.startsWith('12.5 DOT '))).toHaveLength(1);
+  mockCoin = {chain_name: 'polkadot', symbol: 'DOT', stakingBalance: '0.0'};
+  await open([]);
+  expect(texts().some(text => /DOT .*(staked|total)/.test(text))).toBe(false);
+  mockCoin = {};
+});

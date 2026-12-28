@@ -5,7 +5,7 @@
  *   npx jest src/screens/main/Settings/AddCustomRPC
  */
 import React from 'react';
-import {FlatList} from 'react-native';
+import {FlatList, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Formik} from 'formik';
 import {customRpcSlice} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSlice';
@@ -64,7 +64,8 @@ jest.mock('dok-wallet-blockchain-networks/helper', () => ({
   CustomRPCList: [],
   PrivateKeyList: [],
   isEqualArray: () => true,
-  isEVMChain: () => true,
+  isEVMChain: name => name === 'ethereum',
+  isMemoSupportChain: name => ['ripple', 'stellar'].includes(name),
   validateSupportedChain: () => true,
 }));
 jest.mock('dok-wallet-blockchain-networks/rpcUrls/rpcUrls', () => ({
@@ -238,6 +239,119 @@ it('a code scanned while a contact is edited changes only its address', async ()
       address: qrAddress,
       wallets: ['w1', 'hidden'],
     },
+  });
+});
+
+describe('the memo of a contact', () => {
+  const RIPPLE = {value: 'ripple', label: 'Ripple'};
+  const contact = {
+    id: 'c1',
+    name: 'Exchange',
+    label: '',
+    isEVM: false,
+    chain_name: 'ripple',
+    chain_display_name: 'Ripple',
+    address: 'rEx',
+    memo: '12345',
+    wallets: ['w1'],
+  };
+  const formOf = root => root.findByType(Formik).props.innerRef.current;
+  const open = params =>
+    render(<AddAddress navigation={navigation} route={{params}} />);
+  const change = (root, fields) =>
+    act(async () => {
+      await formOf(root).setValues(prev => ({...prev, ...fields}));
+    });
+  // The scanner comes back with values of its own only.
+  const scan = params =>
+    act(async () =>
+      screen.update(<AddAddress navigation={navigation} route={{params}} />),
+    );
+  const save = root => submit(root, formOf(root).values);
+  const hasMemoField = root =>
+    root
+      .findAllByType('TextInput')
+      .some(({props}) => /memo/i.test(props.label || ''));
+
+  it('is saved with the scanned address', async () => {
+    const root = await open({});
+    await scan({qrAddress: 'rEx', memo: '12345', newDateToString: '1'});
+    expect(hasMemoField(root)).toBe(false);
+    await change(root, {name: 'Exchange', networkInput: RIPPLE});
+    expect(hasMemoField(root)).toBe(true);
+    expect((await save(root)).payload).toMatchObject({
+      address: 'rEx',
+      memo: '12345',
+    });
+  });
+
+  it('goes with another address, scanned or typed', async () => {
+    const root = await open(contact);
+    expect(formOf(root).values.memo).toBe('12345');
+    await scan({qrAddress: 'rOther', newDateToString: '1'});
+    expect(formOf(root).values).toMatchObject({address: 'rOther', memo: ''});
+    await scan({qrAddress: 'rEx', memo: '777', newDateToString: '2'});
+    expect(formOf(root).values).toMatchObject({address: 'rEx', memo: '777'});
+    await change(root, {address: 'rTyped'});
+    expect(formOf(root).values.memo).toBe('');
+    // The same code once more.
+    await scan({qrAddress: 'rEx', memo: '777', newDateToString: '3'});
+    expect(formOf(root).values).toMatchObject({address: 'rEx', memo: '777'});
+    // Another code of that exchange, without a tag.
+    await scan({qrAddress: 'rEx', newDateToString: '4'});
+    expect(formOf(root).values).toMatchObject({address: 'rEx', memo: ''});
+  });
+
+  // Otherwise "Save" stays off without a reason.
+  it('says at once what is wrong with a scanned one', async () => {
+    const root = await open({});
+    await scan({qrAddress: 'rEx', memo: 'text', newDateToString: '1'});
+    await change(root, {name: 'Exchange', networkInput: RIPPLE});
+    expect(formOf(root).isValid).toBe(false);
+    const texts = root.findAllByType(Text).map(({props}) => props.children);
+    expect(texts).toContain(
+      'The destination tag must be a whole number from 0 to 4294967295.',
+    );
+  });
+
+  it('stops no contact on a network without memos', async () => {
+    const root = await open({});
+    await scan({qrAddress: '0x1', memo: 'x'.repeat(201), newDateToString: '1'});
+    await change(root, {
+      name: 'Exchange',
+      networkInput: {value: 'ethereum', label: 'Ethereum'},
+    });
+    expect(formOf(root).isValid).toBe(true);
+  });
+
+  it('can be saved for XRP, whose key cannot be imported', async () => {
+    const root = await open({});
+    const networks = root
+      .findByType('SelectInput')
+      .props.listData.map(({value}) => value);
+    expect(networks).toEqual(
+      expect.arrayContaining(['ripple', 'thorchain', 'cardano', 'robinhood']),
+    );
+  });
+
+  it('is not kept for a network that has none', async () => {
+    const root = await open(contact);
+    await change(root, {networkInput: {value: 'ethereum', label: 'Ethereum'}});
+    expect(hasMemoField(root)).toBe(false);
+    expect((await save(root)).payload.memo).toBe('');
+  });
+
+  it('can be changed alone, and must be a tag for XRP', async () => {
+    const root = await open(contact);
+    const errorsWith = async memo => {
+      await change(root, {memo});
+      return formOf(root).validateForm();
+    };
+    expect(await errorsWith('12345')).toHaveProperty('customField');
+    expect(await errorsWith('999')).not.toHaveProperty('customField');
+    expect(await errorsWith('abc')).toHaveProperty('memo');
+    await change(root, {networkInput: {value: 'stellar', label: 'Stellar'}});
+    expect(await errorsWith('abc')).not.toHaveProperty('memo');
   });
 });
 

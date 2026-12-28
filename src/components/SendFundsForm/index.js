@@ -2,7 +2,10 @@ import React, {useCallback, useContext} from 'react';
 import {Keyboard, Text, View} from 'react-native';
 import {ThemeContext} from 'theme/ThemeContext';
 import RecipientAddressInput from 'components/RecipientAddressInput';
-import {getKeptBackNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
+import {
+  getKeptBackNote,
+  getStakedNote,
+} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import AvailableBalanceHeader from './AvailableBalanceHeader';
 import AmountInputGroup from './AmountInputGroup';
 import MemoInput from './MemoInput';
@@ -15,8 +18,9 @@ import myStyles from './SendFundsFormStyles';
  * memo field on memo chains. Extra screen-specific fields go in `children`.
  *
  * `formik` is a useFormik() result with fields toAddress/amount/currencyAmount/
- * memo; `form` is the matching useSendFundsForm() result. The screen owns the
- * scroll view, submit button(s) and modals.
+ * memo; `form` is the matching useSendFundsForm() result, `onSelectContact` the
+ * function of useSendFormPrefill(). The screen owns the scroll view, submit
+ * button(s) and modals.
  */
 const SendFundsForm = ({
   formik,
@@ -28,21 +32,22 @@ const SendFundsForm = ({
   scannerPage,
   fieldDisable = false,
   recipientLabel = 'Send to',
+  onSelectContact,
   children,
 }) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
-  const {values, errors, touched, handleBlur, setFieldValue} = formik;
+  const {values, errors, touched, handleBlur} = formik;
   const recipientError = touched.toAddress && errors.toAddress;
   const amountEditable = !fieldDisable && !form.isInvoiceAmountLocked(values);
 
   const onSelectAddress = useCallback(
     item => {
       if (item?.address) {
-        setFieldValue('toAddress', item.address);
+        onSelectContact(item);
       }
     },
-    [setFieldValue],
+    [onSelectContact],
   );
 
   return (
@@ -52,7 +57,7 @@ const SendFundsForm = ({
         availableAmountCurrency={form.availableAmountCurrency}
         symbol={coin?.symbol}
         localCurrency={localCurrency}
-        note={getKeptBackNote(coin)}
+        notes={[getKeptBackNote(coin), getStakedNote(coin)]}
       />
       <View style={styles.boxInput}>
         <Text style={styles.listTitle}>{recipientLabel}</Text>

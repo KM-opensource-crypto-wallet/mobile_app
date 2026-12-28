@@ -92,6 +92,13 @@ const myStyles = theme =>
       textAlign: 'center',
       marginBottom: 8,
     },
+    swapNote: {
+      fontFamily: 'Roboto-Regular',
+      fontSize: 14,
+      color: theme.font,
+      textAlign: 'center',
+      marginBottom: 8,
+    },
 
     iconView: {
       paddingVertical: 16,

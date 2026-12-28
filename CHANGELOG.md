@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## 2026-12
 
 ### Added
+- Contacts can be saved for XRP, THORChain, Cardano and Robinhood, and a contact can have a memo or tag on networks that use one. It is taken from a scanned code and filled in when the contact is chosen ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- Staked DOT and ADA rewards are shown and counted in the total, with a note that they cannot be sent from the wallet ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- The confirm screen of a swap says when the route sets no minimum for what is paid out ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - Staked TRX can be unstaked in the app ([#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
 - The confirm screens of a swap and a sale say what is missing, with the numbers, when the balance does not cover the amount and the fee ([#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
 - The coin scan says how many coins it could not check, and the coin list says when it could not be loaded ([#169](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/169)).
@@ -29,6 +32,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
 
 ### Fixed
+- Bitcoin Cash payments work when the wallet also holds a coin with a CashToken ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- Turning off extra addresses for EVM, Solana and Tron no longer changes the chosen Bitcoin address ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- The note about hidden wallets and Google Drive says that an earlier backup can still have the wallet ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - A payment whose answer was lost is no longer called "failed": the message says that it may have been sent and links to it. A swap, a sale or a payment asked for by a site is paid once when Send is pressed again ([#166](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/166), [#169](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/169)).
 - One wallet whose keys are missing no longer stops sign-in: the other wallets open, and that one is named ([#166](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/166)).
 - Payments, swaps and approvals keep the coin, wallet and fee they were made for when another wallet is opened or an older answer arrives late ([#166](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/166)).
@@ -45,6 +51,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 
 ### Security
+- A swap stops when the minimum it would pay out is far below the amount shown ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- The Solana staking list and balance count only stakes this wallet can withdraw, and tokens are not sent to a token account instead of a wallet ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- After a failure, Bitcoin data is asked from our own server again within minutes instead of staying with a public one ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- Transaction notifications of a deleted wallet are removed for this device's owner only ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - WalletConnect requests explain more of what is signed on all supported networks: a request the wallet cannot fully explain needs an extra confirmation, and one known to hand over the account is refused ([#168](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/168)).
 - A swap stops when the provider asks for another amount than the one typed in, and more swaps are checked for what they pay out and to which address before they are signed ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165), [#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
 - The app lock covers windows that are already open on iPhone, and password tries are also limited when the password is changed or the fingerprint is switched on ([#168](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/168)).
