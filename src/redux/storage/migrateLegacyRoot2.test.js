@@ -49,6 +49,12 @@ jest.mock('services/logger', () => ({
     error: jest.fn(),
   },
 }));
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/docs',
+  mkdir: jest.fn(async () => {}),
+  exists: jest.fn(async () => false),
+  moveFile: jest.fn(async () => {}),
+}));
 jest.mock('utils/wlData', () => ({
   WL_APP_NAME: 'Dok Wallet',
   IS_KIML_WALLET: false,

@@ -20,6 +20,7 @@ import {
   selectCurrentCoin,
   selectCurrentWallet,
   selectUserCoins,
+  selectVisibleWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {fetchTransactionByHash} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
@@ -88,6 +89,12 @@ const TransactionDetails = ({route, navigation}) => {
   const dispatch = useDispatch();
   const reduxCurrentCoin = useSelector(selectCurrentCoin);
   const currentCoin = initialTransaction?.currentCoin || reduxCurrentCoin;
+  const allWallets = useSelector(selectVisibleWallets);
+  const payingWalletRef = useRef(
+    allWallets.find(
+      wallet => wallet?.clientId === route?.params?.walletClientId,
+    ),
+  );
   const localCurrency = useSelector(getLocalCurrency);
   // fetchTransactionByHash and the post-send refreshCurrentCoin both store
   // the result on the coin they were given (`currentCoin._id`). For a batch
@@ -161,6 +168,8 @@ const TransactionDetails = ({route, navigation}) => {
         fetchTransactionByHash({
           txHash,
           currentCoin: currentCoinRef.current,
+          // The wallet that paid need not be the open one.
+          currentWallet: payingWalletRef.current,
         }),
       ).unwrap();
       const data = result?.recentTransaction?.data;
@@ -312,7 +321,11 @@ const TransactionDetails = ({route, navigation}) => {
         <>
           <View style={styles.divider} />
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>Tx Hash</Text>
+            <Text style={styles.rowLabel}>
+              {currentCoin?.chain_name === 'bitcoin_lightning'
+                ? 'Payment ID'
+                : 'Tx Hash'}
+            </Text>
             <CopyRow value={transaction.link} styles={styles} theme={theme} />
           </View>
         </>
@@ -585,7 +598,8 @@ const TransactionDetails = ({route, navigation}) => {
             <Text style={styles.txType}>{stakingLabel}</Text>
             {!!transaction.amount && (
               <Text style={[styles.amount, {color: amountColor}]}>
-                {transaction.amount} {currentCoin?.symbol}
+                {transaction.amount}{' '}
+                {transaction.rewardSymbol || currentCoin?.symbol}
               </Text>
             )}
             {transaction.totalCourse != null && (

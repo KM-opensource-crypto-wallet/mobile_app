@@ -12,6 +12,7 @@ import CryptoCheckbox from 'components/CryptoCheckbox';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './VerifyInfoStyles';
 import {useNavigation} from '@react-navigation/native';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 
 export const WIDTH = Dimensions.get('window').width + 80;
 const isIpad = Platform.OS === 'ios' && WIDTH >= 768;
@@ -27,6 +28,8 @@ export const VerifyInfoModal = ({visible, onClose}) => {
   const styles = myStyles(theme);
   const navigation = useNavigation();
   const [infoCheck, setInfoCheck] = useState(false);
+  // It opens by itself a second after the sign-in.
+  const isShown = useVisibleUnlessLocked(visible);
 
   const containerStyle = {
     backgroundColor: theme.secondaryBackgroundColor,
@@ -38,7 +41,7 @@ export const VerifyInfoModal = ({visible, onClose}) => {
 
   return (
     <Modal
-      visible={visible}
+      visible={isShown}
       statusBarTranslucent={true}
       dismissable={false}
       transparent={true}

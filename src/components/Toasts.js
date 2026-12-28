@@ -28,6 +28,21 @@ const ToastText = ({title, message, styles: toastStyles}) => (
   </>
 );
 
+const ViewTransactionLink = ({onPress, styles: toastStyles}) =>
+  onPress ? (
+    <TouchableOpacity
+      style={toastStyles.viewTransactionBtn}
+      onPress={() => {
+        Toast.hide();
+        onPress();
+      }}>
+      <Text style={toastStyles.viewTransactionText}>
+        View Transaction Details
+      </Text>
+      <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
+    </TouchableOpacity>
+  ) : null;
+
 const toastConfig = theme => {
   const myStyles = styles(theme);
   return {
@@ -49,19 +64,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
-        {!!props?.onViewTransaction && (
-          <TouchableOpacity
-            style={myStyles.viewTransactionBtn}
-            onPress={() => {
-              Toast.hide();
-              props.onViewTransaction();
-            }}>
-            <Text style={myStyles.viewTransactionText}>
-              View Transaction Details
-            </Text>
-            <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
-          </TouchableOpacity>
-        )}
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.progressBottomBorder} />
       </View>
     ),
@@ -87,19 +93,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
-        {!!props?.onViewTransaction && (
-          <TouchableOpacity
-            style={myStyles.viewTransactionBtn}
-            onPress={() => {
-              Toast.hide();
-              props.onViewTransaction();
-            }}>
-            <Text style={myStyles.viewTransactionText}>
-              View Transaction Details
-            </Text>
-            <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
-          </TouchableOpacity>
-        )}
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.successBottomBorder} />
       </View>
     ),
@@ -125,6 +122,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.errorBottomBorder} />
       </View>
     ),
@@ -159,6 +160,7 @@ const toastConfig = theme => {
         chain_name={props?.chain_name}
         chainDisplayName={props?.chainDisplayName}
         hasCustomRpc={props?.hasCustomRpc}
+        customRpcUrl={props?.customRpcUrl}
         onDismiss={() => Toast.hide()}
       />
     ),

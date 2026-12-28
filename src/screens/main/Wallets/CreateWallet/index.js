@@ -30,6 +30,7 @@ import ThemedIcon from 'components/ThemedIcon';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ModalDelete from 'components/ModalDelete';
 import {
+  isLastPublicWallet,
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectVisibleWalletNames,
@@ -76,7 +77,6 @@ const CreateWallet = ({navigation, route}) => {
   // const currentWalletName = currentWallet.name;
   // const allCoins = useSelector(getAllCoins);
   // const allWallets = useSelector(getWallets);
-  const defaultNewWalletName = currentWallet?.walletName; //`Wallet ${allWallets.length}`;
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   // const key = useSelector(getNewKey);
@@ -86,6 +86,12 @@ const CreateWallet = ({navigation, route}) => {
   // which is the globally active wallet.
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
+
+  // Whether the user confirmed the phrase of this wallet, or typed it in.
+  const shownWallet = editingWallet ?? currentWallet;
+  const isBackedUp = !!shownWallet?.isBackedup;
+  // A wallet made from a private key has no phrase to back up.
+  const hasPhrase = !shownWallet?.isImportWalletWithPrivateKey;
 
   // The wallet hid itself again while this screen was open (re-hide on
   // background or relaunch): it is changed only after it is revealed with
@@ -118,7 +124,8 @@ const CreateWallet = ({navigation, route}) => {
     isScanningThisWallet || (isScanAvailable && !isScanningOtherWallet);
 
   const [wrong, setWrong] = useState(false);
-  const isCurrentWallet = walletName === defaultNewWalletName;
+  // By id: two wallets can have the same name.
+  const isCurrentWallet = walletClientId === currentWalletClientId;
   //------------------ for goBack -------------------//
   // const currentRoutes = useNavigationState((state) => state.routes);
 
@@ -219,6 +226,15 @@ const CreateWallet = ({navigation, route}) => {
       });
       return;
     }
+    if (isLastPublicWallet(allWallets, walletClientId)) {
+      showToast({
+        type: 'warningToast',
+        title: 'Wallet not deleted',
+        message:
+          'All your other wallets are hidden or have no keys. Create or import another wallet first.',
+      });
+      return;
+    }
     if (walletToDelete?.clientId) {
       // Delete every notification subscription for this wallet in a single
       // backend call. Wallet deletion proceeds even if this fails.
@@ -279,7 +295,16 @@ const CreateWallet = ({navigation, route}) => {
             });
           } catch (e) {
             setIsLoading(false);
-            console.error('error in create wallet', e.stack);
+            console.error('error in create wallet', e?.stack ?? e);
+            showToast({
+              type: 'errorToast',
+              title: e?.userTitle || 'Wallet not imported',
+              // Only a text written for the user: others are technical.
+              message:
+                e?.userTitle || typeof e === 'string'
+                  ? e?.message ?? e
+                  : 'Something went wrong. Please try again.',
+            });
           }
         } else {
           // Navigate to SelectCoins screen for new wallet or mnemonic import
@@ -384,7 +409,7 @@ const CreateWallet = ({navigation, route}) => {
                         * Choose a different wallet name
                       </Text>
                     )}
-                    {walletName ? (
+                    {walletName && hasPhrase ? (
                       <View>
                         <Text style={styles.listTitle}>
                           Secret phrase backups
@@ -397,6 +422,9 @@ const CreateWallet = ({navigation, route}) => {
                               if (item.title === 'Manual Backup') {
                                 navigation.push('VerifyLogin', {
                                   walletClientId,
+                                  // Not confirmed yet: the phrase page goes
+                                  // on to its confirmation.
+                                  isBackup: !isBackedUp,
                                 });
                               }
                             }}>
@@ -413,10 +441,9 @@ const CreateWallet = ({navigation, route}) => {
                               <Text
                                 style={{
                                   ...styles.itemText,
-                                  color:
-                                    item.body === 'Active' ? 'green' : 'red',
+                                  color: isBackedUp ? 'green' : 'red',
                                 }}>
-                                {item.body}
+                                {isBackedUp ? 'Active' : 'Not active'}
                               </Text>
                             </View>
                           </TouchableOpacity>

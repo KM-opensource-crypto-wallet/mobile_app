@@ -8,6 +8,7 @@ import {
   Text,
 } from 'react-native';
 import {ThemeContext} from 'theme/ThemeContext';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import PropTypes from 'prop-types';
 
@@ -17,8 +18,9 @@ const Spinner = ({isShownTransactionText}) => {
   const {theme} = useContext(ThemeContext);
   const {bottom} = useSafeAreaInsets();
   const styles = myStyles(theme, bottom || 0);
+  const isShown = useVisibleUnlessLocked(true);
   return (
-    <Modal style={styles.flex1} visible={true} transparent={true}>
+    <Modal style={styles.flex1} visible={isShown} transparent={true}>
       <View style={styles.container}>
         <ActivityIndicator size="large" color={theme.background} />
         {isShownTransactionText ? (

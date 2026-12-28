@@ -17,7 +17,7 @@ import {useSelector} from 'react-redux';
 import {ThemeContext} from 'theme/ThemeContext';
 import {isFingerprint} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
-  secretAccessWaitMessage,
+  secretAccessMessage,
   verifySecretAccessBiometric,
   verifySecretAccessPassword,
 } from 'security/secretAccess';
@@ -117,20 +117,16 @@ const ModalConfirmTransaction = ({
     setVerifying(true);
     const opening = openingRef.current;
     try {
-      const {ok, waitSeconds} = await verifySecretAccessPassword(
-        values.currentPassword,
-      );
+      const answer = await verifySecretAccessPassword(values.currentPassword);
       if (opening !== openingRef.current) {
         return;
       }
-      if (ok) {
+      if (answer.ok) {
         setWaitMessage(null);
         triggerSuccess();
       } else {
         setWrong(true);
-        setWaitMessage(
-          waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
-        );
+        setWaitMessage(secretAccessMessage(answer));
       }
     } catch (e) {
       console.error('Error verifying password', e);

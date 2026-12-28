@@ -41,6 +41,10 @@ jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   createWallet: data => ({type: 'wallets/createWallet', data}),
+  addHiddenWalletPlaceholders: payload => ({
+    type: 'wallets/addHiddenWalletPlaceholders',
+    payload,
+  }),
   resetWallet: () => ({type: 'wallets/resetWallet'}),
   createClientIdIfNotExist: () => ({type: 'wallets/createClientIdIfNotExist'}),
   createIfNotExistsMasterClientId: () => ({
@@ -73,11 +77,10 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletSecrets', () => ({
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {persistor, vaultSync} from 'redux/store';
 import {confirmAccountStored} from 'redux/storage/bootstrap';
+import {RESTORE_ATTEMPT_KEYS} from 'security/restoreAttempts';
 import {
-  RESTORE_ATTEMPT_KEYS,
   RESTORE_ERROR_CODES,
   RESTORE_FREE_ATTEMPTS,
-  buildRestorePlan,
   restoreDelayMs,
   restoreFromVault,
 } from 'security/vaultRecovery';
@@ -113,7 +116,7 @@ const makeStore = ({failOn} = {}) => {
       state.auth.hasAccount = true;
     }
     if (action.type === 'wallets/createWallet') {
-      const {phrase, privateKey} = action.data;
+      const {phrase, privateKey, hideSettings, staysHidden} = action.data;
       if (failOn && (phrase === failOn || privateKey === failOn)) {
         return {unwrap: () => Promise.reject(new Error('network'))};
       }
@@ -121,52 +124,17 @@ const makeStore = ({failOn} = {}) => {
         clientId: `new-${state.wallets.allWallets.length}`,
         phrase,
         privateKey,
+        ...(staysHidden && {hideSettings}),
       });
       return {unwrap: () => Promise.resolve({})};
+    }
+    if (action.type === 'wallets/addHiddenWalletPlaceholders') {
+      state.wallets.allWallets.push(...action.payload.wallets);
     }
     return action;
   };
   return {state, actions, dispatch};
 };
-
-describe('buildRestorePlan', () => {
-  it('never rebuilds a sealed hidden wallet from a plain copy', () => {
-    const {plan, skipped} = buildRestorePlan({
-      wallets: {
-        shown: {phrase: 'alpha words'},
-        hid: {phrase: 'hidden words', hideSettings: {secretCodeHash: 'h'}},
-      },
-      sealed: {hid: {wrap: {}, blob: {}}},
-    });
-    expect(plan).toEqual([{phrase: 'alpha words'}]);
-    expect(skipped).toBe(0);
-  });
-
-  it('maps phrase and private-key wallets, skipping entries without keys', () => {
-    expect(buildRestorePlan(OLD)).toEqual({
-      plan: [
-        {phrase: 'alpha words'},
-        {privateKey: 'pk-b', chain_name: 'ethereum'},
-      ],
-      skipped: 1,
-    });
-  });
-
-  it('prefers the chain_existing entry for a private-key wallet', () => {
-    const {plan} = buildRestorePlan({
-      wallets: {
-        x: {
-          privateKey: 'k',
-          chainExisting: {binance_smart_chain: {privateKey: 'k'}},
-          coins: {},
-        },
-      },
-    });
-    expect(plan).toEqual([
-      {privateKey: 'k', chain_name: 'binance_smart_chain'},
-    ]);
-  });
-});
 
 describe('restoreFromVault', () => {
   beforeEach(() => {
@@ -287,6 +255,46 @@ describe('restoreFromVault', () => {
     expect(store.state.auth.hasAccount).toBe(false);
   });
 
+  // Found nothing, the page offers to start over, which deletes the vault.
+  it('finds a vault that holds only wallets hidden with a code', async () => {
+    const hideSettings = {secretCodeHash: 'h', secretCodeSalt: 's'};
+    const onlyHidden = {
+      v: 1,
+      wallets: {hid: {hideSettings}},
+      sealed: {hid: {wrap: {}, blob: {}}},
+    };
+    vault.unlockWithPassword.mockResolvedValue(onlyHidden);
+    const store = makeStore();
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    expect(result).toMatchObject({wallets: 0, skipped: 0});
+    expect(store.state.wallets.allWallets).toEqual([
+      {clientId: 'hid', hideSettings},
+    ]);
+    expect(vault.saveSecrets.mock.calls[0][0].sealed).toEqual(
+      onlyHidden.sealed,
+    );
+    expect(store.state.auth.hasAccount).toBe(true);
+  });
+
+  it('a wallet hidden before codes sealed the keys comes back hidden', async () => {
+    const hideSettings = {secretCodeHash: 'h', secretCodeSalt: 's'};
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {
+        old: {phrase: 'hidden words', hideSettings},
+        a: {phrase: 'alpha words'},
+      },
+    });
+    const store = makeStore();
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    // Neither counted nor given a number.
+    expect(result).toMatchObject({wallets: 1, skipped: 0});
+    expect(store.state.wallets.allWallets).toEqual([
+      expect.objectContaining({phrase: 'hidden words', hideSettings}),
+      expect.not.objectContaining({hideSettings}),
+    ]);
+  });
+
   it('a vault with no usable keys reports nothing to restore', async () => {
     vault.unlockWithPassword.mockResolvedValue({v: 1, wallets: {c: {}}});
     const store = makeStore();
@@ -312,11 +320,11 @@ describe('restore password attempts', () => {
     vault.unlockWithPassword.mockResolvedValue(OLD);
   });
 
-  it('waits 30 s after the fifth wrong password, doubling up to an hour', () => {
+  it('waits 30 s after the fifth wrong password, doubling up to 5 minutes', () => {
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS - 1)).toBe(0);
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS)).toBe(30000);
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS + 1)).toBe(60000);
-    expect(restoreDelayMs(50)).toBe(60 * 60 * 1000);
+    expect(restoreDelayMs(50)).toBe(5 * 60 * 1000);
   });
 
   it('locks out after five wrong passwords without trying the vault', async () => {
@@ -333,6 +341,33 @@ describe('restore password attempts', () => {
     ).rejects.toMatchObject({code: RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS});
     expect(vault.unlockWithPassword).not.toHaveBeenCalled();
     expect(mockSecure.get(RESTORE_ATTEMPT_KEYS.failures)).toBe('5');
+  });
+
+  it('setting the device clock forward does not end the wait', async () => {
+    const store = makeStore();
+    for (let i = 0; i < RESTORE_FREE_ATTEMPTS; i++) {
+      wrong();
+      await expect(store.dispatch(restoreFromVault('x'))).rejects.toBeTruthy();
+    }
+    const now = Date.now();
+    const running = global.performance.now();
+    const clock = jest.spyOn(Date, 'now');
+    const timer = jest.spyOn(global.performance, 'now');
+    try {
+      clock.mockReturnValue(now + 24 * 60 * 60 * 1000);
+      timer.mockReturnValue(running + 20 * 1000);
+      await expect(
+        store.dispatch(restoreFromVault('old-pw')),
+      ).rejects.toMatchObject({code: RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS});
+      // The time really passed; the clock of the device was set back.
+      clock.mockReturnValue(now - 24 * 60 * 60 * 1000);
+      timer.mockReturnValue(running + 31 * 1000);
+      await store.dispatch(restoreFromVault('old-pw'));
+      expect(mockSecure.has(RESTORE_ATTEMPT_KEYS.failures)).toBe(false);
+    } finally {
+      clock.mockRestore();
+      timer.mockRestore();
+    }
   });
 
   it('a right password clears the counter', async () => {

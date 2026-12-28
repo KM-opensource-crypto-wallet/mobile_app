@@ -19,7 +19,10 @@ import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {Portal, Provider, TextInput} from 'react-native-paper';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {ThemeContext} from 'theme/ThemeContext';
-import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  getUserCoinsOptions,
+  selectCurrentWalletClientId,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import FastImage from '@d11/react-native-fast-image';
 import DokDropdown from 'components/DokDropdown';
 import CryptoCurrencyOptionItem from 'components/CryptoCurrencyOptionItem';
@@ -30,28 +33,41 @@ import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import Toast from 'react-native-toast-message';
 import {setCryptoProviderLoading} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import ModalAddCoins from 'components/ModalAddCoins';
-import BigNumber from 'bignumber.js';
 import {
   multiplyBNWithFixed,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {
+  getAmountsForCoin,
+  getCoinAmountFromFiat,
+} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
+import {
+  getCoinSlug,
+  getLinkContractQuery,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {URLData} from 'utils/wlData';
-import {getCoinSlug} from 'utils/common';
 
-const ReceivePaymentUrl = () => {
+const ReceivePaymentUrl = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const localCurrency = useSelector(getLocalCurrency);
   const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
+  const walletClientId = useSelector(selectCurrentWalletClientId);
   const dispatch = useDispatch();
   const addMoreCoinsSheet = useRef();
-
-  const formikRef = useRef();
 
   useEffect(() => {
     dispatch(setCryptoProviderLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The side menu keeps this page. Days later its amount would still be worked
+  // out with the old price, so it starts again each time it is left.
+  const [visit, setVisit] = useState(0);
+  useEffect(
+    () => navigation.addListener('blur', () => setVisit(count => count + 1)),
+    [navigation],
+  );
 
   const onPressAddMoreCoin = useCallback(() => {
     addMoreCoinsSheet?.current?.close?.();
@@ -74,8 +90,9 @@ const ReceivePaymentUrl = () => {
           keyboardShouldPersistTaps={'always'}
           contentContainerStyle={styles.contentContainerStyle}>
           <View style={styles.container}>
+            {/* Another wallet or currency starts with an empty form. */}
             <Formik
-              innerRef={formikRef}
+              key={`${walletClientId} ${localCurrency} ${visit}`}
               initialValues={{
                 amount: '',
                 selectedCoin: null,
@@ -83,8 +100,17 @@ const ReceivePaymentUrl = () => {
               }}
               validationSchema={amountValidation}
               onSubmit={() => {}}>
-              {({handleBlur, values, errors, touched, setFieldValue}) => {
-                const selectedCoin = values?.selectedCoin?.options;
+              {({
+                handleBlur,
+                values,
+                errors,
+                touched,
+                setFieldValue,
+                setValues,
+              }) => {
+                const selectedCoin = coinOptions.find(
+                  item => item.value === values.selectedCoin,
+                )?.options;
                 // Wallet-agnostic on purpose: the payer opens this on their
                 // own wallet, which resolves the coin from the path slug.
                 // Must stay byte-identical to the web app's Receive Payment URL.
@@ -94,7 +120,9 @@ const ReceivePaymentUrl = () => {
                   selectedCoin,
                 )}/send-funds?address=${encodeURIComponent(
                   selectedCoin?.walletAddress ?? '',
-                )}&amount=${encodeURIComponent(values?.amount ?? '')}`;
+                )}&amount=${encodeURIComponent(
+                  values?.amount ?? '',
+                )}${getLinkContractQuery(selectedCoin)}`;
                 return (
                   <TouchableWithoutFeedback
                     style={styles.container}
@@ -113,9 +141,18 @@ const ReceivePaymentUrl = () => {
                         keyboardAvoiding={true}
                         searchPlaceholder={'Search'}
                         onChangeValue={item => {
-                          setFieldValue('selectedCoin', item);
+                          if (item.value !== values.selectedCoin) {
+                            setValues({
+                              selectedCoin: item.value,
+                              ...getAmountsForCoin(
+                                values.currencyAmount,
+                                item.options,
+                                values.selectedCoin ? '' : values.amount,
+                              ),
+                            });
+                          }
                         }}
-                        value={values.selectedCoin?.value}
+                        value={values.selectedCoin}
                         renderItem={item => {
                           return <CryptoCurrencyOptionItem item={item} />;
                         }}
@@ -201,15 +238,11 @@ const ReceivePaymentUrl = () => {
                         name="currencyAmount"
                         onChangeText={text => {
                           const tempValues = validateNumberInInput(text, 2);
-                          const tempAmount = new BigNumber(tempValues)
-                            .dividedBy(
-                              new BigNumber(selectedCoin?.currencyRate),
-                            )
-                            .toFixed(
-                              selectedCoin?.decimal
-                                ? Number(selectedCoin?.decimal)
-                                : 8,
-                            );
+                          const tempAmount = getCoinAmountFromFiat(
+                            tempValues,
+                            selectedCoin?.currencyRate,
+                            selectedCoin?.decimal,
+                          );
                           setFieldValue('currencyAmount', tempValues);
                           setFieldValue('amount', tempAmount);
                         }}

@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useContext} from 'react';
+import React, {useState, useEffect, useContext, useRef} from 'react';
 import {
   TouchableOpacity,
   View,
@@ -13,6 +13,10 @@ import {changePasswordSuccess} from 'dok-wallet-blockchain-networks/redux/auth/a
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {captureError} from 'services/logger';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 import myStyles from './ChangePasswordStyles';
 import {useFloatingHeight} from 'utils/dimensions';
 import {validationSchemaChangePassword} from 'utils/validationSchema';
@@ -20,6 +24,8 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {showToast} from 'utils/toast';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
+
+const WRONG = 'You have entered an invalid password';
 
 const ChangePassword = ({navigation}) => {
   // Secrets are typed or shown here: no screenshots or screen recording.
@@ -30,34 +36,55 @@ const ChangePassword = ({navigation}) => {
   const dispatch = useDispatch();
   const [hide, setHide] = useState(true);
   const floatingHeight = useFloatingHeight();
-  const [wrong, setWrong] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // What is wrong with the current password, or null.
+  const [wrong, setWrong] = useState(null);
+  // One password at a time; a state would only count after the next render.
+  const isBusy = useRef(false);
+
+  const showNotUpdated = error => {
+    captureError(error, {tags: {area: 'vault', op: 'change_password'}});
+    showToast({
+      type: 'errorToast',
+      title: 'Password not updated',
+      message: 'Secure storage is unavailable. Please try again.',
+    });
+  };
 
   // Re-wraps the vault key under the new password; the current password is
   // enforced by the unwrap (previously nothing blocked a wrong one — D1).
   const handleSubmit = async values => {
-    if (busy) {
+    if (isBusy.current) {
       return;
     }
-    setBusy(true);
+    isBusy.current = true;
+    // The same limit as in front of a payment: after 5 wrong passwords the
+    // next try has to wait.
+    const {ok, waitSeconds, error} = await verifySecretAccessPassword(
+      values.currentPassword,
+    );
+    if (error) {
+      isBusy.current = false;
+      showNotUpdated(error);
+      return;
+    }
+    if (!ok) {
+      isBusy.current = false;
+      setWrong(waitSeconds ? secretAccessWaitMessage(waitSeconds) : WRONG);
+      return;
+    }
     try {
       await vault.changePassword(values.currentPassword, values.newPassword);
     } catch (error) {
-      setBusy(false);
+      isBusy.current = false;
       if (error?.code === VAULT_ERROR_CODES.INVALID_PASSWORD) {
-        setWrong(true);
+        setWrong(WRONG);
         return;
       }
-      captureError(error, {tags: {area: 'vault', op: 'change_password'}});
-      showToast({
-        type: 'errorToast',
-        title: 'Password not updated',
-        message: 'Secure storage is unavailable. Please try again.',
-      });
+      showNotUpdated(error);
       return;
     }
-    setBusy(false);
-    setWrong(false);
+    isBusy.current = false;
+    setWrong(null);
     dispatch(changePasswordSuccess());
     showToast({
       type: 'successToast',
@@ -130,7 +157,7 @@ const ChangePassword = ({navigation}) => {
                       onChangeText={handleChange('currentPassword')}
                       // onBlur={handleBlur('currentPassword')}
                       onBlur={() => {
-                        setWrong(false);
+                        setWrong(null);
                         handleBlur('currentPassword');
                       }}
                       onSubmitEditing={handleSubmit}
@@ -142,10 +169,8 @@ const ChangePassword = ({navigation}) => {
                       </Text>
                     )}
 
-                    {wrong === true && (
-                      <Text style={styles.textWarning}>
-                        * You have entered an invalid password
-                      </Text>
+                    {!!wrong && (
+                      <Text style={styles.textWarning}>{`* ${wrong}`}</Text>
                     )}
 
                     <TextInput

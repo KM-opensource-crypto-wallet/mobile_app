@@ -35,7 +35,16 @@ jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({
   unlockWithPassword: jest.fn(async () => ({v: 1, wallets: {}})),
   needsKdfUpgrade: jest.fn(async () => false),
 }));
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  addHiddenWalletPlaceholders: payload => ({
+    type: 'wallets/addHiddenWalletPlaceholders',
+    payload,
+  }),
+  setCurrentWalletClientId: payload => ({
+    type: 'wallets/setCurrentWalletClientId',
+    payload,
+  }),
   clearWalletSecrets: () => ({type: 'wallets/clearWalletSecrets'}),
   hydrateWalletSecrets: payload => ({
     type: 'wallets/hydrateWalletSecrets',
@@ -74,6 +83,8 @@ jest.mock(
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {captureError} from 'services/logger';
 import {vaultSync} from 'redux/store';
+import {showToast} from 'utils/toast';
+import {finalizeLegacyMigration} from 'redux/storage/migrateLegacyRoot2';
 import {
   commitOrphanLegacyMigration,
   consumeOrphanVaultPayload,
@@ -279,18 +290,80 @@ describe('unlockWithPassword (keyless wallets)', () => {
     jest.clearAllMocks();
   });
 
-  it('reports where keyless wallets went missing, as counts only', async () => {
-    // Same report as web DOKWALLET-WALLET-WEB-1F: tells a wallet the vault
-    // never got from one it holds but hydrate did not restore.
+  // One wallet without keys must not lock the user out of the others.
+  it('opens the other wallets, leaves one without keys and names it', async () => {
     vault.unlockWithPassword.mockResolvedValue({
       v: 1,
       wallets: {w1: {phrase: 'm'}},
     });
+    const state = {
+      auth: {hasAccount: true},
+      wallets: {
+        currentWalletClientId: 'w2',
+        allWallets: [
+          {clientId: 'w1', walletName: 'Main', phrase: 'm'},
+          {clientId: 'w2', walletName: 'Savings', coins: []},
+          {
+            clientId: 'w3',
+            walletName: 'Secret',
+            coins: [],
+            hideSettings: {isHidden: true},
+          },
+        ],
+      },
+      settings: {},
+    };
+    const dispatched = [];
+    const dispatch = action =>
+      typeof action === 'function'
+        ? action(dispatch, () => state)
+        : dispatched.push(action);
+    await unlockWithPassword('pw')(dispatch, () => state);
+    expect(types(dispatched)).toContain('auth/vaultUnlocked');
+    expect(dispatched).toContainEqual({
+      type: 'wallets/setCurrentWalletClientId',
+      payload: 'w1',
+    });
+    expect(showToast).toHaveBeenCalledTimes(1);
+    const {message, isMessagePrivate} = showToast.mock.calls[0][0];
+    expect(message).toContain('"Savings"');
+    expect(message).not.toContain('Secret');
+    expect(isMessagePrivate).toBe(true);
+    // The old storage stays: it can hold the only copy of its keys.
+    expect(finalizeLegacyMigration).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the vault has the keys and they could not be put back', async () => {
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {w1: {phrase: 'm'}, w2: {phrase: 'n'}},
+    });
+    const dispatched = [];
+    await expect(
+      unlockWithPassword('pw')(
+        action => dispatched.push(action),
+        () => ({
+          wallets: {
+            allWallets: [
+              {clientId: 'w1', phrase: 'm'},
+              {clientId: 'w2', coins: []},
+            ],
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({code: UNLOCK_ERROR_CODES.MISSING_SECRETS});
+    expect(types(dispatched)).not.toContain('auth/vaultUnlocked');
+    expect(vault.lock).toHaveBeenCalled();
+  });
+
+  it('reports where keyless wallets went missing, as counts only', async () => {
+    // Same report as web DOKWALLET-WALLET-WEB-1F: tells a wallet the vault
+    // never got from one it holds but hydrate did not restore.
+    vault.unlockWithPassword.mockResolvedValue({v: 1, wallets: {w1: {}}});
     const getState = () => ({
       auth: {hasAccount: true},
       wallets: {
         allWallets: [
-          {clientId: 'w1', phrase: 'm'},
           {clientId: 'w2', coins: []},
           {clientId: 'w3', isImportWalletWithPrivateKey: true, coins: []},
         ],
@@ -315,7 +388,7 @@ describe('unlockWithPassword (keyless wallets)', () => {
           via: 'password',
           in_vault: 0,
           vault_wallets: 1,
-          state_wallets: 3,
+          state_wallets: 2,
           pk_imports: 1,
         },
       },
@@ -360,7 +433,7 @@ describe('unlockWithPassword (wallets the list lost)', () => {
     await result;
     expect(vaultSync.markSynced).toHaveBeenCalledWith(
       {v: 1, wallets: {listed: {phrase: 'a'}, lost: {phrase: 'b'}}},
-      {carryForward: {lost: {phrase: 'b'}}},
+      {carryForward: {lost: {phrase: 'b'}}, deleted: []},
     );
     const recover = dispatched.find(
       action => action.type === 'wallets/recoverVaultOnlyWallets',
@@ -387,8 +460,26 @@ describe('unlockWithPassword (wallets the list lost)', () => {
     await result;
     expect(vaultSync.markSynced).toHaveBeenCalledWith(
       {v: 1, wallets: {listed: {phrase: 'a'}}},
-      {carryForward: {}},
+      {carryForward: {}, deleted: ['gone']},
     );
+    expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
+  });
+
+  it('a hidden wallet the list lost can be opened with its code again', async () => {
+    const hideSettings = {secretCodeHash: 'h', secretCodeSalt: 's'};
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {listed: {phrase: 'a'}, sealed: {hideSettings}},
+      sealed: {sealed: {wrap: {}, blob: {}}},
+    });
+    const {dispatched, result} = unlock({
+      allWallets: [{clientId: 'listed', phrase: 'a'}],
+    });
+    await result;
+    expect(dispatched).toContainEqual({
+      type: 'wallets/addHiddenWalletPlaceholders',
+      payload: {wallets: [{clientId: 'sealed', hideSettings}]},
+    });
     expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
   });
 
@@ -403,7 +494,7 @@ describe('unlockWithPassword (wallets the list lost)', () => {
     await result;
     expect(vaultSync.markSynced).toHaveBeenCalledWith(
       {v: 1, wallets: {listed: {phrase: 'a'}}},
-      {carryForward: {}},
+      {carryForward: {}, deleted: []},
     );
     expect(types(dispatched)).not.toContain('wallets/recoverVaultOnlyWallets');
     expect(captureError).not.toHaveBeenCalled();

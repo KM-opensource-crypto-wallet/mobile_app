@@ -9,7 +9,7 @@ import {
   getQrCoinMismatchMessage,
   getQrPrefill,
 } from 'utils/qrScan';
-import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper';
+import {parseCryptoQrCodeString} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 const coins = [
   {
@@ -52,6 +52,45 @@ describe('getQrCoinCandidates', () => {
   });
 });
 
+// "bitcoin:bc1…" names the network, not the ticker.
+describe('getQrCoinCandidates for the name of a network', () => {
+  const legacy = {_id: '6', symbol: 'BTC', chain_name: 'bitcoin_legacy'};
+  const tokenOf = (_id, chain_name, contractAddress) => ({
+    _id,
+    symbol: `T${_id}`,
+    type: 'token',
+    chain_name,
+    contractAddress,
+  });
+  const SOLANA = {_id: 's1', symbol: 'SOL', type: 'coin', chain_name: 'solana'};
+  const wallet = [
+    ...coins.filter(({_id}) => _id === '1' || _id === '5'),
+    legacy,
+    tokenOf('7', 'ethereum', '0x7'),
+    SOLANA,
+    tokenOf('8', 'solana', 'MINT'),
+  ];
+
+  it.each([
+    ['bitcoin', undefined, ['5', '6'], undefined],
+    ['ethereum', undefined, ['1'], undefined],
+    ['solana', undefined, ['s1'], undefined],
+    ['solana', 'MINT', ['8'], undefined],
+    // A token the wallet does not have: never the coin in its place.
+    ['solana', 'OTHER', [], undefined],
+    ['tron', undefined, [], undefined],
+    // Its ticker is the name of a network: the user is asked which one.
+    ['BITCOIN', undefined, ['5', '6', '9'], 'BITCOIN'],
+  ])('%s with token %s', (scheme, splToken, ids, symbol) => {
+    const held = symbol
+      ? [...wallet, {...tokenOf('9', 'ethereum', '0x9'), symbol}]
+      : wallet;
+    expect(
+      getQrCoinCandidates(held, scheme, splToken).map(({_id}) => _id),
+    ).toEqual(ids);
+  });
+});
+
 describe('getQrCoinLabel', () => {
   it('names the coin and its network', () => {
     expect(getQrCoinLabel(coins[2])).toBe('USDT on Tron');
@@ -59,22 +98,93 @@ describe('getQrCoinLabel', () => {
   });
 });
 
+const POL = {symbol: 'POL', type: 'coin', chain_name: 'polygon'};
+const BNB = {
+  symbol: 'BNB',
+  type: 'coin',
+  chain_name: 'binance_smart_chain',
+  chain_display_name: 'BNB Smart Chain',
+};
+const token = coin => ({...coin, type: 'token'});
+
 describe('getQrCoinMismatchMessage', () => {
-  it('warns when the code names another coin of the wallet', () => {
-    expect(getQrCoinMismatchMessage(coins, 'USDT', coins[0])).toContain(
-      'This code is for USDT, but you are sending ETH',
-    );
-    expect(getQrCoinMismatchMessage(coins, 'btc', coins[1])).toContain(
-      'for BTC',
+  it.each([
+    ['a token of the wallet', 'USDT', coins[0], undefined, 'USDT', 'ETH'],
+    ['a coin of the wallet', 'btc', token(coins[1]), undefined, 'BTC', 'USDT'],
+    ['a coin the wallet does not hold', 'POL', coins[0], '2', 'POL', 'ETH'],
+    ['the same, without an amount', 'BNB', coins[0], undefined, 'BNB', 'ETH'],
+    ['another network', 'tron', coins[0], undefined, 'TRON', 'ETH'],
+    [
+      'another EVM network with an amount',
+      'ethereum',
+      POL,
+      '2',
+      'ETHEREUM',
+      'POL',
+    ],
+    [
+      "the network's own coin, for a token",
+      'ethereum',
+      token(coins[1]),
+      '2',
+      'ETHEREUM',
+      'USDT',
+    ],
+    ['the same on Tron', 'tron', token(coins[2]), '5', 'TRON', 'USDT'],
+    [
+      'Bitcoin Cash, for Bitcoin',
+      'bitcoincash',
+      coins[4],
+      '1',
+      'BITCOINCASH',
+      'BTC',
+    ],
+  ])('warns for %s', (_, scheme, coin, amount, asked, sending) => {
+    expect(getQrCoinMismatchMessage(scheme, coin, amount)).toContain(
+      `This code is for ${asked}, but you are sending ${sending}`,
     );
   });
 
-  it('does not warn for the same ticker, an unknown one, or no ticker', () => {
-    expect(getQrCoinMismatchMessage(coins, 'usdt', coins[2])).toBeNull();
-    expect(getQrCoinMismatchMessage(coins, 'BITCOIN', coins[4])).toBeNull();
-    expect(getQrCoinMismatchMessage(coins, 'ETHEREUM', coins[1])).toBeNull();
-    expect(getQrCoinMismatchMessage(coins, undefined, coins[0])).toBeNull();
-    expect(getQrCoinMismatchMessage(coins, 'USDT', undefined)).toBeNull();
+  it.each([
+    ['the same ticker', 'usdt', token(coins[2]), '5'],
+    ['the network of the coin', 'bitcoin', coins[4], '1'],
+    [
+      'another address type of Bitcoin',
+      'bitcoin',
+      {symbol: 'BTC', chain_name: 'bitcoin_taproot'},
+      '1',
+    ],
+    [
+      'a Lightning invoice',
+      'lightning',
+      {symbol: 'BTC', chain_name: 'bitcoin_lightning'},
+      undefined,
+    ],
+    [
+      'a name with a space',
+      'bitcoincash',
+      {symbol: 'BCH', chain_name: 'bitcoin_cash'},
+      '1',
+    ],
+    [
+      'a web link name',
+      'web+cardano',
+      {symbol: 'ADA', chain_name: 'cardano'},
+      '1',
+    ],
+    ['the short name of a network', 'bsc', BNB, '1'],
+    ['the old name of POL', 'matic', POL, '1'],
+    [
+      'only an address, for a token of that network',
+      'ethereum',
+      token(coins[1]),
+      undefined,
+    ],
+    ['only an address, on another EVM network', 'ethereum', BNB, undefined],
+    ['no name', undefined, coins[0], '1'],
+    ['no coin', 'USDT', undefined, '1'],
+  ])('does not warn for %s', (_, scheme, coin, amount) => {
+    expect(getQrCoinMismatchMessage(scheme, coin, amount)).toBeNull();
   });
 });
 

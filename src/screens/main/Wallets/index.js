@@ -80,7 +80,7 @@ const WALLET_SORT_OPTIONS = {
 
 const Wallets = ({navigation}) => {
   const currentWallet = useSelector(selectCurrentWallet);
-  const currentWalletName = currentWallet?.walletName;
+  const currentWalletId = currentWallet?.clientId;
   const allWallets = useSelector(selectAllWallets);
   const localCurrency = useSelector(getLocalCurrency);
   const refreshingWalletClientId = useSelector(selectRefreshingWalletClientId);
@@ -306,16 +306,16 @@ const Wallets = ({navigation}) => {
             keyboardShouldPersistTaps={'always'}
             data={displayedWallets}
             contentContainerStyle={{flexGrow: 1}}
-            keyExtractor={item => item.walletName}
+            keyExtractor={item => item.clientId}
             onDragBegin={() => {
               Keyboard.dismiss();
             }}
             onDragEnd={onDragEnd}
             renderItem={({item, drag, isActive}) => {
               const visibleIndex = displayedWallets.findIndex(
-                subItem => subItem.walletName === item.walletName,
+                subItem => subItem.clientId === item.clientId,
               );
-              const isSelectedWallet = item.walletName === currentWalletName;
+              const isSelectedWallet = item.clientId === currentWalletId;
               const isRefreshingWallet =
                 !!refreshingWalletClientId &&
                 item.clientId === refreshingWalletClientId;

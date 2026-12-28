@@ -26,7 +26,6 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   checkBatchDelegation,
-  setCurrentCoin,
   sortCurrentWalletCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {VerifyInfoModal} from 'components/VerifyInfo';
@@ -65,8 +64,10 @@ import {
   getConversation,
   setSelectedConversation,
 } from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
-import {XMTP} from 'utils/xmtp';
+import {IS_CHAT_AVAILABLE, XMTP} from 'utils/xmtp';
+import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
+import {UNCLEAR_COIN_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
 import {
   getConversationName,
@@ -76,6 +77,7 @@ import {
 import {
   setPaymentData,
   setRouteStateData,
+  setWcUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {
   getIsWalletConnectInitialized,
@@ -87,7 +89,7 @@ import {isChatOptions} from 'dok-wallet-blockchain-networks/redux/settings/setti
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
-import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {connectToSite} from 'utils/connectToSite';
 import {LOGO_SINGLE, LOGO_SINGLE_DARK} from 'utils/wlData';
 import AddCoins from 'components/AddCoins';
 import AddCircle from 'assets/images/icons/add-circle.svg';
@@ -149,7 +151,7 @@ const HomeScreen = ({navigation, route}) => {
   const conversations = useSelector(getConversations, shallowEqual);
   const ethereumCoin = useSelector(getEthereumCoin, shallowEqual);
   const isBackup = useSelector(selectIsBackedUp);
-  const isChatOptionsEnabled = useSelector(isChatOptions);
+  const isChatOptionsEnabled = useSelector(isChatOptions) && IS_CHAT_AVAILABLE;
   const currentWallet = useSelector(selectCurrentWallet);
   const isAskedBackup = useSelector(isAskedBackedUpModal);
   const newsMessage = useSelector(getNewsMessage);
@@ -244,27 +246,45 @@ const HomeScreen = ({navigation, route}) => {
 
   useEffect(() => {
     if (wcUri && isWalletConnectInitialized) {
-      createWalletConnection({uri: wcUri});
+      // A link works once: it must not be tried again when Home opens again.
+      dispatch(setWcUri(''));
+      connectToSite(wcUri);
     }
-  }, [wcUri, isWalletConnectInitialized]);
+  }, [wcUri, isWalletConnectInitialized, dispatch]);
 
   useEffect(() => {
     setAddCoinModalVisible(false);
     if (paymentData?.address && paymentData?.currency) {
-      dispatch(searchAndAddCoins({currency: paymentData?.currency}))
+      dispatch(
+        searchAndAddCoins({
+          currency: paymentData.currency,
+          contract: paymentData.contract,
+        }),
+      )
         .unwrap()
         .then(data => {
-          if (data?.coinId) {
-            dispatch(setCurrentCoin(data?.coinId));
+          if (data?.isUnclear) {
+            showToast(UNCLEAR_COIN_TOAST);
+            dispatch(setPaymentData(null));
+          } else if (data?.coinId) {
             setTimeout(() => {
-              navigation.navigate('SendFunds', {
-                ...paymentData,
-                amount: paymentData?.amount,
-                address: paymentData?.address,
-                memo: paymentData?.memo,
-                date: new Date().toISOString(),
+              const isOpened = openSendForm({
+                dispatch,
+                navigation,
+                coinId: data.coinId,
+                params: {
+                  ...paymentData,
+                  amount: paymentData?.amount,
+                  address: paymentData?.address,
+                  memo: paymentData?.memo,
+                  date: new Date().toISOString(),
+                },
               });
-              dispatch(setPaymentData(null));
+              if (isOpened) {
+                dispatch(setPaymentData(null));
+              } else {
+                setAddCoinModalVisible(true);
+              }
             }, 1000);
           } else {
             setAddCoinModalVisible(true);
@@ -403,9 +423,13 @@ const HomeScreen = ({navigation, route}) => {
     if (qrAddress && qrScheme) {
       const foundCoin = foundCoinInCurrentWallet(currentWallet, qrScheme);
       if (foundCoin !== null) {
-        dispatch(setCurrentCoin(foundCoin?._id));
         setTimeout(() => {
-          navigation.navigate('SendFunds', {qrAddress, qrAmount});
+          openSendForm({
+            dispatch,
+            navigation,
+            coinId: foundCoin?._id,
+            params: {qrAddress, qrAmount},
+          });
         }, 500);
       }
     }

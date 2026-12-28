@@ -24,6 +24,7 @@ jest.mock('react-native-sensitive-info', () => ({
 jest.mock('@pagopa/io-react-native-integrity', () => ({}));
 // The brand data needs images that only exist in the app.
 jest.mock('utils/wlData', () => ({wlName: 'kimlwallet'}));
+jest.mock('react-native-fs', () => ({exists: jest.fn(async () => false)}));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: jest.fn(async () => {}),
   removeLightningStorage: jest.fn(async () => {}),
@@ -47,6 +48,7 @@ jest.mock('services/logger', () => ({
 
 import {clearErrorReportingChoice} from 'services/logger';
 import {wipeAllLocalData} from 'redux/storage/wipe';
+import {RESTORE_ATTEMPT_KEYS} from 'security/restoreAttempts';
 
 const IDS = [
   'integrity_ios_key_id',
@@ -79,5 +81,13 @@ describe('wipeAllLocalData and the app check', () => {
     await expect(wipeAllLocalData()).rejects.toThrow('keystore busy');
     expect(left()).not.toContain('integrity_android_key_id');
     expect(clearErrorReportingChoice).toHaveBeenCalled();
+  });
+
+  // Otherwise the next account would start with the waiting time of this one.
+  it('removes the count of wrong passwords of the restore screen', async () => {
+    const keys = Object.values(RESTORE_ATTEMPT_KEYS);
+    keys.forEach(key => mockItems.set(key, '7'));
+    await wipeAllLocalData();
+    expect(keys.filter(key => mockItems.has(key))).toEqual([]);
   });
 });

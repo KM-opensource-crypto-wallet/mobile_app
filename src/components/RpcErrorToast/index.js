@@ -1,4 +1,4 @@
-import React, {useCallback, useContext} from 'react';
+import React, {useCallback, useContext, useMemo} from 'react';
 import {TouchableOpacity, View, Text} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {ThemeContext} from 'theme/ThemeContext';
@@ -8,24 +8,35 @@ import {useDispatch, useSelector} from 'react-redux';
 import {deleteCustomRpc} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSlice';
 import {
   selectCoinsForCurrentWallet,
-  selectCurrentWallet,
+  selectVisibleWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {selectCustomRpcUrlByChainAndWallet} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
+import {
+  getWalletsOfCustomRpc,
+  selectAllCustomRpc,
+} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 
 const RpcErrorToast = ({
   visible,
   chain_name,
   chainDisplayName,
   hasCustomRpc,
+  customRpcUrl,
   onDismiss,
 }) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
-  const currentWallet = useSelector(selectCurrentWallet);
   const walletCoins = useSelector(selectCoinsForCurrentWallet);
-  const customRpcUrl = useSelector(
-    selectCustomRpcUrlByChainAndWallet(chain_name, currentWallet?.clientId),
+  const visibleWallets = useSelector(selectVisibleWallets);
+  const customRpcList = useSelector(selectAllCustomRpc);
+  // The server can belong to another wallet than the open one.
+  const walletIds = useMemo(
+    () =>
+      getWalletsOfCustomRpc(customRpcList, visibleWallets, {
+        chain_name,
+        customRpcUrl,
+      }),
+    [customRpcList, visibleWallets, chain_name, customRpcUrl],
   );
 
   const nativeCoin = walletCoins.find(
@@ -41,16 +52,20 @@ const RpcErrorToast = ({
     onDismiss?.();
     MainNavigation.navigate({
       name: 'AddCustomRPC',
-      params: {chain_name, chain_display_name: displayName},
+      params: {
+        chain_name,
+        chain_display_name: displayName,
+        ...(walletIds.length ? {customRpcUrl, wallets: walletIds} : {}),
+      },
     });
-  }, [onDismiss, chain_name, displayName]);
+  }, [onDismiss, chain_name, displayName, customRpcUrl, walletIds]);
 
   const onPressUseDefault = useCallback(() => {
-    dispatch(
-      deleteCustomRpc({chain_name, walletClientId: currentWallet?.clientId}),
+    walletIds.forEach(walletClientId =>
+      dispatch(deleteCustomRpc({chain_name, walletClientId})),
     );
     onDismiss?.();
-  }, [chain_name, currentWallet?.clientId, dispatch, onDismiss]);
+  }, [chain_name, walletIds, dispatch, onDismiss]);
 
   if (!visible) {
     return null;

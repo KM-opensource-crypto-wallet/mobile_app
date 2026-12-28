@@ -7,6 +7,12 @@
 const mockSteps = [];
 // The brand data needs images that only exist in the app.
 jest.mock('utils/wlData', () => ({wlName: 'kimlwallet'}));
+jest.mock('react-native-fs', () => ({
+  exists: jest.fn(async () => true),
+  unlink: jest.fn(async path => {
+    mockSteps.push(`unlink:${path}`);
+  }),
+}));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: jest.fn(async () => {
     mockSteps.push('disconnectLightning');
@@ -29,6 +35,7 @@ jest.mock('myWallet/wallet.service', () => ({
 jest.mock('redux/storage/bootstrap', () => ({
   STATE_MMKV_ID: 'state',
   STORAGE_KEYS: {mmkvKey: 'mmkvKey'},
+  UNREADABLE_STATE_DIR: '/docs/mmkv-unreadable',
   resetBootstrap: jest.fn(),
 }));
 jest.mock('services/logger', () => ({
@@ -57,6 +64,11 @@ describe('wipeAllLocalData and Lightning', () => {
     expect(mockSteps.indexOf('disconnectLightning')).toBeLessThan(
       mockSteps.indexOf('removeLightningStorage'),
     );
+  });
+
+  it('removes the state files that could not be read', async () => {
+    await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+    expect(mockSteps).toContain('unlink:/docs/mmkv-unreadable');
   });
 
   it('reports a failed removal and still runs every other step', async () => {

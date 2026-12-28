@@ -26,7 +26,6 @@ import java.util.*;
 
 public class NativeKeygenModule extends ReactContextBaseJavaModule {
   private static ReactApplicationContext reactContext;
-  private Map<String, CoinFactory.Coin> coins = new HashMap<>();
 
   static {
     System.loadLibrary("TrustWalletCore");
@@ -80,7 +79,8 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
     return hex;
   }
 
-  // ...
+  // A coin holds the phrase, so it is made for each call and never kept: the
+  // phrase would stay in memory after "Delete all data".
   @ReactMethod
   public void generateMnemonic(Promise promise) {
     // Generate a new mnemonic
@@ -97,12 +97,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void getWallet(String coinName, String mnemonic,Boolean isTestNet, Promise promise) {
     try {
-      CoinFactory.Coin coin;
-      coin = coins.get(mnemonic + ":" + coinName); // Check if we already have an instance of this coin
-      if (coin == null) {
-        coin = CoinFactory.createCoin(coinName, mnemonic);
-        coins.put(mnemonic + ":" + coinName, coin); // Store the coin instance
-      }
+      CoinFactory.Coin coin = CoinFactory.createCoin(coinName, mnemonic);
       WritableMap result = Arguments.createMap();
       result.putString("address", coin.getNewAddress(isTestNet));
       result.putString("privateKey", coin.getPrivateKey(isTestNet));
@@ -123,12 +118,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void getDeriveAddresses(String coinName, String mnemonic,Boolean isTestNet, Promise promise) {
     try {
-      CoinFactory.Coin coin;
-      coin = coins.get(mnemonic + ":" + coinName); // Check if we already have an instance of this coin
-      if (coin == null) {
-        coin = CoinFactory.createCoin(coinName, mnemonic);
-        coins.put(mnemonic + ":" + coinName, coin); // Store the coin instance
-      }
+      CoinFactory.Coin coin = CoinFactory.createCoin(coinName, mnemonic);
       WritableMap result = Arguments.createMap();
       result.putArray("deriveAddresses", coin.getDeriveAddresses(isTestNet));
       promise.resolve(result);
@@ -139,12 +129,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void getDeriveAddressRange(String coinName, String mnemonic, Boolean isTestNet, int chainIndex, int startIndex, int count, Promise promise) {
     try {
-      CoinFactory.Coin coin;
-      coin = coins.get(mnemonic + ":" + coinName); // Check if we already have an instance of this coin
-      if (coin == null) {
-        coin = CoinFactory.createCoin(coinName, mnemonic);
-        coins.put(mnemonic + ":" + coinName, coin); // Store the coin instance
-      }
+      CoinFactory.Coin coin = CoinFactory.createCoin(coinName, mnemonic);
       WritableMap result = Arguments.createMap();
       result.putArray("deriveAddresses", coin.getDeriveAddressRange(chainIndex, startIndex, count, isTestNet));
       promise.resolve(result);
@@ -156,12 +141,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void addCustomDerivation(String coinName, String mnemonic,String derivePath,Boolean isTestNet, Promise promise) {
     try {
-      CoinFactory.Coin coin;
-      coin = coins.get(mnemonic + ":" + coinName); // Check if we already have an instance of this coin
-      if (coin == null) {
-        coin = CoinFactory.createCoin(coinName, mnemonic);
-        coins.put(mnemonic + ":" + coinName, coin); // Store the coin instance
-      }
+      CoinFactory.Coin coin = CoinFactory.createCoin(coinName, mnemonic);
       WritableMap result = Arguments.createMap();
       result.putMap("account", coin.addCustomDerivation(derivePath, isTestNet));
       promise.resolve(result);

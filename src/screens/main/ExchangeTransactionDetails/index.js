@@ -15,6 +15,7 @@ import useSwapCoinDisplay from 'components/ExchangeHistory/useSwapCoinDisplay';
 import {
   truncateExchangeAmount,
   TERMINAL_EXCHANGE_STATUSES,
+  getSentLabel,
 } from 'components/ExchangeHistory/exchangeFormat';
 import {
   fetchExchangeTransactionDetails,
@@ -44,6 +45,8 @@ const ExchangeTransactionDetails = ({route}) => {
   const dispatch = useDispatch();
 
   const transactionId = route?.params?.transactionId;
+  // The wallet that paid; from the history it is the open one.
+  const walletClientId = route?.params?.walletClientId;
   const transaction = useSelector(selectCurrentExchangeTransaction);
   const loading = useSelector(selectExchangeDetailLoading);
   const refreshing = useSelector(selectExchangeDetailRefreshing);
@@ -54,30 +57,38 @@ const ExchangeTransactionDetails = ({route}) => {
 
   useEffect(() => {
     if (transactionId) {
-      dispatch(fetchExchangeTransactionDetails({id: transactionId}));
+      dispatch(
+        fetchExchangeTransactionDetails({id: transactionId, walletClientId}),
+      );
     }
     return () => {
       dispatch(clearCurrentExchangeTransaction());
     };
-  }, [dispatch, transactionId]);
+  }, [dispatch, transactionId, walletClientId]);
 
   useEffect(() => {
     if (!transactionId || isTerminal) {
       return;
     }
     const interval = setInterval(() => {
-      dispatch(fetchExchangeTransactionDetails({id: transactionId}));
+      dispatch(
+        fetchExchangeTransactionDetails({id: transactionId, walletClientId}),
+      );
     }, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [dispatch, transactionId, isTerminal]);
+  }, [dispatch, transactionId, walletClientId, isTerminal]);
 
   const onRefresh = useCallback(() => {
     if (transactionId) {
       dispatch(
-        fetchExchangeTransactionDetails({id: transactionId, refresh: true}),
+        fetchExchangeTransactionDetails({
+          id: transactionId,
+          walletClientId,
+          refresh: true,
+        }),
       );
     }
-  }, [dispatch, transactionId]);
+  }, [dispatch, transactionId, walletClientId]);
 
   const openExplorer = useCallback((chainName, hash) => {
     const url = getExplorerTxUrl(chainName, hash);
@@ -151,7 +162,7 @@ const ExchangeTransactionDetails = ({route}) => {
           </View>
 
           <View style={styles.amountBlock}>
-            <Text style={styles.amountLabel}>You sent</Text>
+            <Text style={styles.amountLabel}>{getSentLabel(transaction)}</Text>
             <View style={styles.amountRow}>
               <SwapCoinIcon
                 icon={fromDisplay.icon}
