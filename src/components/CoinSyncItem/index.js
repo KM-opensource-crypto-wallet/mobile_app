@@ -36,11 +36,14 @@ const CoinSyncItem = ({coin, theme, isSelectable, isSelected, onToggle}) => {
         <View style={styles.box}>
           <View style={styles.item}>
             <View style={styles.rowStyle}>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={[styles.title, styles.symbol]} numberOfLines={1}>
                 {symbol}
               </Text>
               {(isToken || isBitcoin) && (
-                <ChainItem chain_display_name={coin?.chain_display_name} />
+                <ChainItem
+                  chain_display_name={coin?.chain_display_name}
+                  isOneLine
+                />
               )}
             </View>
             <Text style={styles.text} numberOfLines={1}>
@@ -48,10 +51,10 @@ const CoinSyncItem = ({coin, theme, isSelectable, isSelected, onToggle}) => {
             </Text>
           </View>
           <View style={styles.itemNumber}>
-            <Text style={styles.title}>
+            <Text style={styles.title} numberOfLines={1}>
               {totalBalance || '0'} {symbol}
             </Text>
-            <Text style={styles.text}>
+            <Text style={styles.text} numberOfLines={1}>
               {currencySymbol[localCurrency] || ''}
               {totalBalanceCourse}
             </Text>

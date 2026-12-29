@@ -15,10 +15,12 @@ import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/se
 import {currencySymbol} from 'data/currency';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import dayjs from 'dayjs';
+import BigNumber from 'bignumber.js';
 import {
   isPendingTransactionSupportedChain,
   isTransactionListNotSupported,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isReceivedPayment} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import IoniconIcon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ModalCancelPendingTransactions from 'components/ModalCancelPendingTransaction';
@@ -27,6 +29,8 @@ import {getPendingTransferData} from 'dok-wallet-blockchain-networks/redux/curre
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {useNavigation} from '@react-navigation/native';
 import Spinner from 'components/Spinner';
+import {getUnreadHistoryNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const STATUS_CONFIG = {
   SUCCESS: {color: '#16A34A', bg: '#F0FDF4', label: 'Success'},
@@ -88,8 +92,9 @@ const truncateAmount = amount => {
     return '0';
   }
   const abs = Math.abs(num);
+  // Written out: "7.7e-7" does not read as an amount.
   if (abs < 0.000001) {
-    return num.toExponential(2);
+    return new BigNumber(amount).precision(3, BigNumber.ROUND_DOWN).toFixed();
   }
   if (abs < 1) {
     return parseFloat(num.toFixed(6)).toString();
@@ -113,7 +118,7 @@ const TxIcon = ({config}) => {
   return <IoniconIcon name={config.name} size={20} color={config.color} />;
 };
 
-const Transactions = ({renderList, selectedAddress}) => {
+const Transactions = ({renderList}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
@@ -133,6 +138,10 @@ const Transactions = ({renderList, selectedAddress}) => {
       isTransactionListNotSupported(currentCoin?.chain_name, currentCoin?.type),
     [currentCoin?.chain_name, currentCoin?.type],
   );
+
+  const unreadNote = isTransactionNotSuppoted
+    ? ''
+    : getUnreadHistoryNote(currentCoin);
 
   useEffect(() => {
     setList(renderList);
@@ -201,12 +210,15 @@ const Transactions = ({renderList, selectedAddress}) => {
   return (
     <>
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <UnreadNote text={unreadNote} />
         {list?.length === 0 ? (
           <View style={styles.emptySection}>
             <TransactionsIcon height="114" width="114" />
             <Text style={styles.info}>
               {isTransactionNotSuppoted
                 ? 'To view the latest transactions, simply click on the "View All" button'
+                : unreadNote
+                ? 'No transactions to show.'
                 : 'Your transactions will be shown here. Make a payment by using wallet address or scan a QR Code'}
             </Text>
           </View>
@@ -218,7 +230,7 @@ const Transactions = ({renderList, selectedAddress}) => {
                 ? true
                 : txType === 'stake'
                 ? false
-                : item?.to?.toUpperCase() === selectedAddress?.toUpperCase();
+                : isReceivedPayment(item, currentCoin);
 
             const iconCfg =
               ICON_CONFIG[txType] ||

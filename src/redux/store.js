@@ -26,7 +26,6 @@ import {
 import {stakingSlice} from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {cryptoProviderSlice} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import {extraDataSlice} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
-import {messageSlice} from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
 import {sellCryptoSlice} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {addressBookSlice} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSlice';
 import {batchTransactionSlice} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
@@ -39,7 +38,6 @@ import {schedulePaymentSlice} from 'dok-wallet-blockchain-networks/redux/schedul
 import {
   AUTH_PERSIST_BLACKLIST,
   batchTransactionPersistTransform,
-  createMessagePersistTransform,
   createWalletsPersistTransform,
   schedulePaymentPersistTransform,
   sellCryptoPersistTransform,
@@ -81,12 +79,21 @@ const TRANSIENT_SLICES = [
   currencySlice,
   walletConnectSlice,
   extraDataSlice,
-  cryptoProviderSlice,
   coinSyncSlice,
   stakingSlice,
 ];
 
-const makePersistConfig = (slice, {blacklist, transforms} = {}) => ({
+// The last known answers to "may this app be used?" (utils/appBlock), so a block
+// counts from the first second of the next start. All else is asked for again.
+const APP_STATUS_FIELDS = [
+  'disableMessage',
+  'isUpdateRequired',
+  'statusAppVersion',
+  'android_latest_version',
+  'storeVersion',
+];
+
+const makePersistConfig = (slice, {blacklist, whitelist, transforms} = {}) => ({
   key: slice.name,
   storage: mmkvStorage,
   version: PERSIST_VERSION,
@@ -100,6 +107,7 @@ const makePersistConfig = (slice, {blacklist, transforms} = {}) => ({
       tags: {area: 'storage', op: 'persist_write_failed', slice: slice.name},
     }),
   ...(blacklist ? {blacklist} : {}),
+  ...(whitelist ? {whitelist} : {}),
   ...(transforms ? {transforms} : {}),
   // Dev only: per-slice serialize timing (R9a evidence); read with
   // getPersistTimingStats() from redux/storage/persistTiming.
@@ -119,9 +127,6 @@ export const rootReducer = combineReducers({
     ],
   }),
   [settingsSlice.name]: persisted(settingsSlice),
-  [messageSlice.name]: persisted(messageSlice, {
-    transforms: [createMessagePersistTransform()],
-  }),
   [sellCryptoSlice.name]: persisted(sellCryptoSlice, {
     transforms: [sellCryptoPersistTransform],
   }),
@@ -131,6 +136,9 @@ export const rootReducer = combineReducers({
   }),
   [notificationAlertsSlice.name]: persisted(notificationAlertsSlice),
   [customRpcSlice.name]: persisted(customRpcSlice),
+  [cryptoProviderSlice.name]: persisted(cryptoProviderSlice, {
+    whitelist: APP_STATUS_FIELDS,
+  }),
   [sentAddressHistorySlice.name]: persisted(sentAddressHistorySlice),
   [schedulePaymentSlice.name]: persisted(schedulePaymentSlice, {
     transforms: [schedulePaymentPersistTransform],
@@ -197,6 +205,7 @@ const persistFlush = createListenerMiddleware();
 persistFlush.startListening({
   predicate: action =>
     IMMEDIATE_VAULT_WRITE_ACTIONS.includes(action?.type) ||
+    action?.type === 'auth/setWipeDue' ||
     action?.type === 'wallets/resetWallet',
   effect: async () => {
     await persistor.flush();

@@ -6,6 +6,7 @@ import {MainNavigation} from 'utils/navigation';
 import {AnimatedCircularProgress} from 'react-native-circular-progress';
 import {
   selectShouldShowWidget,
+  selectSyncingWalletClientId,
   selectWidgetData,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
 import {myStyles} from './CoinSyncWidgetStyles';
@@ -17,6 +18,7 @@ const CoinSyncWidget = () => {
 
   const shouldShowWidget = useSelector(selectShouldShowWidget);
   const widgetData = useSelector(selectWidgetData);
+  const syncingWalletClientId = useSelector(selectSyncingWalletClientId);
 
   const checkRoute = () => {
     const route = MainNavigation.getCurrentRouteName?.() || '';
@@ -32,9 +34,12 @@ const CoinSyncWidget = () => {
 
   const handlePress = useCallback(() => {
     if (currentRoute !== 'CoinSyncScreen') {
-      MainNavigation.navigate('CoinSyncScreen');
+      // As on the banner: the wallet whose scan is shown, not the open one.
+      MainNavigation.navigate('CoinSyncScreen', {
+        walletClientId: syncingWalletClientId || undefined,
+      });
     }
-  }, [currentRoute]);
+  }, [currentRoute, syncingWalletClientId]);
 
   // Don't show widget if not syncing or already on CoinSyncScreen or Login screens
   if (

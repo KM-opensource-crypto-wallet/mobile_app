@@ -3,9 +3,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {View} from 'react-native';
+import BigNumber from 'bignumber.js';
 import {useDispatch, useSelector} from 'react-redux';
 import {CommonActions} from '@react-navigation/native';
 import {ThemeContext} from 'theme/ThemeContext';
@@ -18,8 +20,10 @@ import {getNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notifi
 import {
   createCustomAlert,
   deleteAlertThunk,
+  findCoinOfAlert,
   updateAlertThunk,
 } from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {validateNumberInInput} from 'dok-wallet-blockchain-networks/helper';
 import {v4} from 'uuid';
 import {showToast} from 'utils/toast';
 import {initOneSignal} from 'utils/onesignal';
@@ -32,6 +36,7 @@ import {
   isBitcoinChain,
   isEVMChain,
 } from 'dok-wallet-blockchain-networks/helper';
+import {useUsdRates} from 'hooks/useUsdRates';
 import NotificationConfigStep from 'components/NotificationConfigStep';
 import NotificationCoinPickerModal from 'components/NotificationCoinPickerModal';
 import NotificationAmountWarningModal from 'components/NotificationAmountWarningModal';
@@ -41,6 +46,10 @@ import NotificationAmountWarningModal from 'components/NotificationAmountWarning
 const needsDelayWarning = entry =>
   isBitcoinChain(entry.coin.chain_name) ||
   (isEVMChain(entry.coin.chain_name) && entry.coin.type === 'token');
+
+// An alert read from the server carries its amount as a number.
+const amountText = amount =>
+  typeof amount === 'number' ? new BigNumber(amount).toFixed() : amount;
 
 const AddNotificationAlertConfig = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
@@ -53,7 +62,6 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
   // Create-mode params
   const walletClientId = route?.params?.walletClientId;
   const initialAddressMap = route?.params?.addressMap || {};
-  const initialMinAmountMap = route?.params?.minAmountMap || {};
   const initialConfigCoinKey = route?.params?.configCoinKey || null;
 
   const allWallets = useSelector(selectAllWallets);
@@ -97,7 +105,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
     if (!wallet || isWalletHiddenAndLocked(wallet)) {
       return [];
     }
-    const coin = wallet.coins?.find(c => c._id === existingAlert.coinId);
+    const coin = findCoinOfAlert(wallet, existingAlert);
     if (!coin) {
       return [];
     }
@@ -117,7 +125,8 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
 
   const [configCoinKey, setConfigCoinKey] = useState(initialConfigCoinKey);
   const [addressMap, setAddressMap] = useState(initialAddressMap);
-  const [minAmountMap, setMinAmountMap] = useState(initialMinAmountMap);
+  // What the user typed, by coin.
+  const [typedAmounts, setTypedAmounts] = useState({});
   const [notifyOnReceive, setNotifyOnReceive] = useState(true);
   const [notifyOnSend, setNotifyOnSend] = useState(true);
   const [toggleError, setToggleError] = useState('');
@@ -126,8 +135,11 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
   const [showAmountWarning, setShowAmountWarning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // The form is filled once: a refresh of the wallets must not put the saved
+  // values back over what the user changes.
+  const filledFor = useRef(null);
   useEffect(() => {
-    if (!isEditMode || !existingAlert) {
+    if (!isEditMode || filledFor.current === existingAlert.id) {
       return;
     }
     const wallet = allWallets.find(
@@ -136,33 +148,56 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
     if (!wallet) {
       return;
     }
-    const coin = wallet.coins?.find(c => c._id === existingAlert.coinId);
+    const coin = findCoinOfAlert(wallet, existingAlert);
     if (!coin) {
       return;
     }
+    filledFor.current = existingAlert.id;
     const key = coinKey(wallet.clientId, coin._id);
     setAddressMap({[key]: existingAlert.wallet});
-    setMinAmountMap({
-      [key]: existingAlert.minAmount ?? getDefaultMinAmount(coin),
-    });
+    setTypedAmounts({});
     setConfigCoinKey(key);
     setNotifyOnReceive(existingAlert.notifyOnReceive ?? true);
     setNotifyOnSend(existingAlert.notifyOnSend ?? true);
   }, [isEditMode, existingAlert, allWallets]);
 
-  const currentMinAmount = configCoinKey
-    ? minAmountMap[configCoinKey] ?? ''
-    : '';
+  const selectedCoins = useMemo(
+    () => selectedCoinEntries.map(entry => entry.coin),
+    [selectedCoinEntries],
+  );
+  const getUsdRate = useUsdRates(selectedCoins);
+
+  const getMinAmount = useCallback(
+    entry =>
+      typedAmounts[coinKey(entry.walletClientId, entry.coin._id)] ??
+      amountText(existingAlert?.minAmount) ??
+      getDefaultMinAmount(entry.coin, getUsdRate(entry.coin)),
+    [typedAmounts, existingAlert?.minAmount, getUsdRate],
+  );
+  const isBelowThreshold = useCallback(
+    entry =>
+      isAmountBelowThreshold(getMinAmount(entry), getUsdRate(entry.coin)),
+    [getMinAmount, getUsdRate],
+  );
+
+  const currentEntry = selectedCoinEntries.find(
+    entry => coinKey(entry.walletClientId, entry.coin._id) === configCoinKey,
+  );
 
   const onMinAmountChange = useCallback(
     val => {
       if (!configCoinKey) {
         return;
       }
-      setMinAmountMap(prev => ({...prev, [configCoinKey]: val}));
+      // Some keyboards write "1,5".
+      const amount = validateNumberInInput(
+        val,
+        Number(currentEntry?.coin?.decimal ?? 18),
+      );
+      setTypedAmounts(prev => ({...prev, [configCoinKey]: amount}));
       setAmountError('');
     },
-    [configCoinKey],
+    [configCoinKey, currentEntry?.coin?.decimal],
   );
 
   const validate = useCallback(() => {
@@ -173,7 +208,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
     setToggleError('');
     for (const entry of selectedCoinEntries) {
       const key = coinKey(entry.walletClientId, entry.coin._id);
-      const amt = parseFloat(minAmountMap[key]);
+      const amt = Number.parseFloat(getMinAmount(entry));
       if (!amt || amt <= 0) {
         setAmountError('All amounts must be greater than 0');
         setConfigCoinKey(key);
@@ -182,21 +217,17 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
     }
     setAmountError('');
     return true;
-  }, [notifyOnReceive, notifyOnSend, selectedCoinEntries, minAmountMap]);
+  }, [notifyOnReceive, notifyOnSend, selectedCoinEntries, getMinAmount]);
 
   const hasBelowThreshold = useCallback(
-    () =>
-      selectedCoinEntries.some(entry => {
-        const key = coinKey(entry.walletClientId, entry.coin._id);
-        return isAmountBelowThreshold(minAmountMap[key], entry.coin);
-      }),
-    [selectedCoinEntries, minAmountMap],
+    () => selectedCoinEntries.some(isBelowThreshold),
+    [selectedCoinEntries, isBelowThreshold],
   );
 
   const doSave = useCallback(async () => {
     setIsSaving(true);
 
-    const basePayload = (entry, key, wallet) => {
+    const basePayload = (entry, wallet) => {
       const hideSettings = allWallets.find(
         w => w.clientId === entry.walletClientId,
       )?.hideSettings;
@@ -217,7 +248,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
         contractAddress:
           entry.coin.type === 'token' ? entry.coin.contractAddress : null,
         wallet,
-        minAmount: minAmountMap[key],
+        minAmount: getMinAmount(entry),
         notifyOnReceive,
         notifyOnSend,
         hideNotification,
@@ -233,7 +264,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
         const payload = {
           id: existingAlert.id,
           backendId: existingAlert.backendId ?? null,
-          ...basePayload(entry, key, addressMap[key] || existingAlert.wallet),
+          ...basePayload(entry, addressMap[key] || existingAlert.wallet),
         };
         if (payload.hideNotification) {
           await dispatch(deleteAlertThunk({item: payload})).unwrap();
@@ -259,11 +290,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
             id: v4(),
             backendId: null,
             createdAt: Date.now(),
-            ...basePayload(
-              entry,
-              key,
-              addressMap[key] || entry.coin.address || '',
-            ),
+            ...basePayload(entry, addressMap[key] || entry.coin.address || ''),
           };
         });
         const toCreate = payloads.filter(payload => !payload.hideNotification);
@@ -335,13 +362,15 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
       showToast({
         type: 'errorToast',
         title: isEditMode ? 'Failed to update alert' : 'Failed to create alert',
-        message: err?.message || 'Please check your connection and try again.',
+        message:
+          (typeof err === 'string' ? err : err?.message) ||
+          'Please check your connection and try again.',
       });
     } finally {
       setIsSaving(false);
     }
   }, [
-    minAmountMap,
+    getMinAmount,
     notifyOnReceive,
     notifyOnSend,
     allWallets,
@@ -354,6 +383,15 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
   ]);
 
   const onSubmit = useCallback(() => {
+    if (!selectedCoinEntries.length) {
+      showToast({
+        type: 'errorToast',
+        title: 'Coin not found',
+        message:
+          'The coin of this alert is no longer in your wallet. Add it again, or delete the alert.',
+      });
+      return;
+    }
     if (!validate()) {
       return;
     }
@@ -362,7 +400,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
       return;
     }
     doSave();
-  }, [validate, hasBelowThreshold, doSave]);
+  }, [selectedCoinEntries.length, validate, hasBelowThreshold, doSave]);
 
   return (
     <View style={styles.container}>
@@ -378,7 +416,8 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
         selectedCoinEntries={selectedCoinEntries}
         configCoinKey={configCoinKey}
         addressMap={addressMap}
-        currentMinAmount={currentMinAmount}
+        currentMinAmount={currentEntry ? getMinAmount(currentEntry) : ''}
+        isBelowThreshold={!!currentEntry && isBelowThreshold(currentEntry)}
         onMinAmountChange={onMinAmountChange}
         amountError={amountError}
         notifyOnReceive={notifyOnReceive}

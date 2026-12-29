@@ -6,13 +6,27 @@
  *   npx jest src/screens/main/SellCrypto/index.test.js
  */
 import React from 'react';
+import {Text, TouchableOpacity} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import ProgressDialog from 'react-native-progress-dialog';
 import Toast from 'react-native-toast-message';
 import {useDispatch} from 'react-redux';
 import SellCrypto from 'screens/main/SellCrypto';
 import {WebViewModal} from 'screens/main/SellCrypto/WebViewModal';
+import {Formik} from 'formik';
+import {
+  endDetailsLookup,
+  fetchSellCryptoQuote,
+  fetchSellCryptoUrl,
+  setRequestDetails,
+} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {getSellCryptoProviders} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
+import {
+  selectCurrentWalletClientId,
+  selectVisibleWallets,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 
+let mockNote = '';
 function mockPassThrough(name) {
   const {createElement} = require('react');
   const {View} = require('react-native');
@@ -38,6 +52,11 @@ jest.mock('react-native-paper', () => ({
 jest.mock('react-native-keyboard-aware-scroll-view', () => ({
   KeyboardAwareScrollView: mockPassThrough('KeyboardAwareScrollView'),
 }));
+const mockPresent = jest.fn();
+jest.mock('components/ModalAddCoins', () => ({bottomSheetRef}) => {
+  bottomSheetRef({present: mockPresent, close: () => {}});
+  return null;
+});
 jest.mock('components/DokDropdown', () => () => null);
 jest.mock('components/CryptoCurrencyOptionItem', () => () => null);
 jest.mock('components/FiatCurrencyOptionItem', () => () => null);
@@ -59,7 +78,7 @@ jest.mock('dok-wallet-blockchain-networks/helper', () => ({
 jest.mock('react-redux', () => ({
   shallowEqual: jest.fn(),
   useDispatch: jest.fn(),
-  useSelector: jest.fn(() => undefined),
+  useSelector: jest.fn(selector => selector()),
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
@@ -78,6 +97,7 @@ jest.mock(
   () => ({
     getSellCryptoProviders: jest.fn(),
     getSellCryptoLoading: jest.fn(),
+    getSellCryptoOffersNote: jest.fn(() => mockNote),
     getSellCryptoRequestDetails: jest.fn(),
   }),
 );
@@ -88,7 +108,8 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice',
   () => ({
-    setSellCryptoLoading: jest.fn(),
+    clearSellCryptoOffers: jest.fn(() => ({type: 'clear'})),
+    endDetailsLookup: jest.fn(),
     debounceFetchSellCryptoQuote: jest.fn(),
     fetchSellCryptoQuote: jest.fn(),
     setRequestDetails: jest.fn(),
@@ -108,6 +129,69 @@ const formBlocked = renderer =>
     .findAll(node => node.props.testID === 'sellCryptoForm')
     .some(node => node.props.pointerEvents === 'none');
 
+// Polygon has two tokens that call themselves USDC.
+it('a sale names and pays with the picked token, not one with its symbol', async () => {
+  const usdc = (contractAddress, isInWallet) => ({
+    symbol: 'USDC',
+    chain_name: 'polygon',
+    address: '0xme',
+    contractAddress,
+    isInWallet,
+  });
+  const wallet = {
+    clientId: 'w1',
+    coins: [usdc('0xold', false), usdc('0xnew', true)],
+  };
+  selectVisibleWallets.mockReturnValue([wallet]);
+  selectCurrentWalletClientId.mockReturnValue('w1');
+  getSellCryptoProviders.mockReturnValue([
+    {provider_name: 'paybis', title: 'Paybis', toAmount: 95},
+  ]);
+  fetchSellCryptoUrl.mockReturnValue({type: 'url'});
+  useDispatch.mockReturnValue(
+    jest.fn(async () => ({payload: 'https://sell.test/?requestId=r1'})),
+  );
+  const navigation = {addListener: () => () => {}};
+  let renderer;
+  act(() => {
+    renderer = TestRenderer.create(<SellCrypto navigation={navigation} />);
+  });
+  const {innerRef, onSubmit} = renderer.root.findByType(Formik).props;
+  const {contractAddress, symbol, chain_name} = usdc('0xnew');
+  const selectedCoin = {options: {contractAddress, symbol, chain_name}};
+  await act(async () => {
+    await innerRef.current.setValues({amount: '100', selectedCoin});
+    await onSubmit({amount: '100', selectedCoin}, null, true);
+  });
+  expect(fetchSellCryptoQuote.mock.calls[0][0]).toMatchObject({
+    contractAddress: '0xnew',
+  });
+
+  const offer = renderer.root
+    .findAllByType(TouchableOpacity)
+    .find(button =>
+      button
+        .findAllByType(Text)
+        .some(({props: {children}}) => children === 'Paybis'),
+    );
+  await act(async () => offer.props.onPress());
+  expect(fetchSellCryptoUrl.mock.calls[0][0]).toMatchObject({
+    selectedCoin: {contractAddress: '0xnew'},
+  });
+  expect(setRequestDetails).toHaveBeenCalledWith(
+    expect.objectContaining({
+      requestId: 'r1',
+      selectedFromAsset: wallet.coins[1],
+      selectedFromWallet: wallet,
+    }),
+  );
+  [
+    selectVisibleWallets,
+    selectCurrentWalletClientId,
+    getSellCryptoProviders,
+  ].forEach(selector => selector.mockReset());
+});
+
 describe('SellCrypto return from the provider', () => {
   let answerDetails;
   let dispatch;
@@ -124,7 +208,11 @@ describe('SellCrypto return from the provider', () => {
         : Promise.resolve({}),
     );
     useDispatch.mockReturnValue(dispatch);
-    navigation = {navigate: jest.fn()};
+    navigation = {
+      navigate: jest.fn(),
+      isFocused: jest.fn(() => true),
+      addListener: jest.fn(() => () => {}),
+    };
     act(() => {
       renderer = TestRenderer.create(<SellCrypto navigation={navigation} />);
     });
@@ -151,12 +239,59 @@ describe('SellCrypto return from the provider', () => {
       await closing;
     });
     const types = dispatch.mock.calls.map(([action]) => action?.type);
-    expect(types).toEqual(['details', 'success', 'initiate']);
+    // The offers of the last visit go first.
+    expect(types).toEqual(['clear', 'details', 'success', 'initiate']);
     expect(navigation.navigate).toHaveBeenCalledWith('Transfer', {
       fromScreen: 'SellCrypto',
     });
     expect(progressVisible()).toBe(false);
     expect(formBlocked(renderer)).toBe(false);
+  });
+
+  it('ends the check of the sale when the user leaves the page', async () => {
+    const [event, listener] = navigation.addListener.mock.calls[0];
+    expect(event).toBe('blur');
+    listener();
+    expect(endDetailsLookup).toHaveBeenCalled();
+    const {closing} = await returnFromProvider();
+    navigation.isFocused.mockReturnValue(false);
+    await act(async () => {
+      answerDetails({payload: {ok: true}});
+      await closing;
+    });
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when a newer sale took its place', async () => {
+    const {closing} = await returnFromProvider();
+    await act(async () => {
+      answerDetails({payload: {ok: false, superseded: true}});
+      await closing;
+    });
+    expect(Toast.show).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(formBlocked(renderer)).toBe(false);
+  });
+
+  it('opens the list for more coins', () => {
+    const link = renderer.root
+      .findAllByType(Text)
+      .find(node =>
+        String(node.props.children).includes('Click here for add coins'),
+      );
+    act(() => link.props.onPress());
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why there are no offers', () => {
+    mockNote = 'There are no offers.';
+    act(() => renderer.update(<SellCrypto navigation={navigation} />));
+    expect(
+      renderer.root
+        .findAllByType(Text)
+        .some(node => node.props.children === mockNote),
+    ).toBe(true);
+    mockNote = '';
   });
 
   it('unblocks the form when the sale is stopped', async () => {

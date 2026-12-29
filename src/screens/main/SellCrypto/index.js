@@ -1,4 +1,10 @@
-import React, {useCallback, useContext, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   View,
   TouchableOpacity,
@@ -16,12 +22,14 @@ import {IS_ANDROID} from 'utils/dimensions';
 import {Formik} from 'formik';
 import {sellCryptoValidation} from 'utils/validationSchema';
 import DokDropdown from 'components/DokDropdown';
+import ModalAddCoins from 'components/ModalAddCoins';
 import CryptoCurrencyOptionItem from 'components/CryptoCurrencyOptionItem';
 import FastImage from '@d11/react-native-fast-image';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import FiatCurrencyOptionItem from 'components/FiatCurrencyOptionItem';
 import {validateNumberInInput} from 'dok-wallet-blockchain-networks/helper';
+import {getCoinToSell} from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import CopyIcon from 'assets/images/icons/copy.svg';
@@ -34,11 +42,13 @@ import {WebViewModal} from './WebViewModal';
 import {selectVisibleWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {selectCurrentWalletClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getSellCryptoProviders} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
+import {getSellCryptoOffersNote} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import {getSellCryptoLoading} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
-import {setSellCryptoLoading} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {clearSellCryptoOffers} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {debounceFetchSellCryptoQuote} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {fetchSellCryptoQuote} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {setRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {endDetailsLookup} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {fetchSellCryptoPaymentDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {fetchSellCryptoUrl} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {SELL_RETURN_HOST} from 'utils/sellReturnUrl';
@@ -66,12 +76,12 @@ const SellCrypto = ({navigation}) => {
 
   const localCurrency = useSelector(getLocalCurrency);
   const cryptoProviders = useSelector(getSellCryptoProviders);
+  const offersNote = useSelector(getSellCryptoOffersNote);
   const dispatch = useDispatch();
   const [progressDialogVisible, setProgressDialogVisible] = useState(false);
   // Back from the provider until the sale is checked and set up: an edit
   // meanwhile would fetch a new quote, which clears the sale's details.
   const [isCheckingReturn, setIsCheckingReturn] = useState(false);
-  const [modalAddCoinsVisible, setModalAddCoinsVisible] = useState(false);
   const [webViewVisible, setWebViewVisible] = useState(false);
   const [webViewUri, setWebViewUri] = useState('');
   const isLoading = useSelector(getSellCryptoLoading);
@@ -82,41 +92,25 @@ const SellCrypto = ({navigation}) => {
   const selectedCountry = useSelector(getSelectedCountry);
 
   const formikRef = useRef();
+  const addMoreCoinsSheet = useRef();
 
-  const getCoinDetails = useCallback(
-    coinDetails => {
-      let selectedCoinDetails = {};
-      let selectedWalletDetails = {};
-      let possibleCoinDetails = [];
-      for (let i = 0; i < allWallets.length; i++) {
-        const tempWallet = allWallets[i];
-        const tempCoinDetails = tempWallet?.coins.find(
-          item =>
-            item?.symbol?.toUpperCase() ===
-              coinDetails?.options?.symbol?.toUpperCase() &&
-            item?.chain_name === coinDetails?.options?.chain_name,
-        );
-        if (tempWallet?.clientId === currentWalletClientId && tempCoinDetails) {
-          selectedCoinDetails = tempCoinDetails;
-          selectedWalletDetails = tempWallet;
-        }
-        if (tempCoinDetails) {
-          const tempAddress = tempCoinDetails?.address;
-          const optionPayload = {
-            label: `${tempWallet?.walletName}: ${tempAddress}`,
-            value: tempAddress,
-            options: {
-              coinDetails: tempCoinDetails,
-              walletDetails: selectedWalletDetails,
-            },
-          };
-          possibleCoinDetails.push(optionPayload);
-        }
-      }
-      return {selectedCoinDetails, possibleCoinDetails, selectedWalletDetails};
-    },
-    [allWallets, currentWalletClientId],
+  useEffect(() => {
+    // The offers of the last visit; no coin is picked yet.
+    dispatch(clearSellCryptoOffers());
+  }, [dispatch]);
+  useEffect(
+    () => navigation.addListener('blur', endDetailsLookup),
+    [navigation],
   );
+
+  const onPressAddMoreCoin = useCallback(() => {
+    addMoreCoinsSheet.current?.close?.();
+    addMoreCoinsSheet.current?.present?.();
+  }, []);
+
+  const onDismissAddCoinsSheet = useCallback(() => {
+    addMoreCoinsSheet.current?.close?.();
+  }, []);
 
   const onPressItem = useCallback(
     async item => {
@@ -133,6 +127,7 @@ const SellCrypto = ({navigation}) => {
         selectedCoin: {
           symbol: chainDetails?.symbol,
           chain_name: chainDetails?.chain_name,
+          contractAddress: chainDetails?.contractAddress,
         },
         amount: validateNumber(formikRef?.current?.values?.amount) || '0',
         fiatCurrency: formikRef?.current?.values?.fiatCurrency,
@@ -163,16 +158,20 @@ const SellCrypto = ({navigation}) => {
         } else {
           requestId = splitArr[1];
         }
-        const coinDetails = getCoinDetails(
+        const wallet = allWallets.find(
+          ({clientId}) => clientId === currentWalletClientId,
+        );
+        const coin = getCoinToSell(
           formikRef?.current?.values?.selectedCoin,
+          wallet,
         );
         dispatch(
           setRequestDetails({
             requestId: requestId,
             providerName: item?.provider_name,
             providerDisplayName: item?.title,
-            selectedFromAsset: coinDetails?.selectedCoinDetails,
-            selectedFromWallet: coinDetails?.selectedWalletDetails,
+            selectedFromAsset: coin ?? {},
+            selectedFromWallet: coin ? wallet : {},
           }),
         );
 
@@ -180,7 +179,7 @@ const SellCrypto = ({navigation}) => {
         setWebViewVisible(true);
       }
     },
-    [dispatch, getCoinDetails],
+    [dispatch, allWallets, currentWalletClientId],
   );
 
   const handleWebViewClose = useCallback(
@@ -194,6 +193,10 @@ const SellCrypto = ({navigation}) => {
         // `data` is a MoonPay return link; its details are checked against
         // the backend's there. Other providers' come from the backend.
         const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
+        if (resp?.payload?.superseded) {
+          // A newer sale took its place.
+          return;
+        }
         if (!resp?.payload?.ok) {
           Toast.show({
             type: 'errorToast',
@@ -204,7 +207,9 @@ const SellCrypto = ({navigation}) => {
         }
         dispatch(setCurrentTransferSuccess(false));
         await dispatch(initiateSellCryptoTransfer());
-        navigation.navigate('Transfer', {fromScreen: 'SellCrypto'});
+        if (navigation.isFocused()) {
+          navigation.navigate('Transfer', {fromScreen: 'SellCrypto'});
+        }
       } finally {
         setIsCheckingReturn(false);
       }
@@ -218,7 +223,11 @@ const SellCrypto = ({navigation}) => {
         Keyboard.dismiss();
       }
       const chainDetails = values?.selectedCoin?.options;
-      if (!chainDetails || !values.amount || values?.amount === '0') {
+      if (!chainDetails) {
+        return;
+      }
+      if (!values.amount || values?.amount === '0') {
+        dispatch(clearSellCryptoOffers());
         return;
       }
       const payload = {
@@ -226,12 +235,12 @@ const SellCrypto = ({navigation}) => {
         amount: validateNumber(values?.amount) || '0',
         chain_name: chainDetails?.chain_name,
         symbol: chainDetails?.symbol,
+        contractAddress: chainDetails?.contractAddress,
         walletAddress: chainDetails?.walletAddress,
         from_device: Platform.OS,
       };
       const fromDevice = Platform.OS;
       if (isDebounce) {
-        dispatch(setSellCryptoLoading(true));
         dispatch(
           debounceFetchSellCryptoQuote({
             ...payload,
@@ -255,6 +264,10 @@ const SellCrypto = ({navigation}) => {
   return (
     <Provider>
       <Portal>
+        <ModalAddCoins
+          bottomSheetRef={ref => (addMoreCoinsSheet.current = ref)}
+          onDismiss={onDismissAddCoinsSheet}
+        />
         <KeyboardAwareScrollView
           enableOnAndroid={true}
           enableAutomaticScroll={true}
@@ -333,7 +346,7 @@ const SellCrypto = ({navigation}) => {
                       {'Looking for more coins?'}
                       <Text
                         style={{color: theme.background}}
-                        onPress={() => setModalAddCoinsVisible(true)}>
+                        onPress={onPressAddMoreCoin}>
                         {' Click here for add coins on selected wallet'}
                       </Text>
                     </Text>
@@ -439,6 +452,9 @@ const SellCrypto = ({navigation}) => {
                         {'Check Best Price'}
                       </Text>
                     </TouchableOpacity>
+                    {!!offersNote && (
+                      <Text style={styles.addCoinText}>{offersNote}</Text>
+                    )}
                     {isLoading ? (
                       <Loading />
                     ) : (

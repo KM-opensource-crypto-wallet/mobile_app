@@ -60,9 +60,7 @@ beforeEach(() => {
   mockFailNext.write = false;
   save(['in-use', 'removed']);
   deleteSubscriptionsBulk.mockResolvedValue(undefined);
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
-afterEach(() => console.warn.mockRestore());
 
 it('deletes the alerts of a removed account only', async () => {
   await retryPendingAlertDeletions(['in-use']);
@@ -70,10 +68,15 @@ it('deletes the alerts of a removed account only', async () => {
   expect(saved()).toEqual([]);
 });
 
-it('keeps an id the server did not confirm', async () => {
-  deleteSubscriptionsBulk.mockRejectedValue(new Error('offline'));
-  await retryPendingAlertDeletions(['in-use']);
-  expect(saved()).toEqual(['removed']);
+it('keeps an id the server did not confirm, and rejects to be tried again', async () => {
+  save(['first', 'removed']);
+  deleteSubscriptionsBulk.mockRejectedValueOnce(new Error('offline'));
+  await expect(retryPendingAlertDeletions(['in-use'])).rejects.toThrow(
+    'still there',
+  );
+  // One that fails does not hold up the others.
+  expect(askedFor()).toEqual(['first', 'removed']);
+  expect(saved()).toEqual(['first']);
 });
 
 it('never asks for the account in use, also when saving fails', async () => {

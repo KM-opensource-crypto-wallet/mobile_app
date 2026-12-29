@@ -2,11 +2,13 @@ import {IS_ANDROID} from 'utils/dimensions';
 import {getBuildNumber, getVersion} from 'react-native-device-info';
 import crypto from 'react-native-quick-crypto';
 import {Platform} from 'react-native';
-import {openRedirectLink} from 'utils/redirectLink';
+import {OWN_LINK_PATTERN, openRedirectLink} from 'utils/redirectLink';
 import {showToast} from 'utils/toast';
 import {
+  currencyFromSlug,
   hasConflictingPaymentFields,
   PAYMENT_LINK_CONFLICT_TOAST,
+  readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 export const inAppBrowserOptions = IS_ANDROID
@@ -85,28 +87,12 @@ const LEGACY_PATH_RE = /\/home\/send\/send-funds\/?$/;
 // and the bare /home/send/<slug>/send-funds.
 const SLUG_PATH_RE = /\/home\/send\/([^/]+)\/send-funds\/?$/;
 
-// chain_name uses '_' (bitcoin_cash), so the LAST '-' splits chain from symbol.
-const currencyFromSlug = slug => {
-  const cut = slug.lastIndexOf('-');
-  if (cut <= 0 || cut === slug.length - 1) {
-    return null;
-  }
-  return `${slug.slice(0, cut)}:${slug.slice(cut + 1)}`;
-};
-
-// URL identifier for a coin: `${chain_name}-${symbol}`, lower-cased, e.g.
-// `ethereum-usdt`. The inverse of currencyFromSlug above, and identical to the
-// web app's getCoinSlug - the two apps have to agree on this string. Returns
-// null for a missing coin so callers do not build "undefined-undefined".
-export const getCoinSlug = coin =>
-  coin ? `${coin?.chain_name}-${coin?.symbol}`.toLowerCase() : null;
-
 // The fields a payment link may set. Nothing else of its query reaches the
 // screens: they take their params from it.
 const PAYMENT_LINK_FIELDS = [
   'address',
   'amount',
-  'memo',
+  'contract',
   'meta',
   'redirect_url',
   'fieldDisable',
@@ -117,7 +103,7 @@ const PAYMENT_LINK_FIELDS = [
 // A link that names a field twice is not used; the user is told.
 export const parsePaymentUrl = url => {
   try {
-    if (!url) {
+    if (!url || !OWN_LINK_PATTERN.test(url)) {
       return null;
     }
     // Deliberately not `new URL()`: for a non-special scheme such as
@@ -137,7 +123,12 @@ export const parsePaymentUrl = url => {
     if (!currency || !params?.address) {
       return null;
     }
-    if (hasConflictingPaymentFields(url)) {
+    if (
+      hasConflictingPaymentFields(url) ||
+      // Another coin in its path than in its fields.
+      (params.currency &&
+        params.currency.toLowerCase() !== currency.toLowerCase())
+    ) {
       showToast(PAYMENT_LINK_CONFLICT_TOAST);
       return null;
     }
@@ -147,7 +138,8 @@ export const parsePaymentUrl = url => {
         payment[field] = params[field];
       }
     });
-    return payment;
+    const memo = readMemoField(name => params[name]);
+    return memo ? {...payment, memo} : payment;
   } catch (e) {
     console.error('Error in parsePaymentUrl', e);
     return null;
@@ -213,15 +205,25 @@ function safelyStringify(data) {
   }
 }
 
+// The link is decoded already (getQueryParams). Decoded once more, an address
+// inside it would lose its own fields; only one that was encoded twice needs it.
+const toUrl = link => {
+  try {
+    return new URL(link);
+  } catch (e) {
+    return new URL(decodeURIComponent(link));
+  }
+};
+
 export const handleTransferRedirect = async (
   redirect_url,
   tx_hash,
   status,
   meta = null,
+  {isFromChat} = {},
 ) => {
   try {
-    const decodedUrl = decodeURIComponent(redirect_url);
-    const url = new URL(decodedUrl);
+    const url = toUrl(redirect_url);
 
     // Add required params
     url.searchParams.set('tx_hash', tx_hash);
@@ -235,7 +237,7 @@ export const handleTransferRedirect = async (
     // Checked before it opens (https, a partner app, or another app after
     // the user agrees). Leaving the wallet this way is a normal background:
     // the re-lock is not skipped.
-    await openRedirectLink(url.toString());
+    await openRedirectLink(url.toString(), {isFromChat});
   } catch (error) {
     console.error('Failed to open redirect URL:', error);
     throw error;

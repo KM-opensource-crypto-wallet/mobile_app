@@ -45,6 +45,8 @@ import FastImage from '@d11/react-native-fast-image';
 import Loading from 'components/Loading';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import Toast from 'react-native-toast-message';
+import {showToast} from 'utils/toast';
+import {delegationRemovalToast} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import {
   delay,
@@ -72,6 +74,11 @@ import {isCustomDerivedChecked} from 'dok-wallet-blockchain-networks/redux/setti
 import UnclaimedBottomSheet from 'components/UnclaimedBottomSheet';
 import ModalDelegation from 'components/ModalDelegation';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import {getStakedNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
+import UnreadNote from 'components/UnreadNote';
+
+const addressKeyOf = coin => `${coin?.chain_name}:${coin?.address}`;
 
 const SendScreen = ({navigation, route}) => {
   const currentCoin = useSelector(selectCurrentCoin);
@@ -88,6 +95,9 @@ const SendScreen = ({navigation, route}) => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
   const [isRevokingDelegation, setIsRevokingDelegation] = useState(false);
+  // The address whose removal is on its way: a second one would only cost
+  // another fee.
+  const [removalSentFor, setRemovalSentFor] = useState(null);
   const [showDelegationInfo, setShowDelegationInfo] = useState(false);
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
   const isCheckedStored = useSelector(isCustomDerivedChecked);
@@ -102,8 +112,10 @@ const SendScreen = ({navigation, route}) => {
     currentCoin?.symbol,
   );
   const isStaking = isStakingChain(stakingKey);
+  const stakedNote = getStakedNote(currentCoin);
   const isDelegationAvailable =
     !!currentCoin?.isDelegationAvailable &&
+    removalSentFor !== addressKeyOf(currentCoin) &&
     isEip7702SupportedChain(currentCoin?.chain_name);
   const isDeriveAddressChain = isDeriveAddressSupportChain(
     currentCoin?.chain_name,
@@ -157,12 +169,13 @@ const SendScreen = ({navigation, route}) => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    // Not unwrapped: a refresh without an answer must not leave the spinner.
     await dispatch(
       refreshCurrentCoin({
         isFetchUnclaimDeposit: true,
         isFetchDelegation: true,
       }),
-    ).unwrap();
+    );
     setRefreshing(false);
   }, [dispatch]);
 
@@ -193,9 +206,13 @@ const SendScreen = ({navigation, route}) => {
       // with the key that belongs to the new address. Building the coin here
       // from the render-time closure paired the new address with the old key
       // whenever the entry had none ("transaction from mismatch").
+      // The delegation belongs to the address, so it is asked again too.
       await dispatch(
-        refreshCurrentCoin({isFetchUnclaimDeposit: true}),
-      ).unwrap();
+        refreshCurrentCoin({
+          isFetchUnclaimDeposit: true,
+          isFetchDelegation: true,
+        }),
+      );
     },
     [currentCoin?.chain_name, dispatch],
   );
@@ -223,12 +240,15 @@ const SendScreen = ({navigation, route}) => {
     setShowRevokeConfirm(false);
     setIsRevokingDelegation(true);
     try {
-      await dispatch(revokeDelegation()).unwrap();
-      await dispatch(refreshCurrentCoin({isFetchDelegation: true})).unwrap();
-      Toast.show({
-        type: 'successToast',
-        text1: 'Delegation removed successfully',
-      });
+      const {status} = await dispatch(revokeDelegation()).unwrap();
+      if (status === 'pending') {
+        setRemovalSentFor(addressKeyOf(currentCoin));
+      }
+      showToast(
+        delegationRemovalToast(status, 'Delegation removed successfully'),
+      );
+      // Only for the button; it says nothing about the removal itself.
+      await dispatch(refreshCurrentCoin({isFetchDelegation: true}));
     } catch (e) {
       Toast.show({
         type: 'errorToast',
@@ -238,7 +258,7 @@ const SendScreen = ({navigation, route}) => {
     } finally {
       setIsRevokingDelegation(false);
     }
-  }, [dispatch]);
+  }, [currentCoin, dispatch]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -359,6 +379,7 @@ const SendScreen = ({navigation, route}) => {
                   </TouchableOpacity>
                 </View>
               )}
+            <UnreadNote text={getUnreadCoinNote(currentCoin)} />
             <View style={styles.box}>
               <View style={styles.coinList}>
                 <View style={styles.coinIcon}>
@@ -393,6 +414,9 @@ const SendScreen = ({navigation, route}) => {
                   {currencySymbol[localCurrency] || ''}
                   {currentCoin.totalCourse}
                 </Text>
+                {!!stakedNote && (
+                  <Text style={styles.stakedNote}>{stakedNote}</Text>
+                )}
               </View>
               <View style={styles.btnList}>
                 <TouchableOpacity

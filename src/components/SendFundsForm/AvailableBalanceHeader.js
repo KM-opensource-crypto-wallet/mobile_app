@@ -9,6 +9,7 @@ const AvailableBalanceHeader = ({
   availableAmountCurrency,
   symbol,
   localCurrency,
+  notes,
 }) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
@@ -25,6 +26,11 @@ const AvailableBalanceHeader = ({
           {availableAmountCurrency}
         </Text>
       </View>
+      {notes.filter(Boolean).map(note => (
+        <Text key={note} style={styles.boxBalance}>
+          {note}
+        </Text>
+      ))}
     </>
   );
 };

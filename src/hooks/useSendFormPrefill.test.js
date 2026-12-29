@@ -26,14 +26,20 @@ const renderPrefilled = (params, options) => {
 };
 
 // A form that stays open. Async: formik validates after each change.
-const open = async (params, options) => {
+const open = async (params, options, startValues) => {
   const ref = {current: null};
   const Form = ({currencyRate, ...props}) => {
     const formik = useFormik({
-      initialValues: {toAddress: '', amount: '', currencyAmount: '', memo: ''},
+      initialValues: {
+        toAddress: '',
+        amount: '',
+        currencyAmount: '',
+        memo: '',
+        ...startValues,
+      },
       onSubmit: () => {},
     });
-    useSendFormPrefill(formik, props.params, {
+    ref.pickContact = useSendFormPrefill(formik, props.params, {
       currencyRate,
       decimals: 8,
       isMemoSupported: true,
@@ -65,7 +71,8 @@ const open = async (params, options) => {
       rerender({currencyRate});
     });
   const scan = next => update({params: next});
-  return {ref, change, changeWithRate, setRate, scan};
+  const pick = contact => act(async () => ref.pickContact(contact));
+  return {ref, change, changeWithRate, setRate, scan, pick};
 };
 
 describe('useSendFormPrefill', () => {
@@ -305,6 +312,81 @@ describe('useSendFormPrefill', () => {
       const alone = await open({memo: '555'});
       await alone.change({toAddress: 'friend'});
       expect(memoOf(alone.ref)).toBe('555');
+    });
+  });
+
+  describe('the memo of a saved contact', () => {
+    const contact = {address: 'exchange', memo: '12345'};
+    const shown = ({ref}) => [
+      ref.current.values.toAddress,
+      ref.current.values.memo,
+    ];
+
+    it('is filled in, and goes with its address', async () => {
+      const form = await open({});
+      await form.pick(contact);
+      expect(shown(form)).toEqual(['exchange', '12345']);
+      await form.change({toAddress: 'friend'});
+      expect(shown(form)).toEqual(['friend', '']);
+      await form.change({toAddress: 'exchange'});
+      expect(shown(form)).toEqual(['exchange', '12345']);
+    });
+
+    it('takes the place of the one of a code, also with none of its own', async () => {
+      const form = await open({address: 'other', memo: '777', amount: '2'});
+      await form.pick(contact);
+      expect(shown(form)).toEqual(['exchange', '12345']);
+      await form.pick({address: 'friend'});
+      expect(shown(form)).toEqual(['friend', '']);
+      expect(form.ref.current.values.amount).toBe('2');
+    });
+
+    // Exchanges have one address for all customers.
+    it('goes also for a contact with the same address and none', async () => {
+      const form = await open({address: 'exchange', memo: '777'});
+      await form.pick({address: 'exchange', memo: ''});
+      expect(shown(form)).toEqual(['exchange', '']);
+      await form.pick(contact);
+      expect(shown(form)).toEqual(['exchange', '12345']);
+      await form.scan({address: 'exchange', refreshKey: '2'});
+      expect(shown(form)).toEqual(['exchange', '']);
+      // Gone for good: nothing brings it back with the address.
+      await form.change({toAddress: 'friend'});
+      await form.change({toAddress: 'exchange'});
+      expect(shown(form)).toEqual(['exchange', '']);
+    });
+
+    it('does not come back when the address comes from one without', async () => {
+      const form = await open({});
+      await form.pick(contact);
+      await form.change({toAddress: 'friend'});
+      await form.pick({address: 'exchange'});
+      expect(shown(form)).toEqual(['exchange', '']);
+    });
+
+    it('leaves the one the user typed', async () => {
+      const form = await open({});
+      await form.change({toAddress: 'exchange', memo: '42'});
+      await form.pick({address: 'exchange'});
+      expect(shown(form)).toEqual(['exchange', '42']);
+      await form.pick(contact);
+      await form.change({memo: '43'});
+      await form.pick({address: 'exchange'});
+      expect(shown(form)).toEqual(['exchange', '43']);
+    });
+
+    it('belongs to the address of the payment that is edited', async () => {
+      const saved = {toAddress: 'exchange', memo: '111'};
+      const form = await open({}, {}, saved);
+      expect(shown(form)).toEqual(['exchange', '111']);
+      await form.pick({address: 'friend'});
+      expect(shown(form)).toEqual(['friend', '']);
+    });
+
+    it('is ignored on a chain without memos', async () => {
+      const form = await open({}, {isMemoSupported: false});
+      await form.pick(contact);
+      expect(shown(form)).toEqual(['exchange', '']);
     });
   });
 });

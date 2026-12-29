@@ -16,13 +16,22 @@ import {
  *   {field: 'amount'|'memo', message}  -> show under that field
  *   {toast: {title, message}}          -> show as an error toast
  */
-export const validateChainRules = ({chain_name, values, availableAmount}) => {
+export const validateChainRules = ({
+  chain_name,
+  values,
+  availableAmount,
+  minimumBalance,
+}) => {
   const amount = new BigNumber(values?.amount || 0);
   const availableAmountBN = new BigNumber(availableAmount || 0);
 
   if (
     chain_name === 'polkadot' &&
-    leavesTooLittleDot({balance: availableAmountBN, amount})
+    leavesTooLittleDot({
+      balance: availableAmountBN,
+      amount,
+      kept: minimumBalance,
+    })
   ) {
     return {
       toast: {

@@ -6,6 +6,7 @@ import {Provider as PaperProvider} from 'react-native-paper';
 import Main from 'components/main';
 import {ThemeProvider} from 'theme/ThemeContext';
 import Toasts from 'components/Toasts';
+import BootSplash from 'react-native-bootsplash';
 import ErrorBoundary from 'react-native-error-boundary';
 import ErrorComponent from 'components/ErrorComponent';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -24,6 +25,10 @@ import {attachDokApiLogging, captureError} from 'services/logger';
 setupDokApiIntegrity(DokApi);
 attachDokApiLogging(DokApi);
 
+// A phone without internet cannot register: the wallet opens all the same, and
+// every request still waits for the registration (setupDokApiIntegrity).
+const INTEGRITY_WAIT_MS = 5 * 1000;
+
 export default function MainApp() {
   const [integrityReady, setIntegrityReady] = useState(false);
 
@@ -35,22 +40,32 @@ export default function MainApp() {
       tags: {boundary: 'app'},
       extra: {componentStack: stackTrace},
     });
+    // Main hides it, but not when it crashed before it was ready: the splash
+    // would stay over the error page.
+    BootSplash.hide({fade: true}).catch(e =>
+      captureError(e, {tags: {area: 'bootsplash'}}),
+    );
   }, []);
 
   useEffect(() => {
     // Pre-warm the platform token provider (Android) / pre-register the device
     // (iOS) before allowing child components to mount and fire API calls.
     // .finally() ensures the gate opens even if initialization fails gracefully.
-
+    const open = () => setIntegrityReady(true);
+    const timer = setTimeout(open, INTEGRITY_WAIT_MS);
     initializeDokApiIntegrity().finally(() => {
-      setIntegrityReady(true);
+      clearTimeout(timer);
+      open();
     });
+    return () => clearTimeout(timer);
   }, []);
 
   return (
     <LocalNotificationProvider>
-      <ErrorBoundary onError={onError} FallbackComponent={ErrorComponent}>
-        <Provider store={store}>
+      {/* Around the boundary: the error page needs the store ("Delete all
+          data") and would crash too without it. */}
+      <Provider store={store}>
+        <ErrorBoundary onError={onError} FallbackComponent={ErrorComponent}>
           {/* Nothing renders until every persisted slice has rehydrated, so
               routing never sees a pre-rehydration `hasAccount`. */}
           <PersistGate loading={null} persistor={persistor}>
@@ -63,8 +78,8 @@ export default function MainApp() {
               </ThemeProvider>
             </PaperProvider>
           </PersistGate>
-        </Provider>
-      </ErrorBoundary>
+        </ErrorBoundary>
+      </Provider>
     </LocalNotificationProvider>
   );
 }

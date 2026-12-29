@@ -7,14 +7,12 @@ import KeyboardHeightView from 'components/KeyboardHeightView';
 import {useDispatch, useSelector} from 'react-redux';
 import {getVisibleAddressBook} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSelector';
 import {Searchbar} from 'react-native-paper';
-import AddressBookItem from 'components/AddressBookItem';
+import AddressBookItem, {
+  getAddressBookItemHeight,
+} from 'components/AddressBookItem';
 import ModalConfirm from 'components/ModalConfirm';
 import {deleteAddressBook} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSlice';
 import EmptyView from 'components/EmptyView';
-
-const getItemHeight = item => {
-  return item.label ? 101 : 80;
-};
 
 const AddressBook = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
@@ -42,9 +40,9 @@ const AddressBook = ({navigation}) => {
   const getItemLayout = useCallback((fdata, index) => {
     let offset = 0;
     for (let i = 0; i < index; i++) {
-      offset += getItemHeight(fdata[i]);
+      offset += getAddressBookItemHeight(fdata[i]);
     }
-    const length = getItemHeight(fdata[index]);
+    const length = getAddressBookItemHeight(fdata[index]);
     return {length, offset, index};
   }, []);
 

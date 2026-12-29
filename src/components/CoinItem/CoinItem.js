@@ -113,11 +113,14 @@ const CoinItem = ({
         <View style={styles.box}>
           <View style={styles.item}>
             <View style={styles.rowStyle}>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={[styles.title, styles.symbol]} numberOfLines={1}>
                 {item?.symbol}
               </Text>
               {(isToken || isBitcoin) && (
-                <ChainItem chain_display_name={item?.chain_display_name} />
+                <ChainItem
+                  chain_display_name={item?.chain_display_name}
+                  isOneLine
+                />
               )}
             </View>
             <Text style={styles.text} numberOfLines={1}>
@@ -127,13 +130,17 @@ const CoinItem = ({
 
           {number === 1 && (
             <View style={styles.itemNumber}>
-              <Text style={styles.title}>{item?.totalBalance}</Text>
+              <Text style={styles.title} numberOfLines={1}>
+                {item?.totalBalance}
+              </Text>
               {item?.isUnverifiedTicker ? (
                 // Its ticker belongs to a listed coin of this network, so no
                 // value is shown for it.
-                <Text style={styles.text}>{'Unverified token'}</Text>
+                <Text style={styles.text} numberOfLines={1}>
+                  {'Unverified token'}
+                </Text>
               ) : (
-                <Text style={styles.text}>
+                <Text style={styles.text} numberOfLines={1}>
                   {currencySymbol[localCurrency] || ''}
                   {item?.totalBalanceCourse}
                 </Text>

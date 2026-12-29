@@ -49,6 +49,12 @@ jest.mock('services/logger', () => ({
     error: jest.fn(),
   },
 }));
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/docs',
+  mkdir: jest.fn(async () => {}),
+  exists: jest.fn(async () => false),
+  moveFile: jest.fn(async () => {}),
+}));
 jest.mock('utils/wlData', () => ({
   WL_APP_NAME: 'Dok Wallet',
   IS_KIML_WALLET: false,
@@ -198,6 +204,20 @@ describe('migrateLegacyRoot2', () => {
     // iOS + fingerprint off: no biometric item.
     expect(await vault.hasBiometric()).toBe(false);
   });
+
+  it.each(['foreground', 'headless'])(
+    'old chat messages are not taken over (%s)',
+    async context => {
+      await seedLegacy({
+        ...legacySlices(),
+        message: {messageData: {topic: [{text: 'hello'}]}},
+      });
+      setBootstrapContext(context);
+      const mmkv = await bootstrapStorage();
+      expect(mmkv.contains('persist:message')).toBe(false);
+      expect(mmkv.contains('persist:schedulePayment')).toBe(true);
+    },
+  );
 
   it('is idempotent: a second run over the same legacy blob gives the same stores', async () => {
     const slices = legacySlices();

@@ -16,6 +16,10 @@ import {
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ChainItem from 'components/ChainItem';
 
+/** For getItemLayout of the lists. */
+export const getAddressBookItemHeight = ({label, memo: tag}) =>
+  80 + (label ? 21 : 0) + (tag ? 21 : 0);
+
 const AddressBookItem = ({
   item,
   onPressDelete,
@@ -72,6 +76,11 @@ const AddressBookItem = ({
             {item.address}
           </Text>
         </TouchableOpacity>
+        {!!item.memo && (
+          <Text style={styles.itemSubtitle} numberOfLines={1}>
+            {`Memo: ${item.memo}`}
+          </Text>
+        )}
       </View>
       {!isFromPicker && (
         <Menu>

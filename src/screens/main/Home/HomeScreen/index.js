@@ -10,7 +10,7 @@ import NetInfo from '@react-native-community/netinfo';
 import myStyles from './HomeScreenStyles';
 import {Portal, Provider} from 'react-native-paper';
 import {ModalQR} from 'components/ModalQR';
-import {useSelector, useDispatch, shallowEqual} from 'react-redux';
+import {useSelector, useDispatch, useStore, shallowEqual} from 'react-redux';
 
 import {ErrorBoundary} from 'react-error-boundary';
 import {captureError} from 'services/logger';
@@ -26,9 +26,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   checkBatchDelegation,
-  setCurrentCoin,
+  refreshCoins,
   sortCurrentWalletCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import {VerifyInfoModal} from 'components/VerifyInfo';
 import ModalBatchDelegation from 'components/ModalBatchDelegation';
 import {
@@ -53,29 +54,16 @@ import BurgerMenuIcon from 'assets/images/sidebarIcons/BurgerMenu.svg';
 import FilterListIcon from 'assets/images/icons/filter-list.svg';
 import SortMenu from 'components/SortMenu';
 import {MainNavigation} from 'utils/navigation';
-import {TabView, TabBar} from 'react-native-tab-view';
-import {SCREEN_WIDTH} from 'utils/dimensions';
 import Coins from 'components/Coins';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import NewsBottomSheet from 'components/NewsBottomSheet';
-import MessageBubble from 'components/MessageBubble';
-import {
-  addConversation,
-  addMessagesToConversation,
-  getConversation,
-  setSelectedConversation,
-} from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
-import {XMTP} from 'utils/xmtp';
+import {openSendForm} from 'utils/openSendForm';
 import {showToast} from 'utils/toast';
-import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
-import {
-  getConversationName,
-  getConversations,
-  getSelectedConversations,
-} from 'dok-wallet-blockchain-networks/redux/messages/messageSelector';
+import {UNCLEAR_COIN_TOAST} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {
   setPaymentData,
   setRouteStateData,
+  setWcUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {
   getIsWalletConnectInitialized,
@@ -83,11 +71,10 @@ import {
   getRouteStateData,
   getWCUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
-import {isChatOptions} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
-import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {connectToSite} from 'utils/connectToSite';
 import {LOGO_SINGLE, LOGO_SINGLE_DARK} from 'utils/wlData';
 import AddCoins from 'components/AddCoins';
 import AddCircle from 'assets/images/icons/add-circle.svg';
@@ -116,22 +103,11 @@ const SORT_LIST = [
   {label: 'Symbol Z-A', value: SORT_OPTIONS.SYMBOL_DESC},
 ];
 
-const RenderTabBar = props => {
-  const {styles} = props;
-  return (
-    <TabBar
-      {...props}
-      indicatorStyle={styles.indicatorStyle}
-      style={styles.tabBarStyle}
-      labelStyle={styles.tabBarFontStyle}
-    />
-  );
-};
-
 const HomeScreen = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
+  const store = useStore();
   const [modalVisible, setmodalVisible] = useState(false);
   const [backupModalVisible, setBackupModalVisible] = useState(false);
   const [addCoinModalVisible, setAddCoinModalVisible] = useState(false);
@@ -142,14 +118,8 @@ const HomeScreen = ({navigation, route}) => {
   // const allCoins = useSelector(getAllCoins);
   const requestedModalVisible = useSelector(selectRequestedModalVisible);
   const transactionModalVisible = useSelector(selectTransactionModalVisible);
-  const selectedConversation = useSelector(
-    getSelectedConversations,
-    shallowEqual,
-  );
-  const conversations = useSelector(getConversations, shallowEqual);
   const ethereumCoin = useSelector(getEthereumCoin, shallowEqual);
   const isBackup = useSelector(selectIsBackedUp);
-  const isChatOptionsEnabled = useSelector(isChatOptions);
   const currentWallet = useSelector(selectCurrentWallet);
   const isAskedBackup = useSelector(isAskedBackedUpModal);
   const newsMessage = useSelector(getNewsMessage);
@@ -157,7 +127,6 @@ const HomeScreen = ({navigation, route}) => {
   const isWalletConnectInitialized = useSelector(getIsWalletConnectInitialized);
   const wcUri = useSelector(getWCUri);
   const routeStateData = useSelector(getRouteStateData);
-  const conversationName = useSelector(getConversationName);
   const [batchDelegationNotice, setBatchDelegationNotice] = useState(null);
   // A null check result (throttled, failed read) keeps the notice; it hides
   // only once its address is marked cleared (e.g. by the post-revoke checks).
@@ -167,8 +136,6 @@ const HomeScreen = ({navigation, route}) => {
   );
 
   const newsBottomSheetRef = useRef();
-  const selectedTopicRef = useRef();
-  const conversationsRef = useRef([]);
   const showModal = route.params?.showModal;
   const qrAddress = route.params?.qrAddress;
   const qrScheme = route.params?.qrScheme;
@@ -201,6 +168,11 @@ const HomeScreen = ({navigation, route}) => {
       const isConnected = !!state?.isConnected;
       if (isConnected && !wasConnected) {
         runCheck();
+        // What a refresh without internet could not read.
+        const {coins} = selectCurrentWallet(store.getState()) || {};
+        if (getUnreadCoinsNote(coins || [])) {
+          dispatch(refreshCoins());
+        }
       }
       wasConnected = isConnected;
     });
@@ -209,7 +181,7 @@ const HomeScreen = ({navigation, route}) => {
       appStateSubscription.remove();
       unsubscribeNetInfo();
     };
-  }, [currentWallet?.clientId, ethereumCoin?.address, dispatch]);
+  }, [currentWallet?.clientId, ethereumCoin?.address, dispatch, store]);
 
   useEffect(() => {
     if (routeStateData?.navigateToTransactionList) {
@@ -224,47 +196,48 @@ const HomeScreen = ({navigation, route}) => {
       navigation.navigate('Wallets');
     }
   }, [routeStateData?.navigateToWallets, navigation, dispatch]);
-  const [routes] = React.useState([{key: 'coins', title: 'Coins'}]);
-  const [index, setIndex] = React.useState(0);
-  const currentEthereumAddress = useRef(null);
-  const messageProccessed = useRef({});
-  const conversationNameRef = useRef(conversationName);
-
-  useEffect(() => {
-    selectedTopicRef.current = selectedConversation?.topic;
-  }, [selectedConversation?.topic]);
-
-  useEffect(() => {
-    conversationsRef.current = conversations;
-  }, [conversations]);
-
-  useEffect(() => {
-    conversationNameRef.current = conversationName;
-  }, [conversationName]);
 
   useEffect(() => {
     if (wcUri && isWalletConnectInitialized) {
-      createWalletConnection({uri: wcUri});
+      // A link works once: it must not be tried again when Home opens again.
+      dispatch(setWcUri(''));
+      connectToSite(wcUri);
     }
-  }, [wcUri, isWalletConnectInitialized]);
+  }, [wcUri, isWalletConnectInitialized, dispatch]);
 
   useEffect(() => {
     setAddCoinModalVisible(false);
     if (paymentData?.address && paymentData?.currency) {
-      dispatch(searchAndAddCoins({currency: paymentData?.currency}))
+      dispatch(
+        searchAndAddCoins({
+          currency: paymentData.currency,
+          contract: paymentData.contract,
+        }),
+      )
         .unwrap()
         .then(data => {
-          if (data?.coinId) {
-            dispatch(setCurrentCoin(data?.coinId));
+          if (data?.isUnclear) {
+            showToast(UNCLEAR_COIN_TOAST);
+            dispatch(setPaymentData(null));
+          } else if (data?.coinId) {
             setTimeout(() => {
-              navigation.navigate('SendFunds', {
-                ...paymentData,
-                amount: paymentData?.amount,
-                address: paymentData?.address,
-                memo: paymentData?.memo,
-                date: new Date().toISOString(),
+              const isOpened = openSendForm({
+                dispatch,
+                navigation,
+                coinId: data.coinId,
+                params: {
+                  ...paymentData,
+                  amount: paymentData?.amount,
+                  address: paymentData?.address,
+                  memo: paymentData?.memo,
+                  date: new Date().toISOString(),
+                },
               });
-              dispatch(setPaymentData(null));
+              if (isOpened) {
+                dispatch(setPaymentData(null));
+              } else {
+                setAddCoinModalVisible(true);
+              }
             }, 1000);
           } else {
             setAddCoinModalVisible(true);
@@ -299,95 +272,6 @@ const HomeScreen = ({navigation, route}) => {
   }, [transactionModalVisible]);
 
   useEffect(() => {
-    if (!isChatOptionsEnabled && ethereumCoin?.address) {
-      XMTP.unSubscribeStream();
-    }
-    currentEthereumAddress.current = ethereumCoin?.address;
-
-    if (isChatOptionsEnabled && ethereumCoin?.address) {
-      dispatch(getConversation())
-        .unwrap()
-        .then(async () => {
-          const client = XMTP.getClient();
-
-          const onMessageReceived = message => {
-            if (messageProccessed.current[message?.id]) {
-              return;
-            }
-            messageProccessed.current[message?.id] = true;
-            const topic = message.topic;
-            const address = currentEthereumAddress.current;
-            const formattedMessages = XMTP.formatMessage([message]);
-            dispatch(
-              addMessagesToConversation({
-                topic,
-                messages: formattedMessages,
-                address,
-              }),
-            );
-            if (
-              address !== message.senderAddress &&
-              !!conversationsRef.current?.find(
-                item =>
-                  item?.topic === topic && item?.consentState !== 'denied',
-              ) &&
-              (MainNavigation?.getCurrentRouteName() !== 'Message' ||
-                (MainNavigation?.getCurrentRouteName() === 'Message' &&
-                  selectedTopicRef.current !== topic))
-            ) {
-              const peerAddress = message.senderAddress;
-              const title =
-                conversationNameRef.current &&
-                Object.prototype.hasOwnProperty.call(
-                  conversationNameRef.current,
-                  peerAddress,
-                )
-                  ? conversationNameRef.current[peerAddress]
-                  : getCustomizePublicAddress(peerAddress);
-              showToast({
-                type: 'messageToast',
-                title,
-                message: message.content(),
-                position: 'top',
-                onPress: () => {
-                  dispatch(
-                    setSelectedConversation({
-                      address: address,
-                      topic: topic,
-                    }),
-                  );
-                  navigation.navigate('Message');
-                },
-              });
-            }
-          };
-          const onNewConversation = async conversation => {
-            const topic = conversation.topic;
-            const address = currentEthereumAddress.current;
-            const formattedConversation = await XMTP.formatConversation([
-              conversation,
-            ]);
-            dispatch(
-              addConversation({
-                topic,
-                conversationData: formattedConversation[0],
-                address,
-              }),
-            );
-          };
-          await client.conversations.streamAllMessages(onMessageReceived);
-          await client.conversations.stream(onNewConversation);
-        });
-    }
-    return () => {
-      if (isChatOptionsEnabled) {
-        XMTP.unSubscribeStream();
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isChatOptionsEnabled, ethereumCoin?.address]);
-
-  useEffect(() => {
     if (!isBackup && !isAskedBackup[currentWallet?.walletName]) {
       setTimeout(() => setBackupModalVisible(true), 1000);
     }
@@ -403,9 +287,13 @@ const HomeScreen = ({navigation, route}) => {
     if (qrAddress && qrScheme) {
       const foundCoin = foundCoinInCurrentWallet(currentWallet, qrScheme);
       if (foundCoin !== null) {
-        dispatch(setCurrentCoin(foundCoin?._id));
         setTimeout(() => {
-          navigation.navigate('SendFunds', {qrAddress, qrAmount});
+          openSendForm({
+            dispatch,
+            navigation,
+            coinId: foundCoin?._id,
+            params: {qrAddress, qrAmount},
+          });
         }, 500);
       }
     }
@@ -418,15 +306,6 @@ const HomeScreen = ({navigation, route}) => {
     },
     [dispatch],
   );
-
-  const renderScene = useCallback(({route: sceneRoute}) => {
-    switch (sceneRoute.key) {
-      case 'coins':
-        return <Coins />;
-      default:
-        return null;
-    }
-  }, []);
 
   return (
     <>
@@ -447,9 +326,6 @@ const HomeScreen = ({navigation, route}) => {
           <Portal>
             <DokSafeAreaView style={styles.container}>
               <View style={styles.container}>
-                {!!ethereumCoin?.address && isChatOptionsEnabled && (
-                  <MessageBubble />
-                )}
                 <View style={styles.navigationHeader}>
                   <TouchableOpacity
                     activeOpacity={1}
@@ -546,16 +422,7 @@ const HomeScreen = ({navigation, route}) => {
                     </TouchableOpacity>
                   </View>
                 )}
-                <TabView
-                  navigationState={{index, routes}}
-                  renderScene={renderScene}
-                  onIndexChange={setIndex}
-                  initialLayout={{width: SCREEN_WIDTH}}
-                  renderTabBar={props => (
-                    <RenderTabBar {...props} styles={styles} />
-                  )}
-                  lazy={true}
-                />
+                <Coins />
                 <TouchableOpacity
                   style={styles.btn}
                   onPress={() => navigation.navigate('ManageCoins')}>

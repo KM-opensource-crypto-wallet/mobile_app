@@ -43,7 +43,8 @@ const DeriveAddressSheet = ({
         chain_name: currentCoin?.chain_name,
       }),
     );
-    await dispatch(refreshCurrentCoin({})).unwrap();
+    // The delegation belongs to the address, so it is asked again too.
+    await dispatch(refreshCurrentCoin({isFetchDelegation: true}));
   }, [currentCoin?.chain_name, dispatch, onItemPress, selectedItem?.address]);
 
   const onPressCopyAddress = useCallback(() => {

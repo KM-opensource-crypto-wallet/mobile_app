@@ -29,6 +29,8 @@ import {syncCoinsWithServer} from 'dok-wallet-blockchain-networks/redux/wallets/
 import BatchTransactionBanner from 'components/BatchTransactionBanner';
 import CoinSyncBanner from 'components/CoinSyncBanner';
 import {formatBalance} from 'dok-wallet-blockchain-networks/helper';
+import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const {width: screenWidth} = Dimensions.get('window');
 
@@ -95,12 +97,18 @@ const Coins = () => {
             {currencySymbol[localCurrency] + formatBalance(totalAssets)}
           </Text>
         </View>
+        <UnreadNote text={getUnreadCoinsNote(userCoins)} />
         <CryptoList
           number={1}
           list={userCoins}
           navigation={navigation}
           showSearch={searchInHomeScreen}
           currentWallet={currentWallet}
+          contentContainerStyle={
+            Object.keys(currentWallet?.session || {}).length
+              ? styles.listWithSites
+              : styles.list
+          }
         />
         <WalletConnectStatus />
         {/* <TouchableOpacity
@@ -120,6 +128,14 @@ const myStyles = theme =>
     },
     mainView: {
       flex: 1,
+    },
+    // Room at the end of the list for what floats over it: "More Coins" of
+    // Home (ends 66 above the bottom) and "App connected" (ends 125 above).
+    list: {
+      paddingBottom: 80,
+    },
+    listWithSites: {
+      paddingBottom: 140,
     },
     header: {
       flexDirection: 'row',

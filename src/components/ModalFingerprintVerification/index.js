@@ -1,4 +1,4 @@
-import React, {useState, useContext} from 'react';
+import React, {useState, useContext, useRef} from 'react';
 import {Dimensions, TouchableOpacity, View} from 'react-native';
 import {Modal, Portal, Text, TextInput} from 'react-native-paper';
 import myStyles from './ModalFingerprintVerificationStyles';
@@ -7,6 +7,10 @@ import {Formik} from 'formik';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {BIOMETRIC_PROMPT} from 'security/biometricPrompt';
 import {captureError} from 'services/logger';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 import {useFloatingHeight} from 'utils/dimensions';
 import {validationSchemaFingerprintVerification} from 'utils/validationSchema';
 import {useKeyboardHeight} from 'hooks/useKeyboardHeight';
@@ -42,27 +46,53 @@ const ModalFingerprintVerification = ({
 
   const floatingModalHeight = useFloatingHeight();
   const keyboardHeight = useKeyboardHeight();
-  const [wrong, setWrong] = useState(false);
+  // What is wrong with the password, or null.
+  const [wrong, setWrong] = useState(null);
+  // One password at a time: one typo must not count as often as it was sent.
+  const isChecking = useRef(false);
   const dispatch = useDispatch();
 
   // Enabling biometrics = storing the DEK under the biometric-bound secure
   // item (the OS prompts on Android for that write). Requires the vault to be
   // unlocked, which it is while the app is signed in.
   const handleSubmit = async values => {
-    const {currentPassword} = values;
-    const ok = await vault.verifyPassword(currentPassword).catch(() => false);
+    if (isChecking.current) {
+      return;
+    }
+    isChecking.current = true;
+    try {
+      await enableFingerprint(values.currentPassword);
+    } finally {
+      isChecking.current = false;
+    }
+  };
+
+  const showNotEnabled = error => {
+    captureError(error, {tags: {area: 'vault', op: 'enable_biometric'}});
+    showToast({
+      type: 'errorToast',
+      text1: `Could not enable ${getFingerprintName(fingerprintEnabled)}`,
+    });
+  };
+
+  const enableFingerprint = async currentPassword => {
+    const {ok, waitSeconds, error} = await verifySecretAccessPassword(
+      currentPassword,
+    );
+    if (error) {
+      showNotEnabled(error);
+      return;
+    }
     if (!ok) {
-      setWrong(true);
+      setWrong(
+        waitSeconds ? secretAccessWaitMessage(waitSeconds) : 'Wrong password',
+      );
       return;
     }
     try {
       await vault.enableBiometric(BIOMETRIC_PROMPT);
-    } catch (error) {
-      captureError(error, {tags: {area: 'vault', op: 'enable_biometric'}});
-      showToast({
-        type: 'errorToast',
-        text1: `Could not enable ${getFingerprintName(fingerprintEnabled)}`,
-      });
+    } catch (enableError) {
+      showNotEnabled(enableError);
       return;
     }
     dispatch(fingerprintAuthSuccess(true));
@@ -98,7 +128,7 @@ const ModalFingerprintVerification = ({
               style={styles.infoIcon}
               onPress={() => {
                 hideModal(false);
-                setWrong(false);
+                setWrong(null);
                 dispatch(updateFingerprint(false));
               }}>
               <CloseIcon width="20" height="20" fill={theme.font} />
@@ -129,7 +159,7 @@ const ModalFingerprintVerification = ({
                   theme={{
                     colors: {
                       onSurfaceVariant: '#989898',
-                      primary: wrong === true ? 'red' : '#989898',
+                      primary: wrong ? 'red' : '#989898',
                     },
                   }}
                   activeOutlineColor={errors.currentPassword ? 'red' : '#222'}
@@ -146,8 +176,8 @@ const ModalFingerprintVerification = ({
                   autoFocus={true}
                 />
 
-                {wrong === true ? (
-                  <Text style={styles.textWarning}>* Wrong password</Text>
+                {wrong ? (
+                  <Text style={styles.textWarning}>{`* ${wrong}`}</Text>
                 ) : (
                   <>
                     {errors.currentPassword && touched.currentPassword && (

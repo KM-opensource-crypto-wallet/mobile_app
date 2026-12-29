@@ -10,7 +10,8 @@ import {fetchTransactionByHash} from 'dok-wallet-blockchain-networks/redux/walle
 import TransactionDetails from './index';
 
 const TX = '0xabc';
-const mockState = {coin: {_id: 'eth', chain_name: 'ethereum', name: 'ETH'}};
+const ETH = {_id: 'eth', chain_name: 'ethereum', name: 'ETH'};
+const mockState = {coin: ETH};
 
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(mockState),
@@ -21,6 +22,10 @@ jest.mock(
   () => ({
     selectCurrentCoin: state => state.coin,
     selectCurrentWallet: () => null,
+    selectVisibleWallets: () => [
+      {clientId: 'w1'},
+      {clientId: 'w2', walletName: 'Second'},
+    ],
     selectUserCoins: () => [],
   }),
 );
@@ -34,10 +39,6 @@ jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
   () => ({getLocalCurrency: () => 'USD'}),
 );
-jest.mock('dok-wallet-blockchain-networks/helper', () => ({
-  getBatchTransferItems: () => [],
-  getCustomizePublicAddress: value => value,
-}));
 jest.mock('dok-wallet-blockchain-networks/helper/evmCalldata', () => ({
   decodeEvmCalldata: () => null,
 }));
@@ -55,7 +56,7 @@ jest.mock('theme/ThemeContext', () => ({
 }));
 
 let renderer;
-const open = async (status, transaction) => {
+const open = async (status, transaction, params) => {
   await act(async () => {
     renderer = TestRenderer.create(
       <TransactionDetails
@@ -69,6 +70,7 @@ const open = async (status, transaction) => {
               date: Date.now(),
               ...transaction,
             },
+            ...params,
           },
         }}
       />,
@@ -85,12 +87,22 @@ afterEach(() => {
   act(() => renderer.unmount());
   jest.useRealTimers();
   console.error.mockRestore();
+  mockState.coin = ETH;
 });
 
 it('does not ask again for a settled transaction from the list', async () => {
   await open('SUCCESS');
   await act(async () => jest.advanceTimersByTime(90000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
+it('asks for the wallet that paid', async () => {
+  await open('PENDING', {}, {walletClientId: 'w2'});
+  expect(fetchTransactionByHash).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      currentWallet: expect.objectContaining({clientId: 'w2'}),
+    }),
+  );
 });
 
 it('keeps asking when a slow first answer says pending', async () => {
@@ -121,6 +133,37 @@ it.each([
   expect(page).toContain(label);
   await act(async () => jest.advanceTimersByTime(90000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('says that Bitcoin came in on another address of the coin', async () => {
+  mockState.coin = {
+    chain_name: 'bitcoin',
+    symbol: 'BTC',
+    address: 'bc1qshown',
+    deriveAddresses: [{address: 'bc1qshown'}, {address: 'bc1qother'}],
+  };
+  await open('SUCCESS', {amount: '0.5', from: 'bc1qpayer', to: 'bc1qother'});
+  const page = renderer.root
+    .findAll(node => node.type === 'Text')
+    .map(node => [node.props.children].flat().join(''));
+  expect(page).toContain('Received');
+  expect(page).toContain('+0.5 BTC');
+  expect(page).not.toContain('Sent');
+});
+
+// COMP for staked USDC.
+it('names the coin of a reward', async () => {
+  await open('SUCCESS', {
+    isStakingRewards: true,
+    amount: '1.5',
+    rewardSymbol: 'COMP',
+  });
+  const page = renderer.root
+    .findAll(node => node.type === 'Text')
+    .map(node => [node.props.children].flat().join(''));
+  expect(page).toContain('1.5 COMP');
 });
 
 it('shows how a stake ended, and keeps its own amount', async () => {

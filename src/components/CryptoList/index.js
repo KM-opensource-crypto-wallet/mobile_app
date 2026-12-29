@@ -41,14 +41,14 @@ export const CryptoList = ({
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const dispatch = useDispatch();
-  const previousWalletName = useRef('');
+  const previousWalletId = useRef('');
 
   useEffect(() => {
-    if (currentWallet?.walletName !== previousWalletName.current) {
-      previousWalletName.current = currentWallet?.walletName;
+    if (currentWallet?.clientId !== previousWalletId.current) {
+      previousWalletId.current = currentWallet?.clientId;
       setSearchQuery('');
     }
-  }, [currentWallet?.walletName]);
+  }, [currentWallet?.clientId]);
 
   useEffect(() => {
     if (searchQuery?.trim()) {
@@ -71,8 +71,9 @@ export const CryptoList = ({
   const onRefresh = useCallback(async () => {
     OnParentRefresh && OnParentRefresh();
     setIsRefreshing(true);
+    // Without unwrap they never reject: the spinner always ends.
     if (number === 1) {
-      await dispatch(refreshCoins()).unwrap();
+      await dispatch(refreshCoins());
     } else if (number === 3) {
       const payload = {
         limit: 20,
@@ -82,9 +83,9 @@ export const CryptoList = ({
       };
       if (searchText) {
         payload.search = searchText;
-        await dispatch(fetchAllSearchCoins(payload)).unwrap();
+        await dispatch(fetchAllSearchCoins(payload));
       } else {
-        await dispatch(fetchAllCoins(payload)).unwrap();
+        await dispatch(fetchAllCoins(payload));
       }
     }
     setIsRefreshing(false);

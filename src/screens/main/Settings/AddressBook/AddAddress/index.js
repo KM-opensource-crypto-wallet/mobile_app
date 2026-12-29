@@ -1,10 +1,10 @@
 import React, {
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import {
   TouchableOpacity,
@@ -22,7 +22,7 @@ import SelectInput from 'components/SelectInput';
 import {
   isEqualArray,
   isEVMChain,
-  PrivateKeyList,
+  isMemoSupportChain,
 } from 'dok-wallet-blockchain-networks/helper';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
@@ -44,6 +44,12 @@ import {
   getCustomRPCWithData,
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
+import {
+  parseXrpDestinationTag,
+  XRP_TAG_ERROR,
+} from 'dok-wallet-blockchain-networks/helper/xrpTag';
+import {CONTACT_NETWORKS} from 'utils/contactNetworks';
+import ContactMemo from './ContactMemo';
 
 const validationSchema = (previousObj, existedNames) => {
   return object().shape({
@@ -53,6 +59,19 @@ const validationSchema = (previousObj, existedNames) => {
       .required('Name is required')
       .max(50, 'Name should be maximum 50 characters'),
     label: string().optional().max(50, 'Label should be maximum 50 characters'),
+    // Only where it is shown and saved.
+    memo: string().test('is-memo', XRP_TAG_ERROR, function (value) {
+      const network = this.parent.networkInput?.value;
+      if (isMemoSupportChain(network) && value?.length > 200) {
+        return this.createError({
+          message: 'Memo should be maximum 200 characters',
+        });
+      }
+      // XRP takes numbers only. The send form refuses anything else, too.
+      return (
+        network !== 'ripple' || parseXrpDestinationTag(value) !== undefined
+      );
+    }),
     networkInput: object().test(
       'is-selected',
       'Network is required',
@@ -79,6 +98,7 @@ const validationSchema = (previousObj, existedNames) => {
           name,
           address,
           label = '',
+          memo = '',
           wallets,
           networkInput,
           isEVMCheckbox,
@@ -90,6 +110,7 @@ const validationSchema = (previousObj, existedNames) => {
         return (
           name !== previousObj.name ||
           label !== previousObj.label ||
+          memo !== previousObj.memo ||
           address !== previousObj.address ||
           isEVMCheckbox !== previousObj.isEVM ||
           networkInput?.value !== previousObj.chain_name ||
@@ -105,20 +126,32 @@ const AddAddress = ({navigation, route}) => {
   const styles = myStyles(theme);
   const currentWallet = useSelector(selectCurrentWallet);
   const allCustomRPC = useSelector(selectAllCustomRpc);
+  const allWallets = useSelector(selectVisibleWallets);
+  // The contact as it was opened: the scanner comes back with values of its
+  // own in place of these.
+  const [contact] = useState(route?.params);
+  // Only the wallets the form lists.
+  const listedIds = useMemo(
+    () =>
+      contact?.wallets?.filter(id =>
+        allWallets.some(wallet => wallet.clientId === id),
+      ),
+    [allWallets, contact],
+  );
   const previousData = useMemo(() => {
     return {
-      id: route?.params?.id,
-      name: route?.params?.name,
-      label: route?.params?.label,
-      chain_name: route?.params?.chain_name,
-      chain_display_name: route?.params?.chain_display_name,
-      isEVM: route?.params?.isEVM,
-      address: route?.params?.address,
-      wallets: route?.params?.wallets,
+      id: contact?.id,
+      name: contact?.name,
+      label: contact?.label,
+      memo: contact?.memo || '',
+      chain_name: contact?.chain_name,
+      chain_display_name: contact?.chain_display_name,
+      isEVM: contact?.isEVM,
+      address: contact?.address,
+      wallets: listedIds,
     };
-  }, [route?.params]);
+  }, [listedIds, contact]);
 
-  const allWallets = useSelector(selectVisibleWallets);
   const walletData = useMemo(() => {
     return allWallets.map(wallet => {
       return {
@@ -133,7 +166,7 @@ const AddAddress = ({navigation, route}) => {
 
   const formikRef = useRef();
   const inputNameRef = useRef(null);
-  const qrAddress = route?.params?.qrAddress;
+  const {qrAddress, memo: qrMemo, newDateToString} = route?.params || {};
   const addressBook = useSelector(getAddressBook);
   const existedNames = useMemo(() => {
     const tempAddressBook = previousData?.name
@@ -143,12 +176,6 @@ const AddAddress = ({navigation, route}) => {
   }, [addressBook, previousData?.name]);
 
   const dispatch = useDispatch();
-
-  useEffect(() => {
-    if (qrAddress) {
-      formikRef?.current?.setFieldValue('address', qrAddress?.toString());
-    }
-  }, [qrAddress]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -184,8 +211,17 @@ const AddAddress = ({navigation, route}) => {
               address,
               chain_name,
               isEVM: isEvm && values?.isEVMCheckbox,
-              wallets: selectedWallets?.map(item => item.clientId),
+              // A hidden wallet that uses the contact keeps it.
+              wallets: [
+                ...(selectedWallets?.map(item => item.clientId) || []),
+                ...(contact?.wallets?.filter(id => !listedIds.includes(id)) ||
+                  []),
+              ],
               label,
+              // Always written: an edit can take it away.
+              memo: isMemoSupportChain(chain_name)
+                ? (values?.memo || '').trim()
+                : '',
               chain_display_name,
             };
             previousData?.id
@@ -208,8 +244,10 @@ const AddAddress = ({navigation, route}) => {
       currentWallet?.clientId,
       currentWallet?.phrase,
       dispatch,
+      listedIds,
       navigation,
       previousData?.id,
+      contact,
     ],
   );
 
@@ -262,6 +300,7 @@ const AddAddress = ({navigation, route}) => {
               address: previousData?.address || qrAddress || '',
               name: previousData?.name || '',
               label: previousData?.label || '',
+              memo: previousData?.memo || '',
               networkInput: previousData?.chain_name
                 ? {
                     label: previousData?.chain_display_name,
@@ -278,16 +317,17 @@ const AddAddress = ({navigation, route}) => {
             validateOnMount={true}
             validationSchema={validationSchema(previousData, existedNames)}
             onSubmit={onSubmit}>
-            {({
-              handleChange,
-              handleBlur,
-              handleSubmit,
-              values,
-              errors,
-              touched,
-              isValid,
-              setFieldValue,
-            }) => {
+            {formik => {
+              const {
+                handleChange,
+                handleBlur,
+                handleSubmit,
+                values,
+                errors,
+                touched,
+                isValid,
+                setFieldValue,
+              } = formik;
               const isEvm = isEVMChain(values?.networkInput?.value);
               const errorName = touched.name ? errors.name : '';
               const errorAddress = touched.address ? errors.address : '';
@@ -304,7 +344,7 @@ const AddAddress = ({navigation, route}) => {
                     }}
                     form={'Network'}
                     number={'2'}
-                    listData={PrivateKeyList}
+                    listData={CONTACT_NETWORKS}
                     initialValue={values?.networkInput?.value}
                     error={errorNetworkInput}
                   />
@@ -374,6 +414,14 @@ const AddAddress = ({navigation, route}) => {
                   {!!errorAddress && (
                     <Text style={styles.textConfirm}>{errorAddress}</Text>
                   )}
+                  <ContactMemo
+                    formik={formik}
+                    scanned={{
+                      address: qrAddress?.toString(),
+                      memo: qrMemo,
+                      refreshKey: newDateToString,
+                    }}
+                  />
                   <TextInput
                     ref={inputNameRef}
                     style={styles.input}

@@ -8,7 +8,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 
 import {
   addEVMAndTronDeriveAddresses,
-  removeEVMDeriveAddresses,
+  switchOffExtraAddresses,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {selectVisibleWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {Avatar, Switch} from 'react-native-paper';
@@ -60,7 +60,7 @@ const EVMWalletDerivation = () => {
                         );
                       } else {
                         dispatch(
-                          removeEVMDeriveAddresses({clientId: item.clientId}),
+                          switchOffExtraAddresses({clientId: item.clientId}),
                         );
                       }
                     }}

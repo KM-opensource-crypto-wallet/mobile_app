@@ -28,6 +28,21 @@ const ToastText = ({title, message, styles: toastStyles}) => (
   </>
 );
 
+const ViewTransactionLink = ({onPress, styles: toastStyles}) =>
+  onPress ? (
+    <TouchableOpacity
+      style={toastStyles.viewTransactionBtn}
+      onPress={() => {
+        Toast.hide();
+        onPress();
+      }}>
+      <Text style={toastStyles.viewTransactionText}>
+        View Transaction Details
+      </Text>
+      <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
+    </TouchableOpacity>
+  ) : null;
+
 const toastConfig = theme => {
   const myStyles = styles(theme);
   return {
@@ -49,19 +64,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
-        {!!props?.onViewTransaction && (
-          <TouchableOpacity
-            style={myStyles.viewTransactionBtn}
-            onPress={() => {
-              Toast.hide();
-              props.onViewTransaction();
-            }}>
-            <Text style={myStyles.viewTransactionText}>
-              View Transaction Details
-            </Text>
-            <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
-          </TouchableOpacity>
-        )}
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.progressBottomBorder} />
       </View>
     ),
@@ -87,19 +93,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
-        {!!props?.onViewTransaction && (
-          <TouchableOpacity
-            style={myStyles.viewTransactionBtn}
-            onPress={() => {
-              Toast.hide();
-              props.onViewTransaction();
-            }}>
-            <Text style={myStyles.viewTransactionText}>
-              View Transaction Details
-            </Text>
-            <IoniconsIcon name={'chevron-forward'} size={14} color={'white'} />
-          </TouchableOpacity>
-        )}
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.successBottomBorder} />
       </View>
     ),
@@ -125,6 +122,10 @@ const toastConfig = theme => {
             <ToastText title={text1} message={text2} styles={myStyles} />
           </View>
         </View>
+        <ViewTransactionLink
+          onPress={props?.onViewTransaction}
+          styles={myStyles}
+        />
         <View style={myStyles.errorBottomBorder} />
       </View>
     ),
@@ -159,31 +160,9 @@ const toastConfig = theme => {
         chain_name={props?.chain_name}
         chainDisplayName={props?.chainDisplayName}
         hasCustomRpc={props?.hasCustomRpc}
+        customRpcUrl={props?.customRpcUrl}
         onDismiss={() => Toast.hide()}
       />
-    ),
-    messageToast: ({text1, text2, ...props}) => (
-      <TouchableOpacity
-        style={myStyles.messageContainerView}
-        onPress={() => {
-          Toast.hide();
-          props?.onPress && props.onPress();
-        }}>
-        <TouchableOpacity
-          hitSlop={{top: 6, bottom: 8, left: 8, right: 8}}
-          style={myStyles.closeIconStyle}
-          onPress={() => {
-            Toast.hide();
-          }}>
-          <MaterialCommunityIcons name={'close'} size={24} color={theme.font} />
-        </TouchableOpacity>
-        <Text style={myStyles.messageTitleStyle} numberOfLines={1}>
-          {text1}
-        </Text>
-        <Text style={myStyles.messageDescriptionStyle} numberOfLines={2}>
-          {text2}
-        </Text>
-      </TouchableOpacity>
     ),
   };
 };
@@ -284,35 +263,6 @@ const styles = theme =>
       right: 8,
       top: 6,
       zIndex: 99999999,
-    },
-    messageContainerView: {
-      width: '90%',
-      backgroundColor: theme.backgroundColor,
-      alignSelf: 'center',
-      paddingHorizontal: 16,
-      justifyContent: 'center',
-      paddingVertical: 16,
-      borderRadius: 8,
-      shadowColor: '#C0C0C0',
-      shadowOffset: {width: 0, height: 5},
-      shadowOpacity: 1,
-      shadowRadius: 5,
-      elevation: 12,
-    },
-    messageTitleStyle: {
-      fontSize: 15,
-      color: theme.font,
-      fontWeight: 'bold',
-      fontFamily: 'Roboto-Bold',
-      marginBottom: 8,
-      paddingRight: 25,
-    },
-    messageDescriptionStyle: {
-      fontSize: 14,
-      color: theme.primary,
-      fontWeight: '600',
-      fontFamily: 'Roboto',
-      flex: 1,
     },
   });
 export default Toasts;

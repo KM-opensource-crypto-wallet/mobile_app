@@ -36,18 +36,6 @@ const myStyles = theme =>
       gap: 16,
     },
 
-    indicatorStyle: {
-      backgroundColor: '#191B26',
-    },
-    tabBarStyle: {
-      backgroundColor: theme.background,
-    },
-    tabBarFontStyle: {
-      color: 'white',
-      fontSize: 16,
-      fontFamily: 'Roboto-Regular',
-      fontWeight: '700',
-    },
     syncView: {
       paddingHorizontal: 16,
       height: 60,

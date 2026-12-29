@@ -128,12 +128,13 @@ const SchedulePayment = ({navigation, route}) => {
   const isEditMode = !!editingPayment?.id;
 
   // A scheduled payment stores chain + asset, not a coin id, and the coin
-  // selected on Home may be a different one while editing.
+  // selected on Home may be a different one while editing. Never fall back to
+  // that one: its amount would be saved for the coin of the payment.
   const formCoin = useMemo(
     () =>
-      (isEditMode &&
-        findCoinForScheduledPayment(currentWallet, editingPayment)) ||
-      currentCoin,
+      isEditMode
+        ? findCoinForScheduledPayment(currentWallet, editingPayment)
+        : currentCoin,
     [isEditMode, currentWallet, editingPayment, currentCoin],
   );
 
@@ -245,6 +246,9 @@ const SchedulePayment = ({navigation, route}) => {
     initialValues,
     validationSchema,
     onSubmit: async (values, helpers) => {
+      if (!formCoin) {
+        return;
+      }
       if (form.applyChainRules(values, helpers)) {
         return;
       }
@@ -268,7 +272,7 @@ const SchedulePayment = ({navigation, route}) => {
     setValues,
   } = formik;
 
-  useSendFormPrefill(
+  const fillContact = useSendFormPrefill(
     formik,
     {
       address: qrAddress,
@@ -392,7 +396,7 @@ const SchedulePayment = ({navigation, route}) => {
     </View>
   );
 
-  const submitDisabled = isSubmitting || !formik.isValid;
+  const submitDisabled = isSubmitting || !formik.isValid || !formCoin;
 
   return (
     <DokSafeAreaView style={styles.container}>
@@ -417,6 +421,7 @@ const SchedulePayment = ({navigation, route}) => {
               localCurrency={localCurrency}
               navigation={navigation}
               scannerPage="SchedulePayment"
+              onSelectContact={fillContact}
               recipientLabel={`Send ${formCoin?.symbol || ''} to`}>
               <View style={formStyles.boxInput}>
                 <Text style={formStyles.listTitle}>Scheduled date & time</Text>

@@ -70,13 +70,15 @@ const myStyles = theme =>
     },
     itemView: {
       flexDirection: 'row',
-      height: 40,
+      minHeight: 40,
       alignItems: 'center',
       justifyContent: 'space-between',
     },
+    // The amount keeps its place, a long title goes on in a second line.
     rightItemView: {
       flexDirection: 'row',
-      flex: 1,
+      flexShrink: 0,
+      maxWidth: '70%',
       alignItems: 'center',
       justifyContent: 'flex-end',
     },
@@ -106,6 +108,8 @@ const myStyles = theme =>
       color: theme.font,
       fontSize: 16,
       fontFamily: 'Roboto-Regular',
+      flexShrink: 1,
+      marginRight: 8,
     },
     boxBalance: {
       color: theme.gray,

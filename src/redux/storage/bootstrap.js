@@ -10,7 +10,8 @@
 //      next to an existing encrypted file, which is set aside instead)
 //   3. open MMKV (recover-on-error: a damaged file is repaired, not emptied)
 //   4. persist:root2 → per-slice + vault migration when schemaVersion is 0
-//   5. report a vault with no account (the store came back empty): an error
+//   5. delete the messages the chat of older versions saved
+//   6. report a vault with no account (the store came back empty): an error
 //      only when no reinstall explains it
 //
 // Data-loss rule: nothing here ever deletes the vault or an encrypted state
@@ -241,6 +242,22 @@ const runMigrations = async mmkv => {
   }
 };
 
+// The chat is gone from the app, so no page can show or delete the messages it
+// saved. Only after the migration: that one writes every slice of the old blob,
+// this one too. No new slice may be called `message`.
+const OLD_CHAT_KEY = 'persist:message';
+
+const removeOldChat = mmkv => {
+  try {
+    if (mmkv.contains(OLD_CHAT_KEY)) {
+      mmkv.remove(OLD_CHAT_KEY);
+    }
+  } catch (error) {
+    // Asked again at the next start; never a reason to stop this one.
+    captureError(error, {tags: {area: 'storage', op: 'remove_chat'}});
+  }
+};
+
 const run = async () => {
   const startedAt = Date.now();
   lastRunContext = context;
@@ -254,6 +271,7 @@ const run = async () => {
   }
   trackReinstall(mmkv, reinstalled);
   await runMigrations(mmkv);
+  removeOldChat(mmkv);
   if (context !== 'headless') {
     await reportVaultWithoutAccount(mmkv, reinstalled);
   }

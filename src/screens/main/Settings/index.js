@@ -1,5 +1,6 @@
 import React, {useState, useEffect, useContext, useCallback} from 'react';
-import {View, Text, TouchableOpacity, ScrollView} from 'react-native';
+import {Linking, View, Text, TouchableOpacity, ScrollView} from 'react-native';
+import {getBundleId} from 'react-native-device-info';
 import myStyles from './SettingsStyles';
 import LocalCurrency from 'assets/images/settings/local-currency.svg';
 import SetCurrency from 'assets/images/settings/set-currency.svg';
@@ -17,14 +18,12 @@ import {
   getErrorReporting,
   getLocalCurrency,
   getLockTimeDisplay,
-  isChatOptions,
   isFingerprint,
   isSearchInHomeScreen,
   isWalletReset,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {getTutorialVideos} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import {
-  updateChatOptions,
   updateFingerprint,
   updateSearchInHomeScreen,
   setResetWallet,
@@ -37,8 +36,6 @@ import {ThemeContext} from 'theme/ThemeContext';
 import InAppReview from 'react-native-in-app-review';
 import AddIcon from 'assets/images/sidebarIcons/Add.svg';
 import IoniconsIcon from 'react-native-vector-icons/Ionicons';
-import EntypeIcon from 'react-native-vector-icons/Entypo';
-import ModalConfirmEnableChatModal from 'components/ModalConfirmEnableChatModal';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {getFingerprintName} from 'dok-wallet-blockchain-networks/helper';
@@ -46,7 +43,12 @@ import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import FontAwesomeIcon from 'react-native-vector-icons/FontAwesome6';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
-import {URLData} from 'utils/wlData';
+import {IOS_APPSTORE_URL, URLData} from 'utils/wlData';
+import {IS_IOS} from 'utils/dimensions';
+import {
+  consumeExpectedBackground,
+  markExpectedBackground,
+} from 'utils/expectedBackground';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {getPersistTimingStats} from 'redux/storage/persistTiming';
 import {showToast} from 'utils/toast';
@@ -56,6 +58,10 @@ import {showToast} from 'utils/toast';
 const SHOW_SENTRY_DEV_TOOLS =
   __DEV__ || process.env.SENTRY_DEV_TOOLS === 'true';
 
+const STORE_PAGE_URL = IS_IOS
+  ? IOS_APPSTORE_URL
+  : `https://play.google.com/store/apps/details?id=${getBundleId()}`;
+
 const Settings = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
@@ -63,40 +69,29 @@ const Settings = ({navigation}) => {
   const isSwitchOn = useSelector(isFingerprint);
   const [showModalPass, setShowModalPass] = useState(false);
   const [showModalVarify, setShowModalVarify] = useState(false);
-  const [isChatModalVisible, setIsChatModalVisible] = useState(false);
   const dispatch = useDispatch();
   const [isFingerprintEnabled, setIsFingerprintEnabled] = useState(null);
   const localCurrency = useSelector(getLocalCurrency);
   const lockTimeDisplay = useSelector(getLockTimeDisplay);
-  const chatOptions = useSelector(isChatOptions);
   const searchInHomeScreen = useSelector(isSearchInHomeScreen);
   const rateLimitCheck = useSelector(isWalletReset);
   const tutorialVideos = useSelector(getTutorialVideos);
 
   const onToggleSwitch = () => {
-    if (isFingerprintEnabled) {
-      if (!isSwitchOn) {
-        setShowModalPass(!showModalPass);
-      } else {
-        dispatch(updateFingerprint(!isSwitchOn));
-        dispatch(fingerprintAuthOut());
-        // Remove the biometric-bound copy of the vault key.
-        vault
-          .disableBiometric()
-          .catch(e =>
-            captureError(e, {tags: {area: 'vault', op: 'disable_biometric'}}),
-          );
-      }
+    if (isSwitchOn) {
+      // Also without a working sensor (locked, or no finger saved any more).
+      dispatch(updateFingerprint(false));
+      dispatch(fingerprintAuthOut());
+      // Remove the biometric-bound copy of the vault key.
+      vault
+        .disableBiometric()
+        .catch(e =>
+          captureError(e, {tags: {area: 'vault', op: 'disable_biometric'}}),
+        );
+    } else if (isFingerprintEnabled) {
+      setShowModalPass(!showModalPass);
     } else {
       setShowModalVarify(true);
-    }
-  };
-
-  const onChangeChatOptions = value => {
-    if (value) {
-      setIsChatModalVisible(true);
-    } else {
-      dispatch(updateChatOptions(value));
     }
   };
 
@@ -158,11 +153,23 @@ const Settings = ({navigation}) => {
     try {
       if (InAppReview.isAvailable()) {
         await InAppReview.RequestInAppReview();
-      } else {
-        console.error('In app review not available');
+        return;
       }
     } catch (e) {
-      console.error('Error in in app review popup');
+      // A phone without the store of Google cannot show the question.
+      console.warn('In app review not available:', e?.message);
+    }
+    markExpectedBackground();
+    try {
+      await Linking.openURL(STORE_PAGE_URL);
+    } catch (e) {
+      consumeExpectedBackground();
+      console.error('The page of the store could not be opened', e);
+      showToast({
+        type: 'errorToast',
+        title: 'The store could not be opened',
+        message: 'You can rate the app on its page in the store.',
+      });
     }
   }, []);
 
@@ -548,40 +555,6 @@ const Settings = ({navigation}) => {
                 alignItems: 'center',
                 flex: 1,
               }}>
-              <IoniconsIcon
-                name={'chatbox-outline'}
-                size={24}
-                color={theme.font}
-              />
-              <View style={styles.box}>
-                <Text style={styles.btnTitle}>{'Blockchain Chat'}</Text>
-                <Text style={styles.btnText}>
-                  {'Messaging services with ethereum address'}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={chatOptions}
-              onValueChange={onChangeChatOptions}
-              trackColor={{false: 'gray', true: '#E8E8E8'}}
-              thumbColor={chatOptions ? theme.background : 'white'}
-              ios_backgroundColor="#E8E8E8"
-            />
-          </View>
-          <View
-            style={{
-              ...styles.btn,
-              justifyContent: 'space-between',
-              marginTop: 12,
-              borderBottomWidth: 0.5,
-              borderBottomColor: theme.gray,
-            }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                flex: 1,
-              }}>
               <IoniconsIcon name={'search'} size={24} color={theme.font} />
               <View style={styles.box}>
                 <Text style={styles.btnTitle}>
@@ -674,24 +647,6 @@ const Settings = ({navigation}) => {
           </View>
           <TouchableOpacity
             onPress={() => {
-              navigation.navigate('BlockedConversations');
-            }}
-            style={{
-              ...styles.btn,
-              borderBottomWidth: 0.5,
-              borderBottomColor: theme.gray,
-              marginTop: 12,
-            }}>
-            <EntypeIcon name={'block'} size={24} color={theme.font} />
-            <View style={[{...styles.box, flex: 1}]}>
-              <Text style={styles.btnTitle}>Blockchain Chat Blocked</Text>
-              <Text style={styles.btnText} numberOfLines={2}>
-                Manage blocked addresses for blockchain chat
-              </Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
               navigation.navigate('PrivacyMode');
             }}
             style={{
@@ -720,16 +675,6 @@ const Settings = ({navigation}) => {
           visible={showModalPass}
           hideModal={setShowModalPass}
           fingerprintEnabled={isFingerprintEnabled}
-        />
-        <ModalConfirmEnableChatModal
-          visible={isChatModalVisible}
-          onPressNo={() => {
-            setIsChatModalVisible(false);
-          }}
-          onPressYes={() => {
-            setIsChatModalVisible(false);
-            dispatch(updateChatOptions(true));
-          }}
         />
       </View>
     </DokSafeAreaView>

@@ -5,7 +5,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './AddNotificationAlertStyles';
 import {selectVisibleWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import NotificationAddressStep from 'components/NotificationAddressStep';
-import {coinKey, getDefaultMinAmount} from 'utils/notificationAlertHelpers';
+import {coinKey} from 'utils/notificationAlertHelpers';
 
 const AddNotificationAlertAddresses = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
@@ -50,11 +50,6 @@ const AddNotificationAlertAddresses = ({navigation, route}) => {
   }, []);
 
   const onNext = useCallback(() => {
-    const minAmountMap = {};
-    for (const entry of selectedCoinEntries) {
-      const key = coinKey(entry.walletClientId, entry.coin._id);
-      minAmountMap[key] = getDefaultMinAmount(entry.coin);
-    }
     const firstEntry = selectedCoinEntries[0];
     const configCoinKey = firstEntry
       ? coinKey(firstEntry.walletClientId, firstEntry.coin._id)
@@ -63,7 +58,6 @@ const AddNotificationAlertAddresses = ({navigation, route}) => {
       walletClientId,
       selectedCoinKeysArr,
       addressMap,
-      minAmountMap,
       configCoinKey,
     });
   }, [

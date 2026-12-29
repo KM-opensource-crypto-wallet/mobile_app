@@ -43,6 +43,16 @@ describe('validateChainRules', () => {
         }),
       ).toBeNull();
     });
+    // `availableAmount` is without the staked part, which stays.
+    it('allows it when staked DOT stays on the account', () => {
+      const send = {
+        chain_name: 'polkadot',
+        values: {amount: '3.995'},
+        availableAmount: '4',
+      };
+      expect(validateChainRules(send)).not.toBeNull();
+      expect(validateChainRules({...send, minimumBalance: '6'})).toBeNull();
+    });
     it('leaves an amount above the balance to the balance check', () => {
       expect(
         validateChainRules({

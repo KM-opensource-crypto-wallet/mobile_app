@@ -60,19 +60,13 @@ import StakingList from 'screens/main/Home/StakingList';
 import CreateStaking from 'screens/main/Home/CreateStaking';
 import WithdrawStaking from 'screens/main/Home/WithdrawStaking';
 import BuyCrypto from 'screens/main/BuyCrypto';
-import MessageList from 'screens/main/Home/MessageList';
-import NewMessage from 'screens/main/Home/NewMessage';
-import Message from 'screens/main/Home/Message';
 import {CustomDerivation} from 'screens/main/Home/CustomDerivation';
 import SchedulePayment from 'screens/main/Home/SchedulePayment';
 import ViewSchedulePayment from 'screens/main/Home/ViewSchedulePayment';
 import VoteStaking from 'screens/main/Home/VoteStaking';
-import BlockedConversations from 'screens/main/Settings/BlockedConvervastions';
 import BackupWallets from 'screens/main/Settings/BackupRestore/BackupWallets';
 import RestoreWallets from 'screens/main/Settings/BackupRestore/RestoreWallets';
 import UpdateTransaction from 'screens/main/Home/UpdateTransaction';
-import EditConversation from 'screens/main/Home/EditConversation';
-import ForwardMessage from 'components/ForwardMessage';
 import PrivacyMode from 'screens/main/Settings/PrivacyMode';
 import SellCrypto from 'screens/main/SellCrypto';
 import AddAddress from 'screens/main/Settings/AddressBook/AddAddress';
@@ -755,22 +749,6 @@ export const useRoute = isAuth => {
           })}
         />
         <Stack.Screen
-          name="BlockedConversations"
-          component={BlockedConversations}
-          options={({navigation}) => ({
-            title: 'Blockchain Chat Blocked',
-
-            headerLeft: () => (
-              <TouchableOpacity
-                style={styles.headerLeftStyle}
-                onPress={() => navigation.goBack()}>
-                <Back width="22" height="18" fill={theme.borderActiveColor} />
-              </TouchableOpacity>
-            ),
-            ...fadeTransition,
-          })}
-        />
-        <Stack.Screen
           name="BackupWallets"
           component={BackupWallets}
           options={({navigation}) => ({
@@ -844,59 +822,6 @@ export const useRoute = isAuth => {
           headerLeft: () => null,
           ...fadeTransition,
         }}
-      />
-      <Stack.Screen
-        name="MessageList"
-        component={MessageList}
-        options={({navigation}) => ({
-          title: 'Messages',
-          headerLeft: () => (
-            <TouchableOpacity
-              style={styles.headerLeftStyle}
-              onPress={() => navigation.goBack()}>
-              <Back width="22" height="18" fill={theme.borderActiveColor} />
-            </TouchableOpacity>
-          ),
-          ...fadeTransition,
-        })}
-      />
-      <Stack.Screen
-        name="Message"
-        component={Message}
-        options={({navigation}) => ({
-          headerShown: false,
-          ...fadeTransition,
-        })}
-      />
-      <Stack.Screen
-        name="NewMessage"
-        component={NewMessage}
-        options={({navigation}) => ({
-          title: 'New Message',
-          headerLeft: () => (
-            <TouchableOpacity
-              style={styles.headerLeftStyle}
-              onPress={() => navigation.goBack()}>
-              <Back width="22" height="18" fill={theme.borderActiveColor} />
-            </TouchableOpacity>
-          ),
-          ...fadeTransition,
-        })}
-      />
-      <Stack.Screen
-        name="EditConversation"
-        component={EditConversation}
-        options={({navigation}) => ({
-          title: 'Edit',
-          headerLeft: () => (
-            <TouchableOpacity
-              style={styles.headerLeftStyle}
-              onPress={() => navigation.goBack()}>
-              <Back width="22" height="18" fill={theme.borderActiveColor} />
-            </TouchableOpacity>
-          ),
-          ...fadeTransition,
-        })}
       />
       {/* /////////////send////////////////////////////////////////// */}
       <Stack.Group>
@@ -1252,7 +1177,6 @@ export const useRoute = isAuth => {
           name="WalletConnectTransactionModal"
           component={WalletConnectTransactionModal}
         />
-        <Stack.Screen name="ForwardMessage" component={ForwardMessage} />
       </Stack.Group>
       <Stack.Screen
         name="Scanner"

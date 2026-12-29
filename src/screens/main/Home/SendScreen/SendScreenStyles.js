@@ -101,6 +101,13 @@ const myStyles = theme =>
       fontSize: 14,
       fontFamily: 'Roboto-Regular',
     },
+    stakedNote: {
+      color: theme.gray,
+      fontSize: 13,
+      fontFamily: 'Roboto-Regular',
+      marginTop: 8,
+      textAlign: 'center',
+    },
     titleTrans: {
       marginTop: 15,
       color: theme.font,

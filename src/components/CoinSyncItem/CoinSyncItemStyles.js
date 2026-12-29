@@ -31,7 +31,13 @@ export const myStyles = theme =>
       flexDirection: 'row',
       alignItems: 'center',
       flex: 1,
+      width: '100%',
       maxHeight: 24,
+    },
+    // A long amount or network takes room from the network, never the symbol.
+    symbol: {
+      flexShrink: 0,
+      maxWidth: '70%',
     },
     item: {
       alignItems: 'flex-start',
@@ -39,6 +45,8 @@ export const myStyles = theme =>
     },
     itemNumber: {
       alignItems: 'flex-end',
+      marginLeft: 8,
+      maxWidth: '60%',
     },
     title: {
       color: theme.font,

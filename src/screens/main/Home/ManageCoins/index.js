@@ -219,7 +219,7 @@ const ManageCoins = ({navigation, route}) => {
             onPress={() => setModalAddTokenVisible(true)}>
             <Pluscircleo height="24" width="24" style={styles.circle} />
             <View style={styles.box}>
-              <Text style={styles.title}>Add Custum Token</Text>
+              <Text style={styles.title}>Add Custom Token</Text>
               <Text style={styles.text}>Add any ERC20/BEP20 Token</Text>
             </View>
           </TouchableOpacity>
@@ -236,7 +236,7 @@ const ManageCoins = ({navigation, route}) => {
       </View>
       <ModalConfirm
         title={`Delete ${selectedCoinRef?.current?.name}?`}
-        description={'Are you sure you want to delete ths coin?'}
+        description={'Are you sure you want to delete this coin?'}
         yesButtonTitle={'Delete'}
         noButtonTitle={'Cancel'}
         onPressNo={onPressCancel}

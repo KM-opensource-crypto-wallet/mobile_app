@@ -23,6 +23,11 @@ import StakingItem from 'components/StakingItem';
 import {refreshCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {setSelectedVotes} from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {
+  getRewardCoin,
+  getStakingNotice,
+} from 'dok-wallet-blockchain-networks/service/coinStaking';
+import {
+  isEVMChain,
   isShowUnstakingButton,
   isShowVoteButton,
   isSupportEpochTime,
@@ -50,7 +55,10 @@ const StakingList = ({navigation}) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const dispatch = useDispatch();
-  const isShowUnstaking = isShowUnstakingButton(currentCoin?.chain_name);
+  const isEvmChain = isEVMChain(currentCoin?.chain_name);
+  const isShowUnstaking =
+    isShowUnstakingButton(currentCoin?.chain_name) && !isEvmChain;
+  const stakingNotice = getStakingNotice(stakingInfo);
   const isShowVote = isShowVoteButton(currentCoin?.chain_name);
 
   const estimateEpochTimestamp = useMemo(() => {
@@ -81,7 +89,11 @@ const StakingList = ({navigation}) => {
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    await dispatch(refreshCurrentCoin({isFetchStaking: true})).unwrap();
+    try {
+      await dispatch(refreshCurrentCoin({isFetchStaking: true})).unwrap();
+    } catch (e) {
+      console.warn('Staking could not be refreshed', e);
+    }
     setIsRefreshing(false);
   }, [dispatch]);
 
@@ -92,7 +104,7 @@ const StakingList = ({navigation}) => {
       }
       return (
         <View style={styles.itemView} key={title}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={2}>
             {title}
           </Text>
           <View style={styles.rightItemView}>
@@ -158,12 +170,28 @@ const StakingList = ({navigation}) => {
         )}
         {isShowUnstaking && (
           <>
+            <TouchableOpacity
+              style={[
+                styles.btn,
+                !!unstakingDisableText && {backgroundColor: theme.gray},
+              ]}
+              disabled={!!unstakingDisableText}
+              onPress={() => {
+                navigation.navigate('WithdrawStaking', {
+                  isDeactivateStaking: true,
+                });
+              }}>
+              <Text style={styles.btnText}>{'Unstaking'}</Text>
+            </TouchableOpacity>
             {!!unstakingDisableText && (
               <Text style={styles.errorTitle}>{unstakingDisableText}</Text>
             )}
           </>
         )}
         <Text style={styles.stakingTitle}>Active Staking</Text>
+        {!!stakingNotice && (
+          <Text style={styles.errorTitle}>{stakingNotice}</Text>
+        )}
       </View>
     );
   }, [
@@ -175,11 +203,13 @@ const StakingList = ({navigation}) => {
     navigation,
     renderBoxItem,
     stakingInfo,
+    stakingNotice,
     styles.box,
     styles.btn,
     styles.btnText,
     styles.errorTitle,
     styles.stakingTitle,
+    theme.gray,
     unstakingDisableText,
   ]);
 
@@ -189,24 +219,19 @@ const StakingList = ({navigation}) => {
 
   const handleClaimReward = useCallback(
     (rewardAmount, item) => {
-      const fiatAmount = multiplyBNWithFixed(
-        rewardAmount,
-        currentCoin?.currencyRate,
-        2,
-      );
       navigation.navigate('WithdrawStaking', {
         selectedStake: {
           validatorInfo: item?.validatorInfo,
           validator_address: item?.validator_address,
           staking_address: item?.staking_address,
           amount: rewardAmount,
-          fiatAmount,
+          ...getRewardCoin(item?.reward, currentCoin),
         },
         isStakingRewards: true,
         hideResource: true,
       });
     },
-    [currentCoin?.currencyRate, navigation],
+    [currentCoin, navigation],
   );
 
   const renderItem = useCallback(
@@ -218,10 +243,11 @@ const StakingList = ({navigation}) => {
           estimateEpochTimestamp={estimateEpochTimestamp}
           showReward={true}
           handleClaimReward={handleClaimReward}
+          isEvmChain={isEvmChain}
         />
       );
     },
-    [estimateEpochTimestamp, handleClaimReward],
+    [estimateEpochTimestamp, handleClaimReward, isEvmChain],
   );
 
   const onPressBoxItem = useCallback(

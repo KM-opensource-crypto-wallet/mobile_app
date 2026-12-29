@@ -77,6 +77,7 @@ import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 import {handleTransferRedirect} from 'utils/common';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import dayjs from 'dayjs';
 import {showToast} from 'utils/toast';
@@ -86,6 +87,9 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
+import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {getSmallestPaymentProblem} from 'dok-wallet-blockchain-networks/helper/smallestPayment';
+import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // Single source of truth for the per-mode values that the estimate-fee poll,
 // sendFunds submit, duplicate-transaction check and fiat display all read.
@@ -148,7 +152,7 @@ const buildTransferContext = ({
     coinForEstimate: isExchangeScreen ? selectedFromAsset : null,
     // currencyRate of the fiat total block
     currencyRateForFiat:
-      (isSendFundScreen || isStakingScreen
+      (isSendFundScreen || isStakingScreen || isSellCryptoScreen
         ? transferData?.currentCoin?.currencyRate
         : isExchangeScreen
         ? selectedFromAsset?.currencyRate
@@ -213,6 +217,8 @@ const buildEstimateFeePayload = (ctx, flags, {feesType}) => ({
   isMaxCheckbox: flags.isDeactivateStaking ? ctx.isMaxCheckbox : null,
   feesType,
   estimateGas: ctx.estimateGas,
+  // No toasts: the reason of a failed try is on the screen.
+  isRefresh: true,
 });
 
 // Payload of the sendFunds submit.
@@ -431,6 +437,7 @@ const Transfer = ({navigation, route}) => {
   const fromScreen = route?.params?.fromScreen;
   const redirect_url = route?.params?.redirect_url;
   const meta = route?.params?.meta;
+  const isFromChat = route?.params?.isFromChat;
   // Set when a scheduled payment opened this screen ("Send now" or its
   // reminder): the occurrence this send pays.
   const scheduledPaymentId = route?.params?.scheduledPaymentId;
@@ -604,14 +611,18 @@ const Transfer = ({navigation, route}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isWithdrawStaking, isDeactivateStaking, isStakingRewards]);
 
-  // Latch the render/poll state machine on the first successful estimate.
-  // Transfer can mount while the first estimate is still in flight, so this
-  // fires whenever feeSuccess arrives rather than at mount.
+  // How the newest estimate ended, the first one and every poll alike. A
+  // failed one starts the poll too, so the screen recovers on a later tick.
+  // Without a coin there is nothing to ask for: the payment was refused
+  // before this screen.
+  const hasTransferCoin = !!transferData?.currentCoin;
   useEffect(() => {
     if (feeSuccess) {
       setEstimateStatus('success');
+    } else if (hasTransferCoin && !isLoading && !isExchangeLoading) {
+      setEstimateStatus('failed');
     }
-  }, [feeSuccess]);
+  }, [feeSuccess, hasTransferCoin, isLoading, isExchangeLoading]);
 
   // Once per payment, beside the network fee and never holding it up: what
   // the token itself takes from the amount.
@@ -634,7 +645,7 @@ const Transfer = ({navigation, route}) => {
   useEffect(() => {
     // VoteStaking was never part of the polling mode set — keep it out so
     // its one-shot estimate isn't re-run every 10s.
-    if (estimateStatus === 'success' && !isVoteStakingScreen) {
+    if (estimateStatus !== 'pending' && !isVoteStakingScreen) {
       let interval = setInterval(() => {
         if (
           !isFetchingRef.current &&
@@ -653,19 +664,13 @@ const Transfer = ({navigation, route}) => {
             ),
           )
             .unwrap()
-            .then(resp => {
+            // calculateEstimateFee rethrows expired-quote errors; the slice
+            // already set customError, which the screen shows.
+            .catch(() => {})
+            .finally(() => {
+              // Without this the polling would stop for good.
               setIsFetchingFeesAgain(false);
               isFetchingRef.current = false;
-              setEstimateStatus(resp ? 'success' : 'failed');
-            })
-            .catch(() => {
-              // calculateEstimateFee rethrows expired-quote errors; the slice
-              // already set customError, so flipping estimateStatus swaps the
-              // form for that message. Reset the in-flight flags or polling
-              // would stop permanently.
-              setIsFetchingFeesAgain(false);
-              isFetchingRef.current = false;
-              setEstimateStatus('failed');
             });
         }
       }, 10000);
@@ -733,11 +738,13 @@ const Transfer = ({navigation, route}) => {
             nonce: finalNonce,
             navigation,
           }),
+          // The site gets the id of this payment (handleTransferRedirect).
+          isForSite: !!redirect_url,
           onSent,
         }),
       ).unwrap();
     },
-    [dispatch, transferContext, flags, finalNonce, navigation],
+    [dispatch, transferContext, flags, finalNonce, navigation, redirect_url],
   );
 
   // A scheduled payment ends, or moves on to its next occurrence, as soon as
@@ -765,6 +772,11 @@ const Transfer = ({navigation, route}) => {
     };
     return {onSent: scheduledPaymentId ? onSent : undefined, finish};
   }, [dispatch, scheduledPaymentId, scheduledOccurrenceAt]);
+
+  // A custom fee stays as it was typed: no new estimate while it is chosen.
+  const resumeFeePolling = useCallback(() => {
+    isPauseCalculateFees.current = selectedFeesTypeRef.current === 'custom';
+  }, [selectedFeesTypeRef]);
 
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
@@ -799,6 +811,7 @@ const Transfer = ({navigation, route}) => {
             data?.tx_hash,
             data?.status,
             meta,
+            {isFromChat},
           );
         } catch (error) {
           console.error('Failed to open redirect URL:', error);
@@ -807,14 +820,16 @@ const Transfer = ({navigation, route}) => {
     } finally {
       // Resume fee polling after a failed/expired send; a successful send
       // navigates away and unmounts anyway.
-      isPauseCalculateFees.current = false;
+      resumeFeePolling();
     }
   }, [
+    isFromChat,
     meta,
     redirect_url,
     submitTransferData,
     quoteExpiresAt,
     readShownTransfer,
+    resumeFeePolling,
     trackScheduledPayment,
   ]);
 
@@ -832,15 +847,27 @@ const Transfer = ({navigation, route}) => {
     setShowConfirmModal(true);
     isPauseCalculateFees.current = true;
   };
-  const isDisabled = isBalanceNotAvailable(
-    transferData?.selectedUTXOsValue || balance,
-    transferData?.transactionFee,
-    isExchangeScreen && selectedFromAsset?.type === 'coin'
-      ? amountFrom
-      : isBatchTransaction
-      ? nativeBalanceForBatchTransactions
-      : null,
-  );
+  // A swap or a sale is paid with its amount or not at all, and a fee the user
+  // sets can leave less than the network takes.
+  const amountProblem =
+    getOrderFundsProblem(transferData, transferContext.amountForSend) ||
+    getSmallestPaymentProblem(transferData);
+  // A wallet of the swap hid itself meanwhile: the form is empty.
+  const isSwapClosed = isExchangeScreen && !selectedFromAsset;
+  const isDisabled =
+    isSwapClosed ||
+    !!amountProblem ||
+    isBalanceNotAvailable(
+      transferData?.selectedUTXOsValue || balance,
+      transferData?.transactionFee,
+      isExchangeScreen && selectedFromAsset?.type === 'coin'
+        ? amountFrom
+        : isSellCryptoScreen && transferData?.currentCoin?.type === 'coin'
+        ? transferData?.amount
+        : isBatchTransaction
+        ? nativeBalanceForBatchTransactions
+        : null,
+    );
 
   const feeSummaryProps = {
     styles,
@@ -864,7 +891,12 @@ const Transfer = ({navigation, route}) => {
   const priceValue = currentRateBN.multipliedBy(amountBN);
   const fiatEstimateFee = transferData?.fiatEstimateFee || '0';
   const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
+  // Rewards and stakes come in: only the fee is paid.
+  const isComingBack =
+    isStakingRewards || isWithdrawStaking || isDeactivateStaking;
+  const totalValue = (
+    isComingBack ? fiatEstimateFeeBN : priceValue.plus(fiatEstimateFeeBN)
+  ).toFixed(2);
 
   const renderSendFundUI = () => {
     return (
@@ -934,6 +966,15 @@ const Transfer = ({navigation, route}) => {
   };
 
   const renderExchangeUI = () => {
+    if (isSwapClosed) {
+      return (
+        <Text style={styles.errorText}>
+          {
+            'The swap was closed, because one of its wallets is hidden now. Go back and start it again.'
+          }
+        </Text>
+      );
+    }
     return (
       <View style={styles.formInput}>
         <View style={styles.box}>
@@ -1008,13 +1049,17 @@ const Transfer = ({navigation, route}) => {
   const renderStakingUI = () => {
     return (
       <View style={styles.formInput}>
-        <Text style={styles.amountTitle}>{`-${transferData?.amount || 0} ${
-          transferData?.currentCoin?.symbol || ''
+        <Text style={styles.amountTitle}>{`${isComingBack ? '+' : '-'}${
+          transferData?.amount || 0
+        } ${
+          transferData?.rewardSymbol || transferData?.currentCoin?.symbol || ''
         }`}</Text>
-        <Text style={styles.boxBalance}>
-          {currencySymbol[localCurrency] || ''}
-          {priceValue?.toFixed(2) || '0'}
-        </Text>
+        {!transferData?.rewardSymbol && (
+          <Text style={styles.boxBalance}>
+            {currencySymbol[localCurrency] || ''}
+            {priceValue?.toFixed(2) || '0'}
+          </Text>
+        )}
         <View style={styles.box}>
           <InfoRow
             styles={styles}
@@ -1024,7 +1069,10 @@ const Transfer = ({navigation, route}) => {
           <InfoRow
             styles={styles}
             label={'Asset'}
-            value={`${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}
+            value={
+              transferData?.rewardSymbol ||
+              `${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`
+            }
           />
           <InfoRow
             styles={styles}
@@ -1102,6 +1150,7 @@ const Transfer = ({navigation, route}) => {
             localCurrency={localCurrency}
           />
         ))}
+        <Text style={styles.title}>{BATCH_PERMISSION_NOTE}</Text>
         <FeeSummaryBox {...feeSummaryProps} />
       </View>
     );
@@ -1188,11 +1237,14 @@ const Transfer = ({navigation, route}) => {
                     <ChevronIcon width={20} height={20} fill={theme.gray} />
                   </TouchableOpacity>
                 )}
-              {isDisabled && (
-                <Text
-                  style={
-                    styles.errorText
-                  }>{`You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}</Text>
+              {isExchangeScreen && transferData?.hasNoSwapMinimum && (
+                <Text style={styles.swapNote}>{NO_SWAP_MINIMUM_NOTE}</Text>
+              )}
+              {isDisabled && !isSwapClosed && (
+                <Text style={styles.errorText}>
+                  {amountProblem ||
+                    `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+                </Text>
               )}
               {isQuoteExpired && (
                 <Text style={styles.errorText}>
@@ -1241,7 +1293,7 @@ const Transfer = ({navigation, route}) => {
       <ModalConfirmTransaction
         hideModal={() => {
           setShowConfirmModal(false);
-          isPauseCalculateFees.current = false;
+          resumeFeePolling();
         }}
         visible={showConfirmModal}
         onSuccess={onSuccess}
@@ -1251,11 +1303,14 @@ const Transfer = ({navigation, route}) => {
         onClose={() => setShowDuplicateModal(false)}
       />
 
-      {/* Advanced Options Bottom Sheet */}
-      <AdvancedFeesSheet
-        ref={advancedOptionsSheetRef}
-        {...advancedFeesSheetProps}
-      />
+      {/* Advanced Options Bottom Sheet. Not over the error of a failed
+          estimate: a fee picked there would bring the old one back. */}
+      {estimateStatus !== 'failed' && (
+        <AdvancedFeesSheet
+          ref={advancedOptionsSheetRef}
+          {...advancedFeesSheetProps}
+        />
+      )}
     </DokSafeAreaView>
   );
 };

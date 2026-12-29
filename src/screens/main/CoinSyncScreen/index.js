@@ -27,10 +27,12 @@ import {
   selectCoinsWithBalanceCount,
   selectSyncingWalletClientId,
   selectSyncingWalletName,
+  selectUncheckedNote,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
 import {
   syncAllCoins,
   cancelSyncWithCooldown,
+  forgetUnaddedScan,
   resetCoinSync,
   toggleCoinSelection,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
@@ -80,6 +82,7 @@ const CoinSyncScreen = () => {
   const selectedCount = useSelector(selectSelectedCount);
   const syncingWalletClientId = useSelector(selectSyncingWalletClientId);
   const syncingWalletName = useSelector(selectSyncingWalletName);
+  const uncheckedNote = useSelector(selectUncheckedNote);
 
   // Derived state
   const isCompleted = status === 'completed';
@@ -123,6 +126,7 @@ const CoinSyncScreen = () => {
       syncingWalletClientId !== null &&
       syncingWalletClientId !== resolvedWalletClientId
     ) {
+      dispatch(forgetUnaddedScan());
       dispatch(resetCoinSync());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -320,9 +324,10 @@ const CoinSyncScreen = () => {
         isSyncing={isSyncing}
         status={status}
         hasCoinsWithBalance={coinsWithBalanceCount > 0}
+        uncheckedNote={uncheckedNote}
       />
     ),
-    [theme, isSyncing, status, coinsWithBalanceCount],
+    [theme, isSyncing, status, coinsWithBalanceCount, uncheckedNote],
   );
 
   return (
@@ -350,6 +355,9 @@ const CoinSyncScreen = () => {
                 {coinsWithBalanceCount > 0 && (
                   <Text style={styles.resultsHeader}>{resultsHeaderText}</Text>
                 )}
+                {coinsWithBalanceCount > 0 && !!uncheckedNote && (
+                  <Text style={styles.uncheckedNote}>{uncheckedNote}</Text>
+                )}
               </View>
             }
           />
@@ -372,7 +380,9 @@ const CoinSyncScreen = () => {
         title={discardCopy.title}
         subtitle={discardCopy.subtitle}
         infoText={
-          "Scanning is limited to once every 24 hours, so you won't be able to rescan this wallet until tomorrow."
+          uncheckedNote
+            ? null
+            : "Scanning is limited to once every 24 hours, so you won't be able to rescan this wallet until tomorrow."
         }
         confirmLabel={'Discard'}
         dismissLabel={'Stay'}

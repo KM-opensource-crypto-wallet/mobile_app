@@ -33,7 +33,12 @@ import {
   isPendingTransactionSupportedChain,
   isTransactionListLimit100,
 } from 'dok-wallet-blockchain-networks/helper';
-import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
+import {
+  isHiddenAsSmall,
+  isReceivedPayment,
+  isSentPayment,
+  isSettledStatus,
+} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import Loading from 'components/Loading';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
@@ -120,17 +125,16 @@ const TransactionList = () => {
 
   const computeRenderList = useCallback(
     (transactions, sortValue, filterValue, hideSmallTxValue) => {
-      const mineAddress = currentCoin?.address;
       const currencyRate = currentCoin?.currencyRate;
       const list = Array.isArray(transactions) ? [...transactions] : [];
 
       const filtered = list.filter(tx => {
         if (filterValue === 'Received') {
-          if (mineAddress?.toUpperCase() !== tx?.to?.toUpperCase()) {
+          if (!isReceivedPayment(tx, currentCoin)) {
             return false;
           }
         } else if (filterValue === 'Send') {
-          if (mineAddress?.toUpperCase() !== tx?.from?.toUpperCase()) {
+          if (!isSentPayment(tx, currentCoin)) {
             return false;
           }
         } else if (filterValue === 'Pending') {
@@ -138,17 +142,7 @@ const TransactionList = () => {
             return false;
           }
         }
-        if (
-          hideSmallTxValue &&
-          currencyRate &&
-          tx.transactionType === 'regular'
-        ) {
-          const usdValue = Number(tx.amount) * Number(currencyRate);
-          if (usdValue < 1) {
-            return false;
-          }
-        }
-        return true;
+        return !(hideSmallTxValue && isHiddenAsSmall(tx, currencyRate));
       });
 
       return filtered.sort((a, b) => {
@@ -167,7 +161,7 @@ const TransactionList = () => {
         return 0;
       });
     },
-    [currentCoin?.address, currentCoin?.currencyRate],
+    [currentCoin],
   );
 
   const coinId = useMemo(() => {
@@ -189,8 +183,6 @@ const TransactionList = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coinId, dispatch]);
-
-  const address = currentCoin?.address;
 
   useEffect(() => {
     setRenderList(
@@ -226,7 +218,8 @@ const TransactionList = () => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await dispatch(refreshCurrentCoin({fetchTransaction: true})).unwrap();
+    // Never rejects: the spinner always ends.
+    await dispatch(refreshCurrentCoin({fetchTransaction: true}));
     setRefreshing(false);
   }, [dispatch]);
 
@@ -398,7 +391,7 @@ const TransactionList = () => {
                 <FilterIcon height="20" width="20" fill={theme.font} />
               </TouchableOpacity>
             </View>
-            <Transactions renderList={renderList} selectedAddress={address} />
+            <Transactions renderList={renderList} />
           </ScrollView>
         )}
       </DokSafeAreaView>

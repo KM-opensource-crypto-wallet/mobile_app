@@ -97,7 +97,8 @@ const SelectUTXOsScreen = ({navigation}) => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await dispatch(refreshCurrentCoin({fetchUTXOs: true})).unwrap();
+    // Not unwrapped: a refresh without an answer must not leave the spinner.
+    await dispatch(refreshCurrentCoin({fetchUTXOs: true}));
     setRefreshing(false);
   }, [dispatch]);
 
@@ -189,7 +190,11 @@ const SelectUTXOsScreen = ({navigation}) => {
                 }
                 ListEmptyComponent={
                   <View style={styles.emptyView}>
-                    <Text style={styles.emptyText}>{'No UTXOs available'}</Text>
+                    <Text style={styles.emptyText}>
+                      {currentCoin?.isUTXOsUnread
+                        ? 'The UTXOs could not be loaded. Pull down to try again.'
+                        : 'No UTXOs available'}
+                    </Text>
                   </View>
                 }
                 renderSectionHeader={({section}) => (
@@ -204,15 +209,11 @@ const SelectUTXOsScreen = ({navigation}) => {
                       checkedIcon="checkbox-marked"
                       containerStyle={styles.checkboxStyle}
                       uncheckedIcon="checkbox-blank-outline"
-                      onChange={() => onSelectChange(section.label)}
+                      onPress={() => onSelectChange(section.label)}
                     />
                     <Text style={styles.headerTitle}>
                       {getCustomizePublicAddress(section.label)} (
-                      {section.data.reduce(
-                        (acc, item) => (acc += item.value),
-                        0,
-                      )}
-                      )
+                      {sumUtxoValues(section.data)})
                     </Text>
                     <AddressTypeBadge
                       chain_name={currentCoin?.chain_name}
@@ -238,7 +239,7 @@ const SelectUTXOsScreen = ({navigation}) => {
                       checkedIcon="checkbox-marked"
                       containerStyle={styles.checkboxStyle}
                       uncheckedIcon="checkbox-blank-outline"
-                      onChange={() =>
+                      onPress={() =>
                         onSelectChange(
                           section.label,
                           item.txid,

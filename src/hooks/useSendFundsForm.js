@@ -12,6 +12,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
+import {getPickedUtxos} from 'dok-wallet-blockchain-networks/helper/pickedUtxos';
 import {resolveRecipientAddress} from 'dok-wallet-blockchain-networks/helper/recipientAddress';
 import {useAvailableAmount} from 'hooks/useAvailableAmount';
 import {validateChainRules} from 'utils/sendFormRules';
@@ -41,9 +42,15 @@ const useSendFundsForm = ({coin, wallet}) => {
     [chain_name],
   );
 
-  const {availableAmount, availableAmountCurrency} = useAvailableAmount(coin, {
-    selectedUTXOsValue: transferData?.selectedUTXOsValue,
-  });
+  // Coins picked by hand count only for the coin they were picked for.
+  const pickedUtxos = useMemo(
+    () => getPickedUtxos(coin, transferData),
+    [coin, transferData],
+  );
+  const {availableAmount, availableAmountCurrency} = useAvailableAmount(
+    coin,
+    pickedUtxos,
+  );
 
   const decimals = coin?.decimal;
   const validationSchema = useMemo(
@@ -88,7 +95,12 @@ const useSendFundsForm = ({coin, wallet}) => {
   // already been shown as a toast or a field error.
   const applyChainRules = useCallback(
     (values, formik) => {
-      const result = validateChainRules({chain_name, values, availableAmount});
+      const result = validateChainRules({
+        chain_name,
+        values,
+        availableAmount,
+        minimumBalance: coin?.minimumBalance,
+      });
       if (!result) {
         return false;
       }
@@ -100,7 +112,7 @@ const useSendFundsForm = ({coin, wallet}) => {
       }
       return true;
     },
-    [chain_name, availableAmount],
+    [chain_name, availableAmount, coin?.minimumBalance],
   );
 
   // Fixed-amount BOLT11 invoices must be paid exactly, so the amount fields
@@ -142,6 +154,7 @@ const useSendFundsForm = ({coin, wallet}) => {
   return {
     availableAmount,
     availableAmountCurrency,
+    pickedUtxos,
     validationSchema,
     isBitcoin,
     isLightning,

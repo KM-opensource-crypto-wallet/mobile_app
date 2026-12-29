@@ -4,6 +4,8 @@
  *
  *   npx jest src/redux/storage/wipe.walletconnect.test.js
  */
+// The brand data needs images that only exist in the app.
+jest.mock('utils/wlData', () => ({wlName: 'kimlwallet'}));
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/tmp/docs',
   exists: jest.fn(async () => false),

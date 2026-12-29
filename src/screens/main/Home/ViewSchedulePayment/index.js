@@ -178,9 +178,19 @@ const ViewSchedulePayment = ({navigation, route}) => {
   // unchanged so saving never shifts the series.
   const handleEdit = useCallback(
     item => {
+      // Without its coin the form has no balance and no decimals to check the
+      // amount with.
+      if (!coinMap.has(getAssetKeyForPayment(item))) {
+        showToast({
+          type: 'errorToast',
+          title: 'Scheduled payment',
+          message: NOTICE_MESSAGE.coin_missing(item?.asset?.symbol),
+        });
+        return;
+      }
       navigation.navigate('SchedulePayment', {scheduledPayment: item});
     },
-    [navigation],
+    [navigation, coinMap],
   );
 
   // Same path a reminder tap takes: switch to the coin, refresh it and land

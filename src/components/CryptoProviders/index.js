@@ -26,14 +26,15 @@ import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import Toast from 'react-native-toast-message';
 import FiatCurrencyOptionItem from 'components/FiatCurrencyOptionItem';
 import {
-  getCryptoProviders,
+  getBuyCryptoOffers,
+  getBuyCryptoOffersNote,
   getCryptoProvidersLoading,
   getSelectedCountry,
 } from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import {
   debounceFetchBuyCryptoQuote,
   fetchBuyCryptoQuote,
-  setCryptoProviderLoading,
+  clearBuyCryptoOffers,
 } from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import Loading from 'components/Loading';
 import {APP_VERSION, inAppBrowserOptions} from 'utils/common';
@@ -42,6 +43,7 @@ import {
   BUY_LINK_MESSAGES,
   getBuyLinkProblem,
   getBuyLinkRequestError,
+  getBuyOrder,
 } from 'dok-wallet-blockchain-networks/helper/buyLink';
 import {showToast} from 'utils/toast';
 import {
@@ -87,7 +89,8 @@ const CryptoProviders = () => {
   const styles = myStyles(theme);
   const localCurrency = useSelector(getLocalCurrency);
   const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
-  const cryptoProviders = useSelector(getCryptoProviders);
+  const cryptoProviders = useSelector(getBuyCryptoOffers);
+  const offersNote = useSelector(getBuyCryptoOffersNote);
   const isLoading = useSelector(getCryptoProvidersLoading);
   const dispatch = useDispatch();
   const addMoreCoinsSheet = useRef();
@@ -96,7 +99,7 @@ const CryptoProviders = () => {
   const formikRef = useRef();
 
   useEffect(() => {
-    dispatch(setCryptoProviderLoading(false));
+    dispatch(clearBuyCryptoOffers({isNew: true}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -143,15 +146,15 @@ const CryptoProviders = () => {
         } else {
           let resp;
           try {
-            resp = await getBuyCryptoUrl({
-              ...item,
-              selectedCoin,
-              fiatCurrency,
-              amount,
-              payment_method: paymentMethod,
-              appVersion: APP_VERSION,
-              from_device: Platform.OS,
-            });
+            resp = await getBuyCryptoUrl(
+              getBuyOrder(item, {
+                selectedCoin,
+                fiatCurrency,
+                amount,
+                payment_method: paymentMethod,
+                appVersion: APP_VERSION,
+              }),
+            );
           } catch (e) {
             // Without this a failed request showed nothing at all.
             showToast({
@@ -177,7 +180,11 @@ const CryptoProviders = () => {
         Keyboard.dismiss();
       }
       const chainDetails = values?.selectedCoin?.options;
-      if (!chainDetails || !values.amount || values?.amount === '0') {
+      if (!chainDetails) {
+        return;
+      }
+      if (!values.amount || values?.amount === '0') {
+        dispatch(clearBuyCryptoOffers());
         return;
       }
       const payload = {
@@ -192,7 +199,6 @@ const CryptoProviders = () => {
       };
       const fromDevice = Platform.OS;
       if (isDebounce) {
-        dispatch(setCryptoProviderLoading(true));
         dispatch(
           debounceFetchBuyCryptoQuote({
             ...payload,
@@ -460,6 +466,9 @@ const CryptoProviders = () => {
                         {'Check Best Price'}
                       </Text>
                     </TouchableOpacity>
+                    {!!offersNote && (
+                      <Text style={styles.addCoinText}>{offersNote}</Text>
+                    )}
                     {isLoading ? (
                       <Loading />
                     ) : (

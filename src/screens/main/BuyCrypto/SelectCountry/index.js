@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   View,
   TouchableOpacity,
@@ -16,6 +16,8 @@ import {
   getSelectedCountry,
 } from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DokCountryPicker from 'components/DokCountryPicker';
+import {getVersion} from 'react-native-device-info';
+import {showToast} from 'utils/toast';
 import {
   fetchSupportedBuyCryptoCurrency,
   setCountry,
@@ -24,25 +26,39 @@ import {
 const SelectCountry = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
-  const selectedCountry = useSelector(getSelectedCountry);
+  const savedCountry = useSelector(getSelectedCountry);
+  // Saved together with its providers: a country with the providers of the one
+  // before must not reach the buy and sell pages.
+  const [pickedCountry, setPickedCountry] = useState(null);
+  const selectedCountry = pickedCountry ?? savedCountry;
   const fetchProvider = useSelector(getFetchProvider);
   const dispatch = useDispatch();
-  const isButtonClick = useRef(false);
 
   const {isSellCrypto} = route.params || {};
 
-  useEffect(() => {
-    if (!fetchProvider && isButtonClick.current) {
-      isButtonClick.current = false;
+  const onPressNext = useCallback(async () => {
+    try {
+      await dispatch(
+        fetchSupportedBuyCryptoCurrency({
+          fromDevice: Platform.OS,
+          appVersion: getVersion(),
+          country: selectedCountry,
+        }),
+      ).unwrap();
+      dispatch(setCountry(selectedCountry));
+    } catch (e) {
+      showToast({
+        type: 'errorToast',
+        title: 'Country not changed',
+        message:
+          'The providers for this country could not be loaded. Check your connection and try again.',
+      });
+      return;
+    }
+    if (navigation.isFocused()) {
       navigation.navigate(isSellCrypto ? 'SellCrypto' : 'iOSBuyCrypto');
     }
-  }, [fetchProvider, navigation, isSellCrypto]);
-
-  const onPressNext = useCallback(() => {
-    isButtonClick.current = true;
-    const fromDevice = Platform.OS;
-    dispatch(fetchSupportedBuyCryptoCurrency({fromDevice}));
-  }, [dispatch]);
+  }, [dispatch, isSellCrypto, navigation, selectedCountry]);
 
   return (
     <View style={styles.container}>
@@ -57,7 +73,7 @@ const SelectCountry = ({navigation, route}) => {
           <DokCountryPicker
             isVisible={false}
             onSelect={countryDetails => {
-              dispatch(setCountry(countryDetails?.cca2));
+              setPickedCountry(countryDetails?.cca2);
             }}
             countryCode={selectedCountry}
           />

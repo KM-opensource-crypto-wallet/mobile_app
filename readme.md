@@ -13,7 +13,7 @@ Keys never leave the device.
 - **Buy / sell / swap**: fiat on-ramp, off-ramp and token exchange
 - **Advanced fees**: fee presets plus custom gas price, gas limit and nonce on EVM chains
 - **Batch transactions** and **scheduled payments**
-- **Address book**, **QR scanning** and **in-app XMTP messaging**
+- **Address book** and **QR scanning**
 - **Security**: password-derived encrypted vault (PBKDF2 + AES-256-GCM), biometric unlock, encrypted on-device storage, screenshot protection on sensitive screens, Play Integrity / App Attest for backend calls
 
 ## Supported networks

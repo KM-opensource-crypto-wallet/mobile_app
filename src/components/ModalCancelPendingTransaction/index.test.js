@@ -5,7 +5,11 @@
  *   npx jest src/components/ModalCancelPendingTransaction
  */
 import React from 'react';
-import {render, findText} from 'components/WalletConnectRequest/testUtils';
+import {
+  render,
+  findText,
+  texts,
+} from 'components/WalletConnectRequest/testUtils';
 import ModalCancelPendingTransactions from 'components/ModalCancelPendingTransaction';
 
 // The paths react-native-paper/babel turns its imports into.
@@ -95,4 +99,18 @@ describe('ModalCancelPendingTransaction Yes', () => {
       }),
     ).toBe(false);
   });
+});
+
+it('says that the fee could not be worked out', () => {
+  const renderer = render(
+    <ModalCancelPendingTransactions
+      visible
+      pendingTransferData={{isLoading: false, success: false, error: 'x'}}
+      currentCoin={coin}
+      localCurrency="USD"
+      isCancelTransaction
+      transaction={transaction}
+    />,
+  );
+  expect(texts(renderer).join()).toContain('could not be worked out');
 });

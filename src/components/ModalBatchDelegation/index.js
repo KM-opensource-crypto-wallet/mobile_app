@@ -2,8 +2,10 @@ import React, {useContext, useState} from 'react';
 import {Modal, View, Text, TouchableOpacity, StyleSheet} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 import BigNumber from 'bignumber.js';
-import Toast from 'react-native-toast-message';
+import {showToast} from 'utils/toast';
+import {delegationRemovalToast} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {ThemeContext} from 'theme/ThemeContext';
+import {useVisibleUnlessLocked} from 'hooks/useVisibleUnlessLocked';
 import {currencySymbol} from 'data/currency';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
@@ -39,6 +41,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
   const styles = myStyles(theme);
   const dispatch = useDispatch();
   const localCurrency = useSelector(getLocalCurrency);
+  const isShown = useVisibleUnlessLocked(!!notice);
   const [isRemoving, setIsRemoving] = useState(false);
   // Shown in the card: the app-level toast renders behind this native Modal.
   const [error, setError] = useState('');
@@ -55,15 +58,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
       const {status} = await dispatch(
         revokeDelegation({coinId: notice.coinId}),
       ).unwrap();
-      Toast.show(
-        status === 'pending'
-          ? {
-              type: 'successToast',
-              text1: 'Removal submitted',
-              text2: 'It should finish within a minute.',
-            }
-          : {type: 'successToast', text1: 'Batch sending switched off'},
-      );
+      showToast(delegationRemovalToast(status, 'Batch sending switched off'));
       onClose();
       // Keeps re-checking (a pending revoke still reads as delegated) and
       // marks the address as done once the chain shows the delegation gone.
@@ -81,7 +76,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
 
   return (
     <Modal
-      visible={!!notice}
+      visible={isShown}
       transparent
       animationType="fade"
       onRequestClose={handleClose}>

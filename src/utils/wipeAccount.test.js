@@ -110,6 +110,15 @@ describe('wipeAccountAndRestart', () => {
     expect(mockCalls.at(-1)).toBe('restart');
   });
 
+  it('asked twice at the same time, it is one wipe; later it runs again', async () => {
+    const wipe = () => wipeAccountAndRestart({dispatch, reason: 'Forgot'});
+    await Promise.all([wipe(), wipe()]);
+    const count = () => mockCalls.filter(call => call === 'restart').length;
+    expect(count()).toBe(1);
+    await wipe();
+    expect(count()).toBe(2);
+  });
+
   it('does not wait long for a slow alerts request', async () => {
     jest.useFakeTimers();
     const slow = jest.fn(() => new Promise(() => {}));
@@ -131,7 +140,9 @@ describe('wipeAccountAndRestart', () => {
           action.type === 'deleteAlerts' ? deleteAnswer() : dispatch(action),
         reason: 'delete_all_data',
       });
-    const start = () => retryPendingAlertDeletions(['owner-of-new-account']);
+    // Rejects while alerts are left (utils/pendingAlertDeletion.test.js).
+    const start = () =>
+      retryPendingAlertDeletions(['owner-of-new-account']).catch(() => {});
 
     beforeEach(() => {
       jest.spyOn(console, 'warn').mockImplementation(() => {});

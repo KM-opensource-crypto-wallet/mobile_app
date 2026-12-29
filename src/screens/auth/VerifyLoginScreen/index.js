@@ -1,4 +1,10 @@
-import React, {useState, useEffect, useCallback, useContext} from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useContext,
+  useRef,
+} from 'react';
 import {TouchableOpacity, View, Text, Keyboard} from 'react-native';
 import {TextInput} from 'react-native-paper';
 import {Formik} from 'formik';
@@ -10,7 +16,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getFingerprintAuth} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {
-  secretAccessWaitMessage,
+  secretAccessMessage,
   verifySecretAccessBiometric,
   verifySecretAccessPassword,
 } from 'security/secretAccess';
@@ -64,22 +70,27 @@ export const VerifyLoginScreen = ({navigation, route}) => {
     }
   }, [isFinger, handleFingerprintAuth]);
 
+  // One password at a time: one typo must not count as often as it was sent.
+  const isChecking = useRef(false);
   const handleSubmit = async values => {
+    if (isChecking.current) {
+      return;
+    }
+    isChecking.current = true;
     dispatch(loadingOn());
     Keyboard.dismiss();
     // Verified by unwrapping the vault key, not by comparing a stored value.
     // Wrong passwords in a row make the next try wait.
-    const {ok, waitSeconds} = await verifySecretAccessPassword(values.password);
-    if (ok) {
+    const answer = await verifySecretAccessPassword(values.password);
+    isChecking.current = false;
+    if (answer.ok) {
       setWaitMessage(null);
       dispatch(loadingOff());
       dispatch(fingerprintAuthSuccess(true));
       navigation.navigate('VerifyCreate', {isHideNextButton, walletClientId});
     } else {
       setWrong(true);
-      setWaitMessage(
-        waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
-      );
+      setWaitMessage(secretAccessMessage(answer));
       dispatch(loadingOff());
     }
   };

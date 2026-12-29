@@ -32,6 +32,7 @@ import {
   validateNumber,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import StakingItem from 'components/StakingItem';
 import DokDropdown from 'components/DokDropdown';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -52,6 +53,8 @@ const WithdrawStaking = ({navigation, route}) => {
   const hideResource = route?.params?.hideResource;
 
   const currentCoin = useSelector(selectCurrentCoin);
+  // Rewards can be paid in another coin (COMP for staked USDC).
+  const rewardSymbol = selectedStake?.rewardSymbol;
   const localCurrency = useSelector(getLocalCurrency);
   const isValidatorSupport = useMemo(() => {
     return isValidatorSupportCreateStakingScreen(currentCoin?.chain_name);
@@ -205,6 +208,7 @@ const WithdrawStaking = ({navigation, route}) => {
           resourceType: resourceType?.value,
           isSendFunds: false,
           isMaxCheckbox: isEVMStaking && isMaxCheckbox,
+          rewardSymbol,
         }),
       );
       dispatch(
@@ -305,14 +309,16 @@ const WithdrawStaking = ({navigation, route}) => {
                   <View style={styles.box}>
                     <Text style={styles.boxTitle}>{availableAmount}</Text>
                     <Text style={styles.boxTitle}>
-                      {' ' + currentCoin?.symbol}
+                      {' ' + (rewardSymbol || currentCoin?.symbol)}
                     </Text>
                   </View>
                   <View style={styles.box}>
-                    <Text style={styles.boxBalance}>
-                      {currencySymbol[localCurrency] || ''}
-                      {availableAmountCurrency}
-                    </Text>
+                    {!rewardSymbol && (
+                      <Text style={styles.boxBalance}>
+                        {currencySymbol[localCurrency] || ''}
+                        {availableAmountCurrency}
+                      </Text>
+                    )}
                   </View>
                   <View
                     style={{
@@ -430,93 +436,95 @@ const WithdrawStaking = ({navigation, route}) => {
                         <Text style={styles.textConfirm}>{errors.amount}</Text>
                       )}
                     </View>
-                    <View style={styles.boxInput}>
-                      <Text style={styles.listTitle}>Fiat Staking Amount</Text>
-                      <View style={styles.inputView}>
-                        <TextInput
-                          style={[
-                            styles.input,
-                            disableTextInput && styles.disabledInput,
-                          ]}
-                          label={`Enter ${localCurrency} amount for staking`}
-                          theme={{
-                            colors: {
-                              onSurfaceVariant: !errors?.currencyAmount
-                                ? theme.gray
-                                : 'red',
-                            },
-                          }}
-                          editable={!disableTextInput}
-                          textColor={disableTextInput ? theme.gray : theme.font}
-                          outlineColor={
-                            errors.currencyAmount
-                              ? 'red'
-                              : disableTextInput
-                              ? theme.gray + '55'
-                              : theme.gray
-                          }
-                          activeOutlineColor={
-                            errors.currencyAmount ? 'red' : theme.font
-                          }
-                          autoCapitalize="none"
-                          returnKeyType="next"
-                          mode="outlined"
-                          blurOnSubmit={false}
-                          name="currencyAmount"
-                          onChangeText={text => {
-                            const tempValues = validateNumberInInput(text, 2);
-                            const tempAmount = new BigNumber(tempValues)
-                              .dividedBy(
-                                new BigNumber(currentCoin?.currencyRate),
-                              )
-                              .toFixed(
-                                currentCoin?.decimal
-                                  ? Number(currentCoin?.decimal)
-                                  : 8,
-                              );
-                            const localErrors = checkError(
-                              tempAmount,
-                              tempValues,
-                            );
-                            setState({
-                              ...state,
-                              amount: tempAmount,
-                              currencyAmount: tempValues,
-                              errors: localErrors,
-                            });
-                          }}
-                          value={currencyAmount}
-                          keyboardType="decimal-pad"
-                          type="number"
-                        />
-                        <TouchableOpacity
-                          disabled={disableTextInput}
-                          style={[
-                            styles.btnMax,
-                            disableTextInput && styles.btnMaxDisabled,
-                          ]}
-                          hitSlop={{
-                            top: 12,
-                            left: 12,
-                            right: 12,
-                            bottom: 12,
-                          }}
-                          onPress={() => {
-                            setState({
-                              ...state,
-                              amount: availableAmount,
-                              currencyAmount: availableAmountCurrency,
-                            });
-                          }}>
-                          <Text style={styles.btnText}>Max</Text>
-                        </TouchableOpacity>
-                      </View>
-                      {errors.currencyAmount && (
-                        <Text style={styles.textConfirm}>
-                          {errors.currencyAmount}
+                    {!rewardSymbol && (
+                      <View style={styles.boxInput}>
+                        <Text style={styles.listTitle}>
+                          Fiat Staking Amount
                         </Text>
-                      )}
-                    </View>
+                        <View style={styles.inputView}>
+                          <TextInput
+                            style={[
+                              styles.input,
+                              disableTextInput && styles.disabledInput,
+                            ]}
+                            label={`Enter ${localCurrency} amount for staking`}
+                            theme={{
+                              colors: {
+                                onSurfaceVariant: !errors?.currencyAmount
+                                  ? theme.gray
+                                  : 'red',
+                              },
+                            }}
+                            editable={!disableTextInput}
+                            textColor={
+                              disableTextInput ? theme.gray : theme.font
+                            }
+                            outlineColor={
+                              errors.currencyAmount
+                                ? 'red'
+                                : disableTextInput
+                                ? theme.gray + '55'
+                                : theme.gray
+                            }
+                            activeOutlineColor={
+                              errors.currencyAmount ? 'red' : theme.font
+                            }
+                            autoCapitalize="none"
+                            returnKeyType="next"
+                            mode="outlined"
+                            blurOnSubmit={false}
+                            name="currencyAmount"
+                            onChangeText={text => {
+                              const tempValues = validateNumberInInput(text, 2);
+                              const tempAmount = getCoinAmountFromFiat(
+                                tempValues,
+                                currentCoin?.currencyRate,
+                                currentCoin?.decimal,
+                              );
+                              const localErrors = checkError(
+                                tempAmount,
+                                tempValues,
+                              );
+                              setState({
+                                ...state,
+                                amount: tempAmount,
+                                currencyAmount: tempValues,
+                                errors: localErrors,
+                              });
+                            }}
+                            value={currencyAmount}
+                            keyboardType="decimal-pad"
+                            type="number"
+                          />
+                          <TouchableOpacity
+                            disabled={disableTextInput}
+                            style={[
+                              styles.btnMax,
+                              disableTextInput && styles.btnMaxDisabled,
+                            ]}
+                            hitSlop={{
+                              top: 12,
+                              left: 12,
+                              right: 12,
+                              bottom: 12,
+                            }}
+                            onPress={() => {
+                              setState({
+                                ...state,
+                                amount: availableAmount,
+                                currencyAmount: availableAmountCurrency,
+                              });
+                            }}>
+                            <Text style={styles.btnText}>Max</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {errors.currencyAmount && (
+                          <Text style={styles.textConfirm}>
+                            {errors.currencyAmount}
+                          </Text>
+                        )}
+                      </View>
+                    )}
                     {isEVMStaking && stakingProviderList.length > 0 && (
                       <View style={styles.boxInput}>
                         <Text style={styles.listTitle}>Staking Provider</Text>

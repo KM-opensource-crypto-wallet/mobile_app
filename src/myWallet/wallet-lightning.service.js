@@ -22,7 +22,15 @@ import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
-import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  createPreparedPayments,
+  isLightningRefusal,
+} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  alreadySentError,
+  broadcastStep,
+  isMaybeSent,
+} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {captureError} from 'services/logger';
 import {
   lightningStorageDir,
@@ -42,9 +50,8 @@ export const LIGHTNING_NO_PHRASE_MESSAGE =
 const LIGHTNING_SESSION_ENDED_MESSAGE =
   'Lightning connection closed: the session ended while it was opening.';
 
-// Prepared (priced) payments, per wallet connection, recipient and amount.
-// Replaced (emptied) by disconnectAllLightning.
-let preparedPayments = createPreparedPayments();
+// Prepared (priced) payments, per wallet (sdkKeyOf), recipient and amount.
+const preparedPayments = createPreparedPayments();
 // Connected instances, keyed by sdkKeyOf(mnemonic). This is the single source
 // of truth: never gate a lookup on a mutable "current instance" global, or a
 // failed connect for one wallet makes the next call re-connect an already-live
@@ -91,7 +98,7 @@ const closeSdk = async sdk => {
 };
 
 /**
- * Closes every Lightning connection and forgets what was prepared with them
+ * Closes every Lightning connection and forgets the prices asked with them
  * (sign-out, hiding a wallet, delete all data). The next call with a phrase
  * connects again.
  */
@@ -100,7 +107,7 @@ export const disconnectAllLightning = async () => {
   const sdks = [...sdkMap.values()];
   sdkMap.clear();
   connectingMap.clear();
-  preparedPayments = createPreparedPayments();
+  preparedPayments.forgetPrices();
   await Promise.all([...sdks.map(closeSdk), settleOpening()]);
 };
 registerLightningSessions(disconnectAllLightning);
@@ -195,6 +202,7 @@ async function prepareAndSendPayment(phrase, paymentRequest, amount) {
       // destructuring undefined.
       throw new Error('SDK not connected or no payment request');
     }
+    const startedIn = session;
     const prepareResponse = await sdk.prepareSendPayment({
       // 0.23.0 changed `paymentRequest` from a string to the PaymentRequest
       // tagged union; a bare string has no `.tag`, so lowering it over the FFI
@@ -202,7 +210,15 @@ async function prepareAndSendPayment(phrase, paymentRequest, amount) {
       paymentRequest: new PaymentRequest.Input({input: paymentRequest}),
       amount: BigInt(convertToSmallAmount(amount, 8)),
     });
-    preparedPayments.remember(sdk, paymentRequest, amount, prepareResponse);
+    // A price of a connection that was closed meanwhile is not for the next one.
+    if (startedIn === session) {
+      preparedPayments.remember(
+        sdkKeyOf(phrase),
+        paymentRequest,
+        amount,
+        prepareResponse,
+      );
+    }
     if (
       prepareResponse.paymentMethod instanceof SendPaymentMethod.Bolt11Invoice
     ) {
@@ -363,6 +379,17 @@ export const prepareLightning = async (phrase, toAddress, amount) => {
   }
 };
 
+// The payments the history knows. Without an answer: none.
+const listPaymentIds = async sdk => {
+  try {
+    const {payments} = await sdk.listPayments({offset: undefined, limit: 20});
+    return payments.map(({id}) => id);
+  } catch (e) {
+    console.warn('Lightning payments could not be listed', e);
+    return [];
+  }
+};
+
 // Sends the payment prepared for exactly this wallet, recipient and amount.
 // When the estimate on file is for something else (the fee is re-estimated on
 // a timer, and another wallet or amount may have been priced meanwhile) it is
@@ -375,14 +402,15 @@ export const sendLightning = async (phrase, toAddress, amount) => {
       console.log('Error', 'SDK not connected or no payment request');
       return;
     }
-    let prepared = preparedPayments.find(sdk, toAddress, amount);
-    if (!prepared) {
+    const payer = sdkKeyOf(phrase);
+    let prepared = preparedPayments.find(payer, toAddress, amount);
+    if (!prepared?.response) {
       await prepareAndSendPayment(phrase, toAddress, amount);
-      prepared = preparedPayments.find(sdk, toAddress, amount);
+      prepared = preparedPayments.find(payer, toAddress, amount);
     }
-    if (!prepared) {
-      console.log('Error', 'SDK not connected or no payment request');
-      return;
+    if (!prepared?.response) {
+      // The connection was closed while this was prepared.
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
     }
     const prepareSendResponse = prepared.response;
 
@@ -414,17 +442,36 @@ export const sendLightning = async (phrase, toAddress, amount) => {
     // Send the token payment. The key is the same for every attempt at this
     // payment, so a repeat after an attempt that got no answer is the same
     // payment to the SDK, not a second one.
-    const sendResponse = await sdk.sendPayment({
-      prepareResponse: prepareSendResponse,
-      options: options,
-      idempotencyKey: prepared.idempotencyKey,
+    const isRepeat = prepared.openTries > 0;
+    const knownIds = isRepeat ? await listPaymentIds(sdk) : [];
+    preparedPayments.startTry(payer, toAddress, amount);
+    const sendResponse = await broadcastStep(
+      () =>
+        sdk.sendPayment({
+          prepareResponse: prepareSendResponse,
+          options,
+          idempotencyKey: prepared.idempotencyKey,
+        }),
+      // After an attempt without an answer a refusal says nothing about that
+      // one: it may be what took the money.
+      e => isLightningRefusal(e) && !isRepeat,
+    ).catch(e => {
+      if (!isMaybeSent(e)) {
+        preparedPayments.endRefusedTry(payer, toAddress, amount);
+      }
+      throw e;
     });
-    preparedPayments.forget(sdk, toAddress, amount);
+    preparedPayments.forget(payer, toAddress, amount);
     const payment = sendResponse.payment;
     // An answer, not a lost one: the SDK says this payment failed. Reported
     // now rather than as sent; a retry is a new payment (new key).
     if (payment?.status === PaymentStatus.Failed) {
       throw new Error('The Lightning payment failed. Please try again.');
+    }
+    // The payment of an earlier try, already in the history: nothing new was
+    // paid, and the next press is a new payment.
+    if (knownIds.includes(payment?.id)) {
+      throw alreadySentError(payment.id);
     }
     return payment.id;
   } catch (error) {
@@ -446,7 +493,7 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
     console.error('No transaction id found for bitcoin lightning');
     return null;
   }
-  return new Promise((resolve, reject) => {
+  return new Promise(resolve => {
     let numberOfRetries = 0;
     let timer = setInterval(async () => {
       try {
@@ -460,19 +507,29 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
           resolve(response);
         } else if (status === PaymentStatus.Failed) {
           clearInterval(timer);
-          reject('failed');
-        } else if (numberOfRetries === retries) {
+          resolve({status: 'failed'});
+        } else if (numberOfRetries >= retries) {
           clearInterval(timer);
           resolve('pending');
         }
       } catch (e) {
-        clearInterval(timer);
+        // The payment is out: one lost answer is asked for again.
         console.error('Error in get transaction for lightning chain', e);
-        reject(e);
+        if (numberOfRetries >= retries) {
+          clearInterval(timer);
+          resolve('pending');
+        }
       }
     }, interval);
   });
 };
+
+const PAYMENT_STATUSES = {
+  [PaymentStatus.Completed]: 'SUCCESS',
+  [PaymentStatus.Failed]: 'FAILED',
+};
+const readPaymentStatus = payment =>
+  PAYMENT_STATUSES[payment?.status] ?? 'Pending';
 
 export const getLightningTransactions = async phrase => {
   try {
@@ -493,13 +550,12 @@ export const getLightningTransactions = async phrase => {
     const transactions = response.payments;
     if (Array.isArray(transactions)) {
       return transactions.map(item => {
-        const txHash = item?.id;
-        item?.details.inner?.txId || item?.details.inner?.paymentHash || 'N/A';
         return {
           amount: item.amount,
-          link: txHash,
+          // The page asks for the payment by this id.
+          link: item.id,
           url: null,
-          status: item?.status ? 'Pending' : 'SUCCESS',
+          status: readPaymentStatus(item),
           date: Number(item?.timestamp) * 1000,
           from: item.paymentType === 1 ? null : address,
           to: item.paymentType === 1 ? address : null,
@@ -512,7 +568,7 @@ export const getLightningTransactions = async phrase => {
     return [];
   } catch (error) {
     console.error(`error getting transactions for bitcoin lightning ${error}`);
-    return [];
+    return null;
   }
 };
 
@@ -524,24 +580,9 @@ export const getLightningTransaction = async (phrase, txHash) => {
     const item = response?.payment;
     if (!item) return null;
 
-    const hash =
-      item?.details?.inner?.txId ||
-      item?.details?.inner?.paymentHash ||
-      item?.id ||
-      'N/A';
-
+    // The page keeps the rest of the row it was opened with.
     return {
-      data: {
-        amount: item.amount,
-        link: hash,
-        url: null,
-        status: item?.status ? 'Pending' : 'SUCCESS',
-        date: Number(item?.timestamp) * 1000,
-        from: item.paymentType === 1 ? null : undefined,
-        to: item.paymentType === 1 ? undefined : null,
-        paymentType: item.paymentType,
-        totalCourse: '0$',
-      },
+      data: {isStatusOnly: true, link: txHash, status: readPaymentStatus(item)},
     };
   } catch (error) {
     console.error(
@@ -554,7 +595,9 @@ export const getLightningTransaction = async (phrase, txHash) => {
 export const claimOnchainDeposit = async phrase => {
   try {
     const sdk = await connectToSdk(phrase);
-    if (!sdk) return;
+    if (!sdk) {
+      throw new Error('SDK not connected');
+    }
     const request = {};
     const result = [];
     const response = await sdk.listUnclaimedDeposits(request);
@@ -576,8 +619,8 @@ export const claimOnchainDeposit = async phrase => {
     }
     return result;
   } catch (error) {
-    console.error(`error getting transactions for bitcoin lightning ${error}`);
-    return [];
+    console.error(`error getting deposits for bitcoin lightning ${error}`);
+    throw error;
   }
 };
 
