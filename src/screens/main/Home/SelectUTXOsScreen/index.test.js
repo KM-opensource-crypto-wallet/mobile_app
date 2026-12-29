@@ -82,3 +82,23 @@ it('stops the spinner when a refresh gets no answer', async () => {
   await act(async () => spinner().onRefresh());
   expect(spinner().refreshing).toBe(false);
 });
+
+it('a tap on a tick box selects, for one coin and for the whole address', () => {
+  // The library knows onPress only: with onChange a tap on it was lost.
+  const ticks = () =>
+    screen.root.findAllByType('CheckBox').map(({props}) => props.checked);
+  const tap = index =>
+    act(() => screen.root.findAllByType('CheckBox')[index].props.onPress());
+  const before = ticks();
+  expect(before.length).toBeGreaterThan(2);
+  expect(before).not.toContain(true);
+
+  tap(1);
+  expect(ticks()[1]).toBe(true);
+  expect(ticks()[2]).toBe(false);
+  tap(1);
+  expect(ticks()).toEqual(before);
+
+  tap(0);
+  expect(ticks().slice(0, 3)).toEqual([true, true, true]);
+});

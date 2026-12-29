@@ -209,7 +209,7 @@ const SelectUTXOsScreen = ({navigation}) => {
                       checkedIcon="checkbox-marked"
                       containerStyle={styles.checkboxStyle}
                       uncheckedIcon="checkbox-blank-outline"
-                      onChange={() => onSelectChange(section.label)}
+                      onPress={() => onSelectChange(section.label)}
                     />
                     <Text style={styles.headerTitle}>
                       {getCustomizePublicAddress(section.label)} (
@@ -239,7 +239,7 @@ const SelectUTXOsScreen = ({navigation}) => {
                       checkedIcon="checkbox-marked"
                       containerStyle={styles.checkboxStyle}
                       uncheckedIcon="checkbox-blank-outline"
-                      onChange={() =>
+                      onPress={() =>
                         onSelectChange(
                           section.label,
                           item.txid,

@@ -11,28 +11,31 @@ const DokRadioButton = ({title, options, setChecked, checked}) => {
     <View style={styles.section}>
       <Text style={styles.title}>{title}</Text>
 
-      {options?.map((item, index) => (
-        <TouchableOpacity
-          style={styles.itembox}
-          key={index}
-          onPress={() => {
-            setChecked && setChecked(item.label);
-          }}>
-          <CheckBox
-            containerStyle={{
-              backgroundColor: 'transparent',
-              borderWidth: 0,
-              padding: 0,
-              marginLeft: 0,
-            }}
-            checked={checked === item.label}
-            checkedIcon="dot-circle-o"
-            uncheckedIcon="circle-o"
-            checkedColor={theme.background}
-          />
-          <Text style={styles.item}>{item.label}</Text>
-        </TouchableOpacity>
-      ))}
+      {options?.map((item, index) => {
+        const onPress = () => setChecked && setChecked(item.label);
+        return (
+          <TouchableOpacity
+            style={styles.itembox}
+            key={index}
+            onPress={onPress}>
+            {/* The circle takes its own taps, so the row never gets them. */}
+            <CheckBox
+              onPress={onPress}
+              containerStyle={{
+                backgroundColor: 'transparent',
+                borderWidth: 0,
+                padding: 0,
+                marginLeft: 0,
+              }}
+              checked={checked === item.label}
+              checkedIcon="dot-circle-o"
+              uncheckedIcon="circle-o"
+              checkedColor={theme.background}
+            />
+            <Text style={styles.item}>{item.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 };

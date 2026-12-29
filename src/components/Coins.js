@@ -104,6 +104,11 @@ const Coins = () => {
           navigation={navigation}
           showSearch={searchInHomeScreen}
           currentWallet={currentWallet}
+          contentContainerStyle={
+            Object.keys(currentWallet?.session || {}).length
+              ? styles.listWithSites
+              : styles.list
+          }
         />
         <WalletConnectStatus />
         {/* <TouchableOpacity
@@ -123,6 +128,14 @@ const myStyles = theme =>
     },
     mainView: {
       flex: 1,
+    },
+    // Room at the end of the list for what floats over it: "More Coins" of
+    // Home (ends 66 above the bottom) and "App connected" (ends 125 above).
+    list: {
+      paddingBottom: 80,
+    },
+    listWithSites: {
+      paddingBottom: 140,
     },
     header: {
       flexDirection: 'row',
