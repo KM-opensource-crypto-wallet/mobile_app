@@ -91,6 +91,20 @@ yarn clean:ios           # Clean iOS build
 yarn git:update          # Update git submodules
 ```
 
+## Releases
+
+Every release build has a tag and a page under [Releases](https://github.com/KM-opensource-crypto-wallet/mobile_app/releases). The tag is named `<app>-<platform>-v<version>-build<number>`, for example `kimlwallet-ios-v0.0.46-build1`.
+
+To get the exact code of a build, with the shared code it was built with:
+
+```bash
+git fetch --tags
+git checkout kimlwallet-ios-v0.0.46-build1
+git submodule update --init --recursive
+```
+
+Do not run `yarn git:update` after this: it takes the newest shared code instead of the code of the tag.
+
 ## Project structure
 
 ```
