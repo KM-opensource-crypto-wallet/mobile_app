@@ -32,10 +32,6 @@ jest.mock(
   'dok-wallet-blockchain-networks/redux/currency/currencySlice',
   () => ({}),
 );
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/messages/messageSlice',
-  () => ({}),
-);
 jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
   createWalletConnection: jest.fn(),
   getConnectErrorMessage: () => 'The link was used already.',
@@ -44,7 +40,6 @@ jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('utils/navigation', () => ({
   MainNavigation: {getCurrentRouteName: () => 'Home'},
 }));
-jest.mock('utils/xmtp', () => ({XMTP: {unSubscribeStream: jest.fn()}}));
 jest.mock('utils/openSendForm', () => ({}));
 jest.mock('utils/hapticFeedback', () => ({}));
 jest.mock('utils/wlData', () => ({LOGO_SINGLE: 'Logo'}));
@@ -65,7 +60,6 @@ jest.mock('components/ModalBatchDelegation', () => 'Window');
 jest.mock('components/NewsBottomSheet', () => 'Window');
 jest.mock('components/SortMenu', () => 'Window');
 jest.mock('components/AddCoins', () => 'Window');
-jest.mock('components/MessageBubble', () => 'Bubble');
 jest.mock('components/Coins', () => 'Coins');
 
 let store;
@@ -92,8 +86,6 @@ beforeEach(async () => {
       sent.push(action.type);
       return {
         currency: {},
-        message: {},
-        settings: {},
         walletConnect: {},
         wallets: wallets({}),
         ...state,

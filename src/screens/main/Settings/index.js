@@ -18,14 +18,12 @@ import {
   getErrorReporting,
   getLocalCurrency,
   getLockTimeDisplay,
-  isChatOptions,
   isFingerprint,
   isSearchInHomeScreen,
   isWalletReset,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {getTutorialVideos} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import {
-  updateChatOptions,
   updateFingerprint,
   updateSearchInHomeScreen,
   setResetWallet,
@@ -38,8 +36,6 @@ import {ThemeContext} from 'theme/ThemeContext';
 import InAppReview from 'react-native-in-app-review';
 import AddIcon from 'assets/images/sidebarIcons/Add.svg';
 import IoniconsIcon from 'react-native-vector-icons/Ionicons';
-import EntypeIcon from 'react-native-vector-icons/Entypo';
-import ModalConfirmEnableChatModal from 'components/ModalConfirmEnableChatModal';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {getFingerprintName} from 'dok-wallet-blockchain-networks/helper';
@@ -56,7 +52,6 @@ import {
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {getPersistTimingStats} from 'redux/storage/persistTiming';
 import {showToast} from 'utils/toast';
-import {IS_CHAT_AVAILABLE} from 'utils/xmtp';
 
 // Debug-only row for verifying the Sentry pipeline end to end (event, log,
 // breadcrumb, scrubbing). Hidden in release unless SENTRY_DEV_TOOLS is set.
@@ -74,12 +69,10 @@ const Settings = ({navigation}) => {
   const isSwitchOn = useSelector(isFingerprint);
   const [showModalPass, setShowModalPass] = useState(false);
   const [showModalVarify, setShowModalVarify] = useState(false);
-  const [isChatModalVisible, setIsChatModalVisible] = useState(false);
   const dispatch = useDispatch();
   const [isFingerprintEnabled, setIsFingerprintEnabled] = useState(null);
   const localCurrency = useSelector(getLocalCurrency);
   const lockTimeDisplay = useSelector(getLockTimeDisplay);
-  const chatOptions = useSelector(isChatOptions);
   const searchInHomeScreen = useSelector(isSearchInHomeScreen);
   const rateLimitCheck = useSelector(isWalletReset);
   const tutorialVideos = useSelector(getTutorialVideos);
@@ -99,14 +92,6 @@ const Settings = ({navigation}) => {
       setShowModalPass(!showModalPass);
     } else {
       setShowModalVarify(true);
-    }
-  };
-
-  const onChangeChatOptions = value => {
-    if (value) {
-      setIsChatModalVisible(true);
-    } else {
-      dispatch(updateChatOptions(value));
     }
   };
 
@@ -556,42 +541,6 @@ const Settings = ({navigation}) => {
               </Text>
             </View>
           </TouchableOpacity>
-          {IS_CHAT_AVAILABLE && (
-            <View
-              style={{
-                ...styles.btn,
-                justifyContent: 'space-between',
-                marginTop: 12,
-                borderBottomWidth: 0.5,
-                borderBottomColor: theme.gray,
-              }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  flex: 1,
-                }}>
-                <IoniconsIcon
-                  name={'chatbox-outline'}
-                  size={24}
-                  color={theme.font}
-                />
-                <View style={styles.box}>
-                  <Text style={styles.btnTitle}>{'Blockchain Chat'}</Text>
-                  <Text style={styles.btnText}>
-                    {'Messaging services with ethereum address'}
-                  </Text>
-                </View>
-              </View>
-              <Switch
-                value={chatOptions}
-                onValueChange={onChangeChatOptions}
-                trackColor={{false: 'gray', true: '#E8E8E8'}}
-                thumbColor={chatOptions ? theme.background : 'white'}
-                ios_backgroundColor="#E8E8E8"
-              />
-            </View>
-          )}
           <View
             style={{
               ...styles.btn,
@@ -696,26 +645,6 @@ const Settings = ({navigation}) => {
               ios_backgroundColor="#E8E8E8"
             />
           </View>
-          {IS_CHAT_AVAILABLE && (
-            <TouchableOpacity
-              onPress={() => {
-                navigation.navigate('BlockedConversations');
-              }}
-              style={{
-                ...styles.btn,
-                borderBottomWidth: 0.5,
-                borderBottomColor: theme.gray,
-                marginTop: 12,
-              }}>
-              <EntypeIcon name={'block'} size={24} color={theme.font} />
-              <View style={[{...styles.box, flex: 1}]}>
-                <Text style={styles.btnTitle}>Blockchain Chat Blocked</Text>
-                <Text style={styles.btnText} numberOfLines={2}>
-                  Manage blocked addresses for blockchain chat
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
           <TouchableOpacity
             onPress={() => {
               navigation.navigate('PrivacyMode');
@@ -746,16 +675,6 @@ const Settings = ({navigation}) => {
           visible={showModalPass}
           hideModal={setShowModalPass}
           fingerprintEnabled={isFingerprintEnabled}
-        />
-        <ModalConfirmEnableChatModal
-          visible={isChatModalVisible}
-          onPressNo={() => {
-            setIsChatModalVisible(false);
-          }}
-          onPressYes={() => {
-            setIsChatModalVisible(false);
-            dispatch(updateChatOptions(true));
-          }}
         />
       </View>
     </DokSafeAreaView>

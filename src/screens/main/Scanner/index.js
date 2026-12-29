@@ -150,7 +150,7 @@ const Scanner = ({navigation, route}) => {
         navigation.popTo('Sidebar', {
           screen: 'Home',
         });
-      } else if (page === 'ImportWalletByPrivateKey' || page === 'NewMessage') {
+      } else if (page === 'ImportWalletByPrivateKey') {
         navigation.navigate({
           name: page,
           params: {

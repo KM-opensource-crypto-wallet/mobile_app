@@ -205,6 +205,20 @@ describe('migrateLegacyRoot2', () => {
     expect(await vault.hasBiometric()).toBe(false);
   });
 
+  it.each(['foreground', 'headless'])(
+    'old chat messages are not taken over (%s)',
+    async context => {
+      await seedLegacy({
+        ...legacySlices(),
+        message: {messageData: {topic: [{text: 'hello'}]}},
+      });
+      setBootstrapContext(context);
+      const mmkv = await bootstrapStorage();
+      expect(mmkv.contains('persist:message')).toBe(false);
+      expect(mmkv.contains('persist:schedulePayment')).toBe(true);
+    },
+  );
+
   it('is idempotent: a second run over the same legacy blob gives the same stores', async () => {
     const slices = legacySlices();
     await seedLegacy(slices);

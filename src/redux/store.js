@@ -26,7 +26,6 @@ import {
 import {stakingSlice} from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {cryptoProviderSlice} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
 import {extraDataSlice} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
-import {messageSlice} from 'dok-wallet-blockchain-networks/redux/messages/messageSlice';
 import {sellCryptoSlice} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {addressBookSlice} from 'dok-wallet-blockchain-networks/redux/addressBook/addressBookSlice';
 import {batchTransactionSlice} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
@@ -39,7 +38,6 @@ import {schedulePaymentSlice} from 'dok-wallet-blockchain-networks/redux/schedul
 import {
   AUTH_PERSIST_BLACKLIST,
   batchTransactionPersistTransform,
-  createMessagePersistTransform,
   createWalletsPersistTransform,
   schedulePaymentPersistTransform,
   sellCryptoPersistTransform,
@@ -129,9 +127,6 @@ export const rootReducer = combineReducers({
     ],
   }),
   [settingsSlice.name]: persisted(settingsSlice),
-  [messageSlice.name]: persisted(messageSlice, {
-    transforms: [createMessagePersistTransform()],
-  }),
   [sellCryptoSlice.name]: persisted(sellCryptoSlice, {
     transforms: [sellCryptoPersistTransform],
   }),

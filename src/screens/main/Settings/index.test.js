@@ -1,6 +1,6 @@
 /**
- * The chat library is not part of the app any more, so Settings must not offer
- * to switch the chat on. It does again once the library is back.
+ * Settings: fingerprint and "Rate", and no row of the chat, which is not part of
+ * the app any more.
  *
  *   npx jest src/screens/main/Settings/index.test.js
  */
@@ -13,13 +13,6 @@ import {showToast} from 'utils/toast';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
 import Settings from '.';
 
-let mockIsChatAvailable = false;
-
-jest.mock('utils/xmtp', () => ({
-  get IS_CHAT_AVAILABLE() {
-    return mockIsChatAvailable;
-  },
-}));
 const mockState = {settings: {chatsOptions: true}, auth: {}};
 const mockDispatch = jest.fn();
 const mockDisableBiometric = jest.fn(async () => {});
@@ -50,7 +43,6 @@ jest.mock(
   () => 'Switch',
 );
 jest.mock('react-native-vector-icons/Ionicons', () => 'Icon');
-jest.mock('react-native-vector-icons/Entypo', () => 'Icon');
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-vector-icons/FontAwesome6', () => 'Icon');
@@ -77,7 +69,6 @@ jest.mock(
 );
 jest.mock('components/ModalFingerprint', () => 'ModalFingerprint');
 jest.mock('components/ModalFingerprintVerification', () => 'ModalVerification');
-jest.mock('components/ModalConfirmEnableChatModal', () => 'ModalChat');
 jest.mock('components/DokSafeAreaView', () => ({DokSafeAreaView: 'SafeArea'}));
 jest.mock('utils/common', () => ({inAppBrowserOptions: {}}));
 jest.mock('utils/inAppBrowser', () => ({openInAppBrowser: jest.fn()}));
@@ -94,25 +85,21 @@ afterEach(async () => {
   await act(async () => screen.unmount());
 });
 
-const rows = async isChatAvailable => {
-  mockIsChatAvailable = isChatAvailable;
+const open = async () => {
   await act(async () => {
     screen = TestRenderer.create(
       <Settings navigation={{navigate: jest.fn()}} />,
     );
   });
-  return screen.root
-    .findAllByType(Text)
-    .map(({props}) => [props.children].flat().join(''))
-    .filter(text => /chat/i.test(text));
 };
 
 it('offers no chat, also when it was switched on in an older version', async () => {
-  expect(await rows(false)).toEqual([]);
-});
-
-it('offers the chat again once it is available', async () => {
-  expect(await rows(true)).toContain('Blockchain Chat');
+  await open();
+  const texts = screen.root
+    .findAllByType(Text)
+    .map(({props}) => [props.children].flat().join(''));
+  expect(texts).toContain('Privacy Mode');
+  expect(texts.filter(text => /chat/i.test(text))).toEqual([]);
 });
 
 describe('fingerprint', () => {
@@ -122,7 +109,7 @@ describe('fingerprint', () => {
       new Error('DeviceLocked'),
     );
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    await rows(false);
+    await open();
     const [first] = screen.root.findAllByType('Switch');
     await act(async () => first.props.onValueChange(!isOn));
   };
@@ -143,7 +130,7 @@ describe('fingerprint', () => {
 
 describe('Rate', () => {
   const press = async () => {
-    await rows(false);
+    await open();
     const row = screen.root
       .findAllByType(TouchableOpacity)
       .find(item =>

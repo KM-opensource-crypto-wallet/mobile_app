@@ -70,7 +70,6 @@ jest.mock('react-native-fs', () => ({
   mkdir: jest.fn(async () => {}),
   moveFile: jest.fn(async () => {}),
 }));
-jest.mock('utils/xmtp', () => ({}));
 jest.mock('utils/asyncStorage', () => ({
   getAsyncStorageData: jest.fn(async () => 'true'),
   storeAsyncStorageData: jest.fn(async () => {}),
@@ -173,7 +172,6 @@ describe('store persistence guard', () => {
         'persist:batchTransaction',
         'persist:cryptoProvider',
         'persist:customRpc',
-        'persist:message',
         'persist:notificationAlerts',
         'persist:schedulePayment',
         'persist:sellCrypto',

@@ -24,12 +24,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Bitcoin, Litecoin, Dogecoin and Bitcoin Cash payments spend as few coins as possible: one when one is enough, else first the coins of one address. This keeps the fee low and links fewer addresses ([#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
 - Swap slippage can be set from 0.01% to 50% ([#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
 - Payments carry only the text the user or the provider wrote; the wallet no longer adds its own name ([#167](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/167)).
-- The chat switch in Settings is hidden while the chat is not available ([#169](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/169)).
 - Bug bounty rewards are set by severity: $100 critical, $50 high, $20 medium, nothing for low. Issues that need a rare condition (an approved malicious dApp, a dishonest third party, someone with access to the device, an uncommon setup) are rated Low; an issue is rewarded once; rewards are paid in stablecoins. Applies to reports from 18 December 2026 ([#160](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/160)).
 - The license exception for the WalletConnect / Reown SDK names exactly the packages it covers ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 - iOS no longer declares location or photo library read access: OneSignal's unused location module is left out of both platforms (react-native-onesignal 5.6.1), and the photo library code in react-native-share, react-native-fs and react-native-video that the app never calls is patched out. iOS asks only to save QR code images to Photos ([#153](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/153)). This replaces the photo library read access briefly declared in [#151](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/151).
 - iOS asks for permission only to save QR codes to Photos, and no longer asks for microphone access ([#149](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/149)).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
+
+### Removed
+- The chat (XMTP messages), with its settings and packages. Messages it had saved on the phone are deleted when the app starts ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 
 ### Fixed
 - Bitcoin Cash payments work when the wallet also holds a coin with a CashToken ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).

@@ -308,6 +308,48 @@ describe('storage bootstrap (mobile)', () => {
     );
   });
 
+  // The chat is gone, so no page could show or delete what it saved.
+  describe('messages the chat of older versions saved', () => {
+    const MESSAGES = '{"messageData":"{}"}';
+
+    it('are deleted at the start, everything else stays', async () => {
+      const first = await bootstrapStorage();
+      first.set('persist:message', MESSAGES);
+      first.set('persist:auth', JSON.stringify({hasAccount: 'true'}));
+      const others = () =>
+        first.getAllKeys().filter(key => key !== 'persist:message');
+      const before = others();
+      resetBootstrap();
+
+      const second = await bootstrapStorage();
+
+      expect(second.contains('persist:message')).toBe(false);
+      expect(others()).toEqual(before);
+      expect(second.getString('persist:auth')).toBe('{"hasAccount":"true"}');
+    });
+
+    it('that cannot be deleted never stop the start', async () => {
+      const first = await bootstrapStorage();
+      first.set('persist:message', MESSAGES);
+      resetBootstrap();
+      const spy = jest.spyOn(first, 'remove').mockImplementation(() => {
+        throw new Error('read only');
+      });
+      try {
+        await expect(bootstrapStorage()).resolves.toBeDefined();
+        expect(isStorageReady()).toBe(true);
+        expect(captureError).toHaveBeenCalledWith(
+          expect.objectContaining({message: 'read only'}),
+          expect.objectContaining({
+            tags: {area: 'storage', op: 'remove_chat'},
+          }),
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
   it('does not touch the vault when the MMKV file exists', async () => {
     await bootstrapStorage();
     await vault.createVault('pw');

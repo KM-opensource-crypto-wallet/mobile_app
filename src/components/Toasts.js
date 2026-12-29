@@ -164,29 +164,6 @@ const toastConfig = theme => {
         onDismiss={() => Toast.hide()}
       />
     ),
-    messageToast: ({text1, text2, ...props}) => (
-      <TouchableOpacity
-        style={myStyles.messageContainerView}
-        onPress={() => {
-          Toast.hide();
-          props?.onPress && props.onPress();
-        }}>
-        <TouchableOpacity
-          hitSlop={{top: 6, bottom: 8, left: 8, right: 8}}
-          style={myStyles.closeIconStyle}
-          onPress={() => {
-            Toast.hide();
-          }}>
-          <MaterialCommunityIcons name={'close'} size={24} color={theme.font} />
-        </TouchableOpacity>
-        <Text style={myStyles.messageTitleStyle} numberOfLines={1}>
-          {text1}
-        </Text>
-        <Text style={myStyles.messageDescriptionStyle} numberOfLines={2}>
-          {text2}
-        </Text>
-      </TouchableOpacity>
-    ),
   };
 };
 
@@ -286,35 +263,6 @@ const styles = theme =>
       right: 8,
       top: 6,
       zIndex: 99999999,
-    },
-    messageContainerView: {
-      width: '90%',
-      backgroundColor: theme.backgroundColor,
-      alignSelf: 'center',
-      paddingHorizontal: 16,
-      justifyContent: 'center',
-      paddingVertical: 16,
-      borderRadius: 8,
-      shadowColor: '#C0C0C0',
-      shadowOffset: {width: 0, height: 5},
-      shadowOpacity: 1,
-      shadowRadius: 5,
-      elevation: 12,
-    },
-    messageTitleStyle: {
-      fontSize: 15,
-      color: theme.font,
-      fontWeight: 'bold',
-      fontFamily: 'Roboto-Bold',
-      marginBottom: 8,
-      paddingRight: 25,
-    },
-    messageDescriptionStyle: {
-      fontSize: 14,
-      color: theme.primary,
-      fontWeight: '600',
-      fontFamily: 'Roboto',
-      flex: 1,
     },
   });
 export default Toasts;
