@@ -55,6 +55,7 @@ import {
 } from 'utils/hideWallet';
 import myStyles from './HideWalletStyles';
 import {usePreventScreenshot} from 'hooks/usePreventScreenshot';
+import {useKeyboardOffset} from 'hooks/useKeyboardOffset';
 import {IS_ANDROID} from 'utils/dimensions';
 
 const RELOCK_OPTIONS_UI = [
@@ -69,6 +70,7 @@ const HideWallet = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const dispatch = useDispatch();
+  const keyboardOffset = useKeyboardOffset();
 
   const walletClientId = route?.params?.walletClientId;
   const allWallets = useSelector(selectAllWallets);
@@ -518,7 +520,7 @@ const HideWallet = ({navigation, route}) => {
     <DokSafeAreaView style={styles.safeAreaView}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView
-          keyboardVerticalOffset={80}
+          keyboardVerticalOffset={keyboardOffset}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.container}>
           <ScrollView

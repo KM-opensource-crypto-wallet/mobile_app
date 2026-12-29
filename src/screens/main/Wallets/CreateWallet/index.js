@@ -51,6 +51,7 @@ import {
   selectSyncingWalletName,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
 import useCoinScanCooldown from 'hooks/useCoinScanCooldown';
+import {useKeyboardOffset} from 'hooks/useKeyboardOffset';
 import Spinner from 'components/Spinner';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 
@@ -61,6 +62,7 @@ const CreateWallet = ({navigation, route}) => {
   const styles = myStyles(theme);
   const formikRef = useRef(null);
   const dispatch = useDispatch();
+  const keyboardOffset = useKeyboardOffset();
   const walletName = route?.params?.walletName;
   const phrase = route?.params?.phrase;
   const privateKey = route?.params?.privateKey;
@@ -337,7 +339,7 @@ const CreateWallet = ({navigation, route}) => {
     <DokSafeAreaView style={styles.safeAreaView}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView
-          keyboardVerticalOffset={80}
+          keyboardVerticalOffset={keyboardOffset}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.container}>
           <View style={styles.formInput}>

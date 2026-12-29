@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text, TouchableOpacity} from 'react-native';
+import {KeyboardAvoidingView, Text, TouchableOpacity} from 'react-native';
 import {
   deleteAlertsForWalletThunk,
   fetchSubscriptionsThunk,
@@ -98,6 +98,7 @@ jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('components/DokRadioButton', () => 'Radio');
 jest.mock('components/ModalHideWalletConfirm', () => 'ConfirmModal');
 jest.mock('components/DokSafeAreaView', () => ({DokSafeAreaView: 'SafeArea'}));
+jest.mock('hooks/useKeyboardOffset', () => ({useKeyboardOffset: () => 113}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({theme: {}}),
 }));
@@ -118,6 +119,10 @@ const hide = async () => {
     );
   });
   const {root} = screen;
+  // Where the page starts, else the keyboard covers "Save".
+  expect(root.findByType(KeyboardAvoidingView).props).toMatchObject({
+    keyboardVerticalOffset: 113,
+  });
   await act(async () =>
     root.findAllByType('Switch')[0].props.onValueChange(true),
   );

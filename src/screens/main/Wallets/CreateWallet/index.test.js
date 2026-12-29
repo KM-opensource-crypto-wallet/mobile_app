@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text, TouchableOpacity} from 'react-native';
+import {KeyboardAvoidingView, Text, TouchableOpacity} from 'react-native';
 import {deleteAlertsForWalletThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
 import {Formik} from 'formik';
@@ -66,6 +66,7 @@ jest.mock('components/ThemedIcon', () => 'Icon');
 jest.mock('components/ModalDelete', () => 'ModalDelete');
 jest.mock('components/Spinner', () => 'Spinner');
 jest.mock('components/DokSafeAreaView', () => ({DokSafeAreaView: 'SafeArea'}));
+jest.mock('hooks/useKeyboardOffset', () => ({useKeyboardOffset: () => 113}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({theme: {}}),
 }));
@@ -172,4 +173,17 @@ it('does not stay silent when a key could not be imported', async () => {
     expect.objectContaining({title: 'Wallet not imported'}),
   );
   expect(navigation.reset).not.toHaveBeenCalled();
+});
+
+it('tells the keyboard where the page starts, so "Next" stays above it', async () => {
+  await act(async () => {
+    screen = TestRenderer.create(
+      <CreateWallet
+        navigation={{setOptions: jest.fn()}}
+        route={{params: {}}}
+      />,
+    );
+  });
+  const view = screen.root.findByType(KeyboardAvoidingView);
+  expect(view.props.keyboardVerticalOffset).toBe(113);
 });
