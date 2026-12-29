@@ -54,8 +54,6 @@ import BurgerMenuIcon from 'assets/images/sidebarIcons/BurgerMenu.svg';
 import FilterListIcon from 'assets/images/icons/filter-list.svg';
 import SortMenu from 'components/SortMenu';
 import {MainNavigation} from 'utils/navigation';
-import {TabView, TabBar} from 'react-native-tab-view';
-import {SCREEN_WIDTH} from 'utils/dimensions';
 import Coins from 'components/Coins';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import NewsBottomSheet from 'components/NewsBottomSheet';
@@ -119,18 +117,6 @@ const SORT_LIST = [
   {label: 'Symbol A-Z', value: SORT_OPTIONS.SYMBOL_ASC},
   {label: 'Symbol Z-A', value: SORT_OPTIONS.SYMBOL_DESC},
 ];
-
-const RenderTabBar = props => {
-  const {styles} = props;
-  return (
-    <TabBar
-      {...props}
-      indicatorStyle={styles.indicatorStyle}
-      style={styles.tabBarStyle}
-      labelStyle={styles.tabBarFontStyle}
-    />
-  );
-};
 
 const HomeScreen = ({navigation, route}) => {
   const {theme} = useContext(ThemeContext);
@@ -234,8 +220,6 @@ const HomeScreen = ({navigation, route}) => {
       navigation.navigate('Wallets');
     }
   }, [routeStateData?.navigateToWallets, navigation, dispatch]);
-  const [routes] = React.useState([{key: 'coins', title: 'Coins'}]);
-  const [index, setIndex] = React.useState(0);
   const currentEthereumAddress = useRef(null);
   const messageProccessed = useRef({});
   const conversationNameRef = useRef(conversationName);
@@ -451,15 +435,6 @@ const HomeScreen = ({navigation, route}) => {
     [dispatch],
   );
 
-  const renderScene = useCallback(({route: sceneRoute}) => {
-    switch (sceneRoute.key) {
-      case 'coins':
-        return <Coins />;
-      default:
-        return null;
-    }
-  }, []);
-
   return (
     <>
       <ErrorBoundary
@@ -578,16 +553,7 @@ const HomeScreen = ({navigation, route}) => {
                     </TouchableOpacity>
                   </View>
                 )}
-                <TabView
-                  navigationState={{index, routes}}
-                  renderScene={renderScene}
-                  onIndexChange={setIndex}
-                  initialLayout={{width: SCREEN_WIDTH}}
-                  renderTabBar={props => (
-                    <RenderTabBar {...props} styles={styles} />
-                  )}
-                  lazy={true}
-                />
+                <Coins />
                 <TouchableOpacity
                   style={styles.btn}
                   onPress={() => navigation.navigate('ManageCoins')}>

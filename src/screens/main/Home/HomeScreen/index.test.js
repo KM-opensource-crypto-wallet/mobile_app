@@ -52,7 +52,6 @@ jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));
 jest.mock('react-native-paper', () => ({Portal: 'View', Provider: 'View'}));
-jest.mock('react-native-tab-view', () => ({TabView: 'Tabs'}));
 jest.mock('@react-native-clipboard/clipboard', () => ({}));
 jest.mock('assets/images/sidebarIcons/QRCode.svg', () => 'Icon');
 jest.mock('assets/images/sidebarIcons/BurgerMenu.svg', () => 'Icon');
@@ -108,6 +107,10 @@ beforeEach(async () => {
 afterEach(() => act(() => screen.unmount()));
 
 const network = isConnected => act(async () => mockOnNetwork({isConnected}));
+
+it('the coins are shown', () => {
+  expect(screen.root.findAllByType('Coins')).toHaveLength(1);
+});
 
 it.each([
   ['a balance', 'isBalanceUnread'],
