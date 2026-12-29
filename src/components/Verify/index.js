@@ -113,7 +113,7 @@ export const Verify = ({route, navigation}) => {
             Verify that you`ve stored seed phrase.
           </Text>
           <Text style={styles.text}>
-            Enter the correct words of you seed phrase below.
+            Enter the correct words of your seed phrase below.
           </Text>
           <View style={{...styles.wordsList, marginTop: isIpad ? 50 : 0}}>
             {list.map((item, index) => (

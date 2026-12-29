@@ -410,7 +410,7 @@ const LoginComponent = ({onClose, visible}) => {
                     setModal(true);
                   }}>
                   <Text style={styles.resetText}>
-                    Reset your wallet by using you seed phrase
+                    Reset your wallet by using your seed phrase
                   </Text>
                 </TouchableOpacity>
               </View>
