@@ -6,8 +6,9 @@
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert, TouchableOpacity} from 'react-native';
+import {Alert, Text, TouchableOpacity} from 'react-native';
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
+import {openInAppBrowser} from 'utils/inAppBrowser';
 import {OTC2Screen} from './index';
 
 jest.mock('react-redux', () => ({useSelector: selector => selector()}));
@@ -29,7 +30,9 @@ jest.mock('components/CurrencyOptionItem', () => () => null);
 jest.mock('components/CryptoRadioButton', () => 'Radio');
 jest.mock('components/CryptoCheckbox', () => 'Checkbox');
 jest.mock('utils/common', () => ({inAppBrowserOptions: {}}));
-jest.mock('utils/inAppBrowser', () => ({openInAppBrowser: jest.fn()}));
+jest.mock('utils/inAppBrowser', () => ({
+  openInAppBrowser: jest.fn(async () => {}),
+}));
 jest.mock('react-native-keyboard-aware-scroll-view', () => ({
   KeyboardAwareScrollView: ({children}) => children,
 }));
@@ -97,4 +100,16 @@ it('takes one request at a time', async () => {
   });
   expect(submitButton().props.disabled).toBe(true);
   await act(async () => answer({status: 200}));
+});
+
+it('names the provider and opens its terms and risk pages', () => {
+  const texts = screen.root
+    .findAllByType(Text)
+    .map(({props}) => props.children);
+  expect(texts).toContain('This service is provided by kimelexchange.com.');
+  screen.root.findAllByType('Checkbox').forEach(({props}) => props.onPress());
+  expect(openInAppBrowser.mock.calls.map(([url]) => url)).toEqual([
+    'https://www.kimelexchange.com/terms',
+    'https://www.kimelexchange.com/risk-disclosure',
+  ]);
 });

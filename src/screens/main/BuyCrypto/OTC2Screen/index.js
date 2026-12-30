@@ -230,7 +230,7 @@ export const OTC2Screen = ({navigation, route}) => {
           />
         </View>
         <Text style={styles.textStyle}>
-          {'This service is provided by ozaraglobal.com.'}
+          {'This service is provided by kimelexchange.com.'}
         </Text>
         <CryptoCheckbox
           setTermsCheck={isChecked => {
@@ -243,7 +243,7 @@ export const OTC2Screen = ({navigation, route}) => {
           title={'terms and conditions'}
           onPress={() => {
             openInAppBrowser(
-              'https://ozaraglobal.com/terms.php',
+              'https://www.kimelexchange.com/terms',
               inAppBrowserOptions,
             ).then();
           }}
@@ -259,7 +259,7 @@ export const OTC2Screen = ({navigation, route}) => {
           title={'Risk disclaimer'}
           onPress={() => {
             openInAppBrowser(
-              'https://ozaraglobal.com/policy.php',
+              'https://www.kimelexchange.com/risk-disclosure',
               inAppBrowserOptions,
             ).then();
           }}
