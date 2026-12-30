@@ -4,9 +4,20 @@ All notable changes to the iOS and Android apps built from this repository are l
 
 Entries are grouped by the month the change was merged into `main`, with a link to its pull request. Store version numbers are set at build time by Codemagic (`codemagic.yaml`); each store release includes every change merged before its build.
 
+Since 29 December 2026 every release build has its own tag, named after the app, platform, version and build number, for example `kimlwallet-ios-v0.0.46-build1`. The tag holds exactly the code of that build; see [Releases](https://github.com/KM-opensource-crypto-wallet/mobile_app/releases).
+
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12
+
+Builds of 29 December 2026, with every change listed below:
+
+| App | Version | Build | Tag |
+| --- | --- | --- | --- |
+| Dok Wallet Android | 3.47 | 10337 | `dokwallet-android-v3.47-build10337` |
+| Dok Wallet iOS | 2.64 | 1 | `dokwallet-ios-v2.64-build1` |
+| KIML Wallet Android | 0.0.64 | 116 | `kimlwallet-android-v0.0.64-build116` |
+| KIML Wallet iOS | 0.0.46 | 1 | `kimlwallet-ios-v0.0.46-build1` |
 
 ### Added
 - Contacts can be saved for XRP, THORChain, Cardano and Robinhood, and a contact can have a memo or tag on networks that use one. It is taken from a scanned code and filled in when the contact is chosen ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
