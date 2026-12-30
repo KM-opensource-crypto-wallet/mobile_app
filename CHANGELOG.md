@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12
 
-Builds of 29 December 2026, with every change listed below:
+Builds of 29 December 2026, with every change listed below except those of [#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171):
 
 | App | Version | Build | Tag |
 | --- | --- | --- | --- |
