@@ -47,8 +47,8 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 ### Fixed
 - The OTC page names kimelexchange.com as the provider and links to its terms and risk disclosure ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - An address that consists of zeros only is refused as a receiver on EVM networks, Tron, Solana, Stellar, TON and Aptos ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
-- A swap on an EVM network is never signed with a higher gas limit than the one behind the confirmed fee; if that is too tight, nothing is sent and the new fee is shown ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
-- Restoring a backup: a token is recognised by its contract, and every wallet keeps its keys ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- A swap on an EVM network is never signed with a higher gas limit than the one behind the confirmed fee; if that is too tight, nothing is sent and the page asks for the new fee ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Restoring a backup: a token is recognised by its contract, a wallet that is in it twice comes back once, and every wallet keeps its keys ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - Bitcoin Cash payments work when the wallet also holds a coin with a CashToken ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - Turning off extra addresses for EVM, Solana and Tron no longer changes the chosen Bitcoin address ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - The note about hidden wallets and Google Drive says that an earlier backup can still have the wallet ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
