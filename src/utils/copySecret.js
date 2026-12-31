@@ -25,6 +25,10 @@ export const getSecretCopiedNote = () => {
 // The one copied key that is waiting to be removed: {secret, expiresAt, timer}.
 let pending = null;
 let appStateSubscription = null;
+let newestCopy = 0;
+// The app's own method answers at once. Later than this the user can have
+// copied something else.
+const FALLBACK_LIMIT_MS = 1000;
 
 // The app's own method keeps the key on this device and out of previews
 // (CustomMethods.swift, NativeKeygenModule.java). Older builds do not have it.
@@ -34,9 +38,13 @@ const writeClipboard = text => {
     Clipboard.setString(text);
     return;
   }
-  native
-    .setSecretClipboard(text, SECRET_CLIPBOARD_SECONDS)
-    .catch(() => Clipboard.setString(text));
+  const copy = ++newestCopy;
+  const startedAt = Date.now();
+  native.setSecretClipboard(text, SECRET_CLIPBOARD_SECONDS).catch(() => {
+    if (copy === newestCopy && Date.now() - startedAt < FALLBACK_LIMIT_MS) {
+      Clipboard.setString(text);
+    }
+  });
 };
 
 const removeExpiredSecret = async () => {

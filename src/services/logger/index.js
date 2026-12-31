@@ -72,11 +72,13 @@ const compact = attrs => {
 // one for every request. An entry that cannot be filtered is left out: an error
 // thrown here would lose the whole report.
 const filterBreadcrumbs = breadcrumbs =>
-  breadcrumbs.filter(breadcrumb => {
+  breadcrumbs.flatMap(breadcrumb => {
     try {
-      return breadcrumb.type !== 'http' && beforeBreadcrumb(breadcrumb);
+      return breadcrumb.type === 'http'
+        ? []
+        : beforeBreadcrumb(breadcrumb) ?? [];
     } catch (e) {
-      return false;
+      return [];
     }
   });
 
@@ -107,7 +109,26 @@ const beforeSend = event => {
   return event;
 };
 
-const beforeBreadcrumb = breadcrumb => {
+// Entries of touches. Beside the names of elements they can have a label, and a
+// label can hold what is on the screen.
+const TOUCH_CATEGORIES = new Set(['touch', 'ui.click', 'ui.multiClick']);
+const keepElementNames = breadcrumb => {
+  const path = (
+    Array.isArray(breadcrumb.data?.path) ? breadcrumb.data.path : []
+  )
+    .filter(item => item?.name)
+    .map(({name, element, file}) => ({name, element, file}));
+  return {
+    ...breadcrumb,
+    message: `Touch event within element: ${path[0]?.name ?? 'unknown'}`,
+    data: {path},
+  };
+};
+
+const beforeBreadcrumb = original => {
+  const breadcrumb = TOUCH_CATEGORIES.has(original.category)
+    ? keepElementNames(original)
+    : original;
   if (
     breadcrumb.category === 'console' &&
     !CONSOLE_BREADCRUMB_LEVELS.has(breadcrumb.level)
@@ -136,7 +157,7 @@ const beforeSendLog = log => {
 };
 
 // Sentry notes what was touched before an error: names of elements only, text
-// from the screen never belongs into a report.
+// from the screen never belongs into a report (keepElementNames has the labels).
 export const wrapApp = App =>
   Sentry.wrap(App, {touchEventBoundaryProps: {extractTextFromChildren: false}});
 

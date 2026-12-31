@@ -234,6 +234,44 @@ describe('Bitcoin', () => {
   });
 });
 
+// The signer works the fee out again and refuses one that is higher.
+it.each([
+  ['the fee on the screen', {state: 'ready', fee: {feeUnits: '1420'}}, '1420'],
+  ['no fee when none is known', {state: 'failed', fee: null}, undefined],
+])('gives the signer of Tezos %s', async (_name, networkFee, expected) => {
+  walletConnect.mockClear();
+  const account = 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb';
+  const screen = await open({
+    method: 'tezos_send',
+    params: {
+      account,
+      operations: [
+        {
+          kind: 'transaction',
+          amount: '1000000',
+          destination: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
+        },
+      ],
+    },
+    walletData: {
+      ...bitcoin,
+      key: 'tezos:mainnet',
+      chain_name: 'tezos',
+      chain_display_name: 'Tezos',
+      symbol: 'XTZ',
+      name: 'Tezos',
+      decimal: 6,
+      address: account,
+      privateKey: 'key-0',
+    },
+    networkFee,
+  });
+  await act(async () =>
+    screen.root.findByType('ConfirmModal').props.onSuccess(),
+  );
+  expect(walletConnect.mock.calls[0][0].shownFeeUnits).toBe(expected);
+});
+
 describe('an EVM transaction the wallet cannot pay for', () => {
   const TICK = 'I understand the risk and want to continue';
   const request = method =>
@@ -278,6 +316,7 @@ describe('an EVM transaction the wallet cannot pay for', () => {
     expect(walletConnect.mock.calls[0][0].shownEvmFee).toEqual({
       gasLimit: '21000',
       maxPriceWei: '3000000000',
+      tipWei: null,
     });
   });
 

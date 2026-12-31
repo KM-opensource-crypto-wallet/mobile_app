@@ -152,6 +152,33 @@ describe('copySecret', () => {
       await flush();
       expect(mockState.clipboard).toBe('');
     });
+
+    it('an answer that comes late changes nothing any more', async () => {
+      const second = '0x' + '22'.repeat(32);
+      const refusals = [];
+      const {copySecret} = loadNative(
+        () =>
+          new Promise((resolve, reject) => {
+            refusals.push(() => reject(new Error('refused')));
+          }),
+      );
+      // A second key was copied meanwhile.
+      copySecret(KEY);
+      copySecret(second);
+      refusals[1]();
+      await flush();
+      expect(mockState.clipboard).toBe(second);
+      refusals[0]();
+      await flush();
+      expect(mockState.clipboard).toBe(second);
+      // An address was copied meanwhile.
+      copySecret(KEY);
+      jest.advanceTimersByTime(3000);
+      mockState.clipboard = 'an address copied later';
+      refusals[2]();
+      await flush();
+      expect(mockState.clipboard).toBe('an address copied later');
+    });
   });
 
   it('says on Android that the app must stay open until then', () => {

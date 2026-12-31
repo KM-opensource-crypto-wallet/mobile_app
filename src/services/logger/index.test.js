@@ -198,6 +198,47 @@ describe('breadcrumbs of an error report', () => {
     expect(enableNetworkBreadcrumbs).toBe(false);
   });
 
+  it('notes of a touch only the names of elements', async () => {
+    const {beforeSend, beforeBreadcrumb} = await options();
+    const touch = category => ({
+      category,
+      type: 'user',
+      message: 'Touch event within element: My savings',
+      data: {
+        clickCount: 3,
+        node: {name: 'Row', label: 'My savings'},
+        path: [
+          {label: 'My savings'},
+          {name: 'Row', label: 'My savings', element: 'View', file: 'Row.js'},
+          {name: 'List', label: 'savings'},
+        ],
+      },
+    });
+    for (const category of ['touch', 'ui.click', 'ui.multiClick']) {
+      const noted = {
+        category,
+        type: 'user',
+        message: 'Touch event within element: Row',
+        data: {
+          path: [
+            {name: 'Row', element: 'View', file: 'Row.js'},
+            {name: 'List'},
+          ],
+        },
+      };
+      expect(beforeBreadcrumb(touch(category))).toEqual(noted);
+      // The native part adds its own later.
+      expect(beforeSend({breadcrumbs: [touch(category)]}).breadcrumbs).toEqual([
+        noted,
+      ]);
+      expect(beforeBreadcrumb({category, message: 'My savings'})).toEqual({
+        category,
+        message: 'Touch event within element: unknown',
+        data: {path: []},
+      });
+    }
+  });
+
   it('a report still goes out when an entry cannot be filtered', async () => {
     const {beforeSend} = await options();
     const broken = {
