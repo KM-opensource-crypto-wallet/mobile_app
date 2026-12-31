@@ -8,6 +8,7 @@
 import React from 'react';
 import {act, create} from 'react-test-renderer';
 import Toasts from 'components/Toasts';
+import {closeWalletToasts} from 'utils/toast';
 
 const mockToast = jest.fn(() => null);
 jest.mock('react-native-toast-message', () => ({
@@ -20,6 +21,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0}),
 }));
 jest.mock('components/RpcErrorToast', () => 'RpcErrorToast');
+jest.mock('services/logger', () => ({addBreadcrumb: jest.fn()}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));
@@ -59,3 +61,36 @@ describe.each(['progressToast', 'successToast', 'errorToast', 'warningToast'])(
     });
   },
 );
+
+// The lock has toasts of its own on top, so each message closes itself.
+describe('a message of a wallet that can hide itself', () => {
+  const show = (props, hide) => {
+    act(() => {
+      create(<Toasts />);
+    });
+    const {config} = mockToast.mock.calls.at(-1)[0];
+    let tree;
+    act(() => {
+      tree = create(config.warningToast({text1: TITLE, props, hide}));
+    });
+    return tree;
+  };
+
+  it('closes when the wallet is not open any more', () => {
+    const hide = jest.fn();
+    show({walletClientId: 'b'}, hide);
+    closeWalletToasts({except: ['a', 'b']});
+    expect(hide).not.toHaveBeenCalled();
+    closeWalletToasts({except: ['a']});
+    expect(hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves other messages alone, also one that took its place', () => {
+    const hide = jest.fn();
+    show({}, hide);
+    const tree = show({walletClientId: 'b'}, hide);
+    act(() => tree.unmount());
+    closeWalletToasts({except: []});
+    expect(hide).not.toHaveBeenCalled();
+  });
+});

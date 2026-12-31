@@ -6,6 +6,25 @@ const TOAST_BREADCRUMB_LEVEL = {
   warningToast: 'warning',
 };
 
+// The messages on the screen that belong to one wallet: how to close them
+// (components/Toasts) and whose they are.
+const walletToasts = new Map();
+
+/** A message with `props.walletClientId` is there. Returns how to forget it. */
+export const addWalletToast = (hide, walletClientId) => {
+  walletToasts.set(hide, walletClientId);
+  return () => walletToasts.delete(hide);
+};
+
+/** Closes the messages of all wallets but these (security/vaultSync). */
+export const closeWalletToasts = ({except}) => {
+  walletToasts.forEach((walletClientId, hide) => {
+    if (!except.includes(walletClientId)) {
+      hide();
+    }
+  });
+};
+
 // `isMessagePrivate`: the message names something of the user (a wallet name)
 // and stays out of the reports.
 export const showToast = ({

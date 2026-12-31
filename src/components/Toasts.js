@@ -1,4 +1,4 @@
-import React, {useContext} from 'react';
+import React, {useContext, useEffect} from 'react';
 import Toast from 'react-native-toast-message';
 import {
   View,
@@ -12,6 +12,14 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import IoniconsIcon from 'react-native-vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import RpcErrorToast from 'components/RpcErrorToast';
+import {addWalletToast} from 'utils/toast';
+
+// Closes the message with its wallet. By its own `hide`: `Toast.hide` closes
+// the newest message, which can be one of the lock.
+const CloseWithWallet = ({hide, walletClientId}) => {
+  useEffect(() => addWalletToast(hide, walletClientId), [hide, walletClientId]);
+  return null;
+};
 
 // The toast grows with its text. The message has a limit because some network
 // errors are hundreds of characters long and would cover the screen.
@@ -129,8 +137,11 @@ const toastConfig = theme => {
         <View style={myStyles.errorBottomBorder} />
       </View>
     ),
-    warningToast: ({text1, text2, props}) => (
+    warningToast: ({text1, text2, props, hide}) => (
       <View style={myStyles.progressView}>
+        {!!props?.walletClientId && (
+          <CloseWithWallet hide={hide} walletClientId={props.walletClientId} />
+        )}
         <TouchableOpacity
           hitSlop={{top: 6, bottom: 8, left: 8, right: 8}}
           style={myStyles.closeIconStyle}
