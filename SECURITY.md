@@ -63,12 +63,10 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 
 - Calls to our API carry Apple App Attest (iOS) or Google Play Integrity (Android) proof that they come from a genuine copy of the app.
 
-### Error reports
+### No tracking
 
-- Crash and error reports are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts only after the user agrees; from then on it starts as the app launches, so errors during startup are reported too. The choice can be changed in Settings at any time; turning reports off stops Sentry. "Delete Account" in the menu also clears the choice, and the app asks again.
-- Before anything is sent, reports are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and wallet addresses.
-- A report carries the Support ID shown in Contact Us, so that we can find it when you write to us. The transaction ID of a payment is included only when the payment failed.
-- The filter looks for the known forms of phrases, keys and addresses. It is a second line of defense, because a value in a form it does not know would get through.
+- The app has no error reporting, no analytics and no usage statistics, and a released version writes nothing into the log of the phone. Errors are not reported to us: if something fails, please write to us.
+- OneSignal and, on Android, Google's Firebase deliver transaction notifications. Both run only while you have such a notification.
 
 ### Limits
 

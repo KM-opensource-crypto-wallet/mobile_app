@@ -14,7 +14,7 @@ import {
   addPendingAlertOwners,
   removePendingAlertOwners,
 } from 'utils/pendingAlertDeletion';
-import {addBreadcrumb, captureError, setUserContext} from 'services/logger';
+import {addBreadcrumb, captureError} from 'services/logger';
 
 const WAIT_FOR_NETWORK_MS = 5000;
 
@@ -80,14 +80,12 @@ const wipeAndRestart = async ({dispatch, reason}) => {
   await bestEffort('walletconnect', () =>
     disconnectAllWalletConnectSessions({timeoutMs: WAIT_FOR_NETWORK_MS}),
   );
-  // The install id is about to be discarded; stop attributing events.
-  setUserContext(null);
   dispatch(resetWallet());
   // resetWallet removed every scheduled payment: cancel their reminders.
   await bestEffort('scheduled_payments', () =>
     dispatch(syncScheduledPaymentNotifications()),
   );
-  await bestEffort('onesignal', async () => logoutOneSignal());
+  await bestEffort('onesignal', () => logoutOneSignal());
   await bestEffort('google_sign_out', () => googleDrive.googleSignOut());
   // Redux keys, the MMKV file and its key, the vault, the legacy blob and
   // WalletConnect's storage. Failures are reported inside.

@@ -79,11 +79,6 @@ body:
     attributes:
       label: Screenshots or recordings
       description: Hide balances and addresses you do not want to make public.
-  - type: input
-    id: support-id
-    attributes:
-      label: Support ID
-      description: Optional. Menu > Contact Us, tap the Support ID to copy it. It lets us find the app's error reports for your device.
   - type: textarea
     id: logs
     attributes:

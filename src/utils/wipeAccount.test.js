@@ -64,7 +64,6 @@ jest.mock('utils/onesignal', () => ({
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
-  setUserContext: jest.fn(),
 }));
 
 import {wipeAccountAndRestart} from 'utils/wipeAccount';

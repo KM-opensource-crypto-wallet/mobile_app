@@ -3,6 +3,7 @@ import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import RNBootSplash
+import OneSignalFramework
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -10,6 +11,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   var reactNativeDelegate: ReactNativeDelegate?
   var reactNativeFactory: RCTReactNativeFactory?
+
+  // OneSignal's library starts itself before didFinishLaunching, with an app id
+  // it saved earlier (in several places). Only a user who has a transaction
+  // notification needs that, because a tapped push would be lost otherwise;
+  // utils/onesignal.js sets the mark. For all others that start is dropped: it
+  // names no app id, while the start by our own code always names it.
+  private static func dropOneSignalsOwnStart() {
+    let selector = #selector(OneSignal.initialize(_:withLaunchOptions:))
+    guard let method = class_getClassMethod(OneSignal.self, selector) else { return }
+    typealias Start = @convention(c) (AnyClass, Selector, NSString?, NSDictionary?) -> Void
+    let start = unsafeBitCast(method_getImplementation(method), to: Start.self)
+    let startIfNamed: @convention(block) (AnyClass, NSString?, NSDictionary?) -> Void = {
+      type, appId, options in
+      if appId != nil { start(type, selector, appId, options) }
+    }
+    method_setImplementation(method, imp_implementationWithBlock(startIfNamed))
+  }
+
+  override init() {
+    super.init()
+    if !UserDefaults.standard.bool(forKey: "oneSignalInUse") {
+      Self.dropOneSignalsOwnStart()
+    }
+  }
 
   func application(
     _ application: UIApplication,

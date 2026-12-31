@@ -7,12 +7,14 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import Main from 'components/main';
+import * as oneSignal from 'utils/onesignal';
 
 const mockState = {
   // The spinner is on.
   auth: {loading: true, hasAccount: true},
-  settings: {errorReporting: null},
+  settings: {},
   walletConnect: {isReduxStoreLoaded: false},
+  notificationAlerts: {notificationAlerts: []},
 };
 let mockBlock = null;
 const mockNotification = {
@@ -38,7 +40,6 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
-    getMasterClientId: () => 'install',
     hasWalletConnectSessions: () => false,
   }),
 );
@@ -52,9 +53,11 @@ jest.mock('utils/navigation', () => ({
   MainNavigation: {getCurrentRouteName: () => 'Home'},
 }));
 jest.mock('utils/onesignal', () => ({
-  setupOneSignal: () => {},
-  addNotificationClickListener: () => {},
-  removeNotificationClickListener: () => {},
+  setupOneSignal: jest.fn(),
+  initOneSignal: jest.fn(),
+  stopOneSignal: jest.fn(),
+  addNotificationClickListener: jest.fn(),
+  removeNotificationClickListener: jest.fn(),
 }));
 jest.mock('utils/inAppBrowser', () => ({}));
 jest.mock('utils/pushLink', () => ({}));
@@ -75,7 +78,6 @@ jest.mock('@gorhom/bottom-sheet', () => ({BottomSheetModalProvider: 'Sheets'}));
 jest.mock('react-native-popup-menu', () => ({MenuProvider: 'Menus'}));
 jest.mock('react-native-safe-area-context', () => ({}));
 jest.mock('components/LoginModal', () => 'LockWindow');
-jest.mock('components/ModalErrorReporting', () => 'ReportsWindow');
 jest.mock('components/CoinSyncWidget', () => 'ScanButton');
 jest.mock('components/Spinner', () => 'Spinner');
 jest.mock('components/UpdateRequired', () => 'UpdateRequired');
@@ -94,6 +96,8 @@ beforeEach(async () => {
   // The start waits two seconds before it cleans up.
   jest.useFakeTimers();
   mockBlock = null;
+  mockState.notificationAlerts = {notificationAlerts: []};
+  jest.clearAllMocks();
   await act(async () => {
     main = TestRenderer.create(<Main />);
   });
@@ -105,7 +109,6 @@ it.each([
   ['the disabled page', 'Disabled', {isUpdate: false}],
 ])('nothing of the app stays beside %s', async (_, page, block) => {
   expect(onScreen()).toEqual(['Pages', 'ScanButton', 'Spinner']);
-  expect(isWindowOpen('ReportsWindow')).toBe(true);
   await show(block);
   expect(onScreen()).toEqual([page]);
 });
@@ -115,4 +118,26 @@ it('no second sign-in lies over the first one after a block', async () => {
   await show({isUpdate: true});
   await show(null);
   expect(isWindowOpen('LockWindow')).toBe(false);
+});
+
+// It collects data about the phone as soon as it runs.
+it('OneSignal runs only while there is a transaction notification', async () => {
+  const setAlerts = async alerts => {
+    mockState.notificationAlerts = {notificationAlerts: alerts};
+    await show(null);
+  };
+  expect(oneSignal.setupOneSignal).not.toHaveBeenCalled();
+  // Its native part would throw on Android before it was started.
+  expect(oneSignal.addNotificationClickListener).not.toHaveBeenCalled();
+  expect(oneSignal.stopOneSignal).toHaveBeenCalledTimes(1);
+
+  await setAlerts([{id: 'a'}]);
+  expect(oneSignal.setupOneSignal).toHaveBeenCalledTimes(1);
+  expect(oneSignal.addNotificationClickListener).toHaveBeenCalledTimes(1);
+  await setAlerts([{id: 'a'}, {id: 'b'}]);
+  expect(oneSignal.setupOneSignal).toHaveBeenCalledTimes(1);
+
+  await setAlerts([]);
+  expect(oneSignal.removeNotificationClickListener).toHaveBeenCalledTimes(1);
+  expect(oneSignal.stopOneSignal).toHaveBeenCalledTimes(2);
 });

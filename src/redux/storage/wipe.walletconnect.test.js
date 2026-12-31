@@ -12,10 +12,12 @@ jest.mock('react-native-fs', () => ({
   mkdir: jest.fn(async () => {}),
   moveFile: jest.fn(async () => {}),
 }));
+jest.mock('redux/storage/oldReports', () => ({
+  removeOldReports: jest.fn(async () => {}),
+}));
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
-  clearErrorReportingChoice: jest.fn(),
   logger: {
     debug: jest.fn(),
     info: jest.fn(),

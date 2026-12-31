@@ -1,6 +1,24 @@
+import {NativeModules, Settings} from 'react-native';
 import {LogLevel, OneSignal} from 'react-native-onesignal';
 import {v4} from 'uuid';
 import {ONESIGNAL_APP_ID} from 'utils/wlData';
+import {IS_IOS} from 'utils/dimensions';
+
+/*
+ * OneSignal collects data about the phone as soon as it runs. So it runs only
+ * for a user who has a transaction notification (components/main.js), or who
+ * is saving the first one.
+ *
+ * Its libraries also start without us, once they have saved the app id:
+ * - iPhone: at every launch. AppDelegate.swift drops that start unless the mark
+ *   below is set.
+ * - Android: after a restart of the phone, after an update, in the background
+ *   and when a push arrives. The parts that do this are switched on and off
+ *   here (setOneSignalReceivers). The consent alone is not enough: without it
+ *   the library sends nothing, but it still asks its server for its settings
+ *   and names the phone.
+ */
+const IN_USE_KEY = 'oneSignalInUse';
 
 let _initialized = false;
 
@@ -8,15 +26,29 @@ let _initialized = false;
 const ID_WAIT_TRIES = 10;
 const ID_WAIT_MS = 500;
 
+const setInUse = isInUse => {
+  if (IS_IOS) {
+    Settings.set({[IN_USE_KEY]: isInUse});
+  } else {
+    NativeModules.NativeKeygen?.setOneSignalReceivers?.(isInUse)?.catch(error =>
+      console.error('OneSignal receivers error:', error),
+    );
+  }
+  OneSignal.setConsentGiven(isInUse);
+};
+
 export const setupOneSignal = () => {
-  if (!ONESIGNAL_APP_ID || _initialized) {
+  if (!ONESIGNAL_APP_ID) {
+    return;
+  }
+  OneSignal.setConsentRequired(true);
+  setInUse(true);
+  if (_initialized) {
     return;
   }
   if (__DEV__) {
     OneSignal.Debug.setLogLevel(LogLevel.Verbose);
   }
-  // Android is initialized natively in MainApplication.kt via initWithContext.
-  // iOS has no native init, so initialize() must be called from JS.
   OneSignal.initialize(ONESIGNAL_APP_ID);
   OneSignal.Notifications.addEventListener('foregroundWillDisplay', event => {
     event.getNotification().display();
@@ -24,10 +56,17 @@ export const setupOneSignal = () => {
   _initialized = true;
 };
 
-const waitForOnesignalId = async () => {
+/** Nobody uses it (any more): nothing is sent, and the next start is without it. */
+export const stopOneSignal = () => {
+  if (ONESIGNAL_APP_ID) {
+    setInUse(false);
+  }
+};
+
+const waitForOnesignalId = async oldId => {
   for (let i = 0; i < ID_WAIT_TRIES; i++) {
     const id = await OneSignal.User.getOnesignalId();
-    if (id) {
+    if (id && id !== oldId) {
       return id;
     }
     await new Promise(resolve => setTimeout(resolve, ID_WAIT_MS));
@@ -54,13 +93,21 @@ export const initOneSignal = async () => {
 // Gives this phone a new OneSignal user, so nothing sent to the old one (the
 // transaction notifications of a removed account) arrives here. logout() alone
 // does nothing for a user without an external id, and we never give OneSignal
-// one: a random id is signed in first.
-export const logoutOneSignal = () => {
-  if (!ONESIGNAL_APP_ID) {
+// one: a random id is signed in first. Without it running, there is no old user.
+export const logoutOneSignal = async () => {
+  if (!ONESIGNAL_APP_ID || !_initialized) {
     return;
   }
-  OneSignal.login(v4());
-  OneSignal.logout();
+  // The emptied list of notifications may have stopped it already.
+  OneSignal.setConsentGiven(true);
+  try {
+    const oldId = await OneSignal.User.getOnesignalId();
+    OneSignal.login(v4());
+    OneSignal.logout();
+    await waitForOnesignalId(oldId);
+  } finally {
+    stopOneSignal();
+  }
 };
 
 export const addNotificationClickListener = callback => {

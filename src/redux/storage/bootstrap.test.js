@@ -33,13 +33,13 @@ import {
   SECURE_STORE_ERROR_CODES,
   SecureStoreError,
 } from 'dok-wallet-blockchain-networks/security/errors';
-import {captureError, clearErrorReportingChoice, logger} from 'services/logger';
+import {captureError, logger} from 'services/logger';
+import {removeOldReports} from 'redux/storage/oldReports';
 import {moveFile} from 'react-native-fs';
 
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
-  clearErrorReportingChoice: jest.fn(),
   logger: {
     debug: jest.fn(),
     info: jest.fn(),
@@ -64,6 +64,9 @@ jest.mock('myWallet/wallet.service', () => ({
 }));
 // The MMKV mock keeps instances in memory: a "file" exists while its instance
 // is registered, and moving it aside unregisters it.
+jest.mock('redux/storage/oldReports', () => ({
+  removeOldReports: jest.fn(async () => {}),
+}));
 jest.mock('react-native-fs', () => {
   const mmkv = jest.requireMock('react-native-mmkv');
   const idOf = path => path.split('/').pop();
@@ -518,7 +521,7 @@ describe('storage bootstrap (mobile)', () => {
           service: LEGACY_KEYCHAIN_SERVICE,
         }),
       ).toBeNull();
-      expect(clearErrorReportingChoice).toHaveBeenCalled();
+      expect(removeOldReports).toHaveBeenCalled();
       expect(isStorageReady()).toBe(false);
 
       // A later bootstrap starts from nothing with a fresh key.

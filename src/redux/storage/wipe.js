@@ -4,7 +4,7 @@
 //
 // Order: purge (stop the persistoid writing) → vault → MMKV file → its key →
 // count of wrong passwords on the restore screen → legacy blob → WalletConnect storage → Lightning connections and their data
-// → ids of the app check → error-report choice. Each step is independent so a
+// → ids of the app check → error reports of older versions. Each step is independent so a
 // failure in one still lets the rest run; errors are collected and the first
 // is rethrown at the end.
 import {deleteMMKV, existsMMKV} from 'react-native-mmkv';
@@ -12,11 +12,7 @@ import {deleteItem} from 'react-native-sensitive-info';
 import {clearRestoreAttempts} from 'security/restoreAttempts';
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
-import {
-  addBreadcrumb,
-  captureError,
-  clearErrorReportingChoice,
-} from 'services/logger';
+import {addBreadcrumb, captureError} from 'services/logger';
 import {Platform} from 'react-native';
 import {exists, unlink} from 'react-native-fs';
 import {clearIntegrityRegistration} from 'utils/apiIntegrity';
@@ -31,6 +27,7 @@ import {
   UNREADABLE_STATE_DIR,
   resetBootstrap,
 } from './bootstrap';
+import {removeOldReports} from './oldReports';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // WalletConnect keeps its sessions and pairings in AsyncStorage under this
@@ -111,8 +108,7 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
     await removeLightningStorage();
   });
   await attempt('appCheck', clearIntegrityRegistration);
-  // The plain copy index.js reads to start Sentry before the store opens.
-  await attempt('errorReporting', clearErrorReportingChoice);
+  await attempt('oldReports', removeOldReports);
 
   addBreadcrumb('storage', 'storage.wiped', {errors: errors.length}, 'info');
   if (errors.length) {

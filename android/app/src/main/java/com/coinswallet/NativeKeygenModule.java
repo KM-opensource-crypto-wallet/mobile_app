@@ -3,8 +3,10 @@ package com.coinswallet;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PersistableBundle;
 import android.util.Log;
@@ -12,6 +14,10 @@ import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.Promise;
+import com.onesignal.core.services.SyncJobService;
+import com.onesignal.notifications.receivers.BootUpReceiver;
+import com.onesignal.notifications.receivers.FCMBroadcastReceiver;
+import com.onesignal.notifications.receivers.UpgradeReceiver;
 import java.nio.charset.StandardCharsets;
 import java.util.Formatter;
 
@@ -165,6 +171,27 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
       promise.resolve(privateKeyHex);
     } catch (Exception e) {
       promise.reject("ERR_UNEXPECTED_EXCEPTION", e);
+    }
+  }
+
+  // The parts that start OneSignal without the app: a push, a restart of the
+  // phone, an update, its background job. Android keeps this over updates.
+  @ReactMethod
+  public void setOneSignalReceivers(boolean enabled, Promise promise) {
+    try {
+      Context context = getReactApplicationContext();
+      for (Class<?> part : new Class<?>[] {
+          FCMBroadcastReceiver.class, BootUpReceiver.class,
+          UpgradeReceiver.class, SyncJobService.class}) {
+        context.getPackageManager().setComponentEnabledSetting(
+            new ComponentName(context, part),
+            enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP);
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      promise.reject("E_ONESIGNAL_RECEIVERS", e);
     }
   }
 

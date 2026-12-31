@@ -224,7 +224,7 @@ describe('secureStore (react-native-sensitive-info adapter)', () => {
       expect(clearKeychainIntegrityTag).not.toHaveBeenCalled();
     });
 
-    it('logs the repair with key names Sentry does not filter out', async () => {
+    it('logs the repair without the words of a secret', async () => {
       await secureStore.set('vault.dek.password', '{"v":1}');
       moved('vault.dek.password');
       await secureStore.get('vault.dek.password');

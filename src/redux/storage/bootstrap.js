@@ -11,12 +11,12 @@
 //   3. open MMKV (recover-on-error: a damaged file is repaired, not emptied)
 //   4. persist:root2 → per-slice + vault migration when schemaVersion is 0
 //   5. delete the messages the chat of older versions saved
-//   6. report a vault with no account (the store came back empty): an error
+//   6. note a vault with no account (the store came back empty): an error
 //      only when no reinstall explains it
+// Beside it, the files of the error reports of older versions are deleted.
 //
 // Data-loss rule: nothing here ever deletes the vault or an encrypted state
-// file. Every unusual outcome is a Sentry log (`storage.*`), not only a
-// breadcrumb, so it can be traced without an error event.
+// file. Every unusual outcome is logged (`storage.*`).
 //      (the blob is read from the secure store, or on Android from the
 //      pre-RNSI-5 SharedPreferences — see migrateLegacyRoot2.readLegacyRoot)
 //
@@ -32,6 +32,7 @@ import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {base64Encode} from 'dok-wallet-blockchain-networks/security/bytes';
 import {SECURE_STORE_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
+import {removeOldReports} from './oldReports';
 
 export const STATE_MMKV_ID = 'dok.state';
 
@@ -84,10 +85,7 @@ const openStateStore = encryptionKey =>
 const STATE_DIR = `${DocumentDirectoryPath}/mmkv`;
 export const UNREADABLE_STATE_DIR = `${DocumentDirectoryPath}/mmkv-unreadable`;
 
-/**
- * Logs every storage incident as a Sentry log (searchable without an error
- * event) and as a breadcrumb for the next error report.
- */
+/** Logs every storage incident. */
 const report = (event, data = {}, level = 'warn') => {
   addBreadcrumb('storage', event, data, level === 'warn' ? 'warning' : level);
   logger[level](event, {context, ...data});
@@ -194,8 +192,7 @@ export const confirmAccountStored = async () => {
  * A vault with no account means the state store came back empty while the
  * keys survived. After a reinstall that is expected (RestoreFromDevice offers
  * the kept vault) and only logged. Without one it is the case that used to end
- * in onboarding and a new vault over the old one: reported as an error so it
- * reaches Sentry with breadcrumbs (DOKWALLET-Q was reinstalls only).
+ * in onboarding and a new vault over the old one: logged as an error.
  */
 const reportVaultWithoutAccount = async (mmkv, reinstalled) => {
   if (persistedHasAccount(mmkv) || !(await vault.hasVault())) {
@@ -261,6 +258,10 @@ const removeOldChat = mmkv => {
 const run = async () => {
   const startedAt = Date.now();
   lastRunContext = context;
+  // The start does not wait for it; what is left is tried again next time.
+  removeOldReports().catch(error =>
+    captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}}),
+  );
   const reinstalled = await detectReinstall();
   const key = await getOrCreateMmkvKey();
   const mmkv = openStateStore(key);

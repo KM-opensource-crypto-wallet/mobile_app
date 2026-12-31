@@ -33,7 +33,6 @@ Chain integrations live in the [`blockchains`](https://github.com/KM-opensource-
 | Storage | `react-native-mmkv` (AES-256), `react-native-sensitive-info` (Keychain / Keystore) |
 | Crypto | `react-native-quick-crypto`, TrustWalletCore (native key derivation) |
 | Camera | `react-native-vision-camera` |
-| Error reporting | Sentry |
 
 ## Requirements
 
@@ -75,7 +74,7 @@ For local Android builds set `android:usesCleartextTraffic="true"` in both `andr
 
 ### Environment variables
 
-All configuration comes from `.env` (see `.env.example` for the full list with comments). Values are inlined at bundle time by `react-native-dotenv`. The backend URL, WalletConnect project ids, OneSignal, Sentry DSNs and the secure-storage keychain names are all configured there. Firebase config files (`google-services.json`, `GoogleService-Info.plist`) are not committed; add your own or run `yarn setup:google-services` if you have access to the private config repo.
+All configuration comes from `.env` (see `.env.example` for the full list with comments). Values are inlined at bundle time by `react-native-dotenv`. The backend URL, WalletConnect project ids, OneSignal and the secure-storage keychain names are all configured there. Firebase config files (`google-services.json`, `GoogleService-Info.plist`) are not committed; add your own or run `yarn setup:google-services` if you have access to the private config repo.
 
 ## Scripts
 
@@ -116,7 +115,7 @@ src/
 ├── routers/       # Navigation
 ├── screens/       # auth/ and main/ screens
 ├── security/      # Vault crypto and secure store adapters
-├── services/      # Logger (Sentry) and other app services
+├── services/      # Logger (developer builds only) and other app services
 ├── shims/         # Node polyfills for Hermes
 ├── theme/         # Theming
 └── utils/         # Helpers

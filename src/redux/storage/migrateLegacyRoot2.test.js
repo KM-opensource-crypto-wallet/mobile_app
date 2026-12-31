@@ -533,7 +533,7 @@ describe('migrateLegacyRoot2', () => {
     expect(() => getStateStore()).toThrow();
   });
 
-  it('a failed self-check reports structural diagnostics that survive the Sentry scrubber', async () => {
+  it('a failed self-check gives the place, never a value', async () => {
     const slices = legacySlices();
     // A secret under a field no stripper knows: the migrator must refuse to
     // commit, and the report must say exactly where, without the value.
@@ -560,11 +560,6 @@ describe('migrateLegacyRoot2', () => {
     expect(extra.walletFieldInventory).toEqual(
       expect.arrayContaining(['unknownField', 'coins[*].deriveAddresses']),
     );
-    // What Sentry receives after beforeSend's scrubObject.
-    const {scrubObject} = require('services/logger/scrub');
-    const scrubbed = scrubObject(extra);
-    expect(scrubbed.leakedPathPatterns).toEqual(extra.leakedPathPatterns);
-    expect(scrubbed.walletFieldInventory).toEqual(extra.walletFieldInventory);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(4));
     expect(text).not.toContain(HEX(1));
@@ -575,7 +570,7 @@ describe('migrateLegacyRoot2', () => {
     expect(() => getStateStore()).toThrow();
   });
 
-  it('a secret in a non-wallet slice is reported with diagnostics that survive the Sentry scrubber', async () => {
+  it('a secret in a non-wallet slice is taken out; the note holds no value', async () => {
     const slices = legacySlices();
     // A shape no sanitizer knows: stripped and reported, never a failure.
     slices.settings = {
@@ -599,10 +594,6 @@ describe('migrateLegacyRoot2', () => {
         pathPatterns: ['paymentUrlCoin.PK x1'],
       },
     });
-    // What Sentry receives after beforeSend's scrubObject: the key must not
-    // match the scrubber's /secret/i rule or the whole report disappears.
-    const {scrubObject} = require('services/logger/scrub');
-    expect(scrubObject(extra)).toEqual(extra);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(5));
     expect(text).not.toContain(MNEMONIC);

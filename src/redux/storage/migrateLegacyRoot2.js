@@ -253,9 +253,7 @@ export const migrateLegacyRoot2 = async ({mmkv, context = 'foreground'}) => {
     // data written below is already deep-stripped, so this is a report, never
     // a failure (a hard stop here would strand the user on StorageErrorScreen).
     // Structure only: slice names, key names, normalized path patterns and
-    // counts, never a value. Keyed `residual`, not `residualSecrets`: the
-    // Sentry scrubber drops any key matching /secret/i, so the old name made
-    // beforeSend strip the whole diagnostic and the warning arrived empty.
+    // counts, never a value.
     captureError(new Error('Legacy slices carried secrets outside wallets'), {
       level: 'warning',
       tags: {area: 'storage', op: 'migrate', step: 'sanitize_other_slices'},
@@ -318,9 +316,7 @@ export const migrateLegacyRoot2 = async ({mmkv, context = 'foreground'}) => {
       `Migration self-check failed: ${verification.problems.join('; ')}`,
     );
     // Structure-only diagnostics (normalized path patterns, field inventory,
-    // shape diffs, counts) so the failing path can be read off the event.
-    // String values under neutral keys: Sentry's scrubObject drops keys that
-    // look sensitive.
+    // shape diffs, counts), so the failing path can be read off.
     captureError(error, {
       tags: {area: 'storage', op: 'migrate', step: 'verify'},
       extra: {problems: verification.problems, ...verification.details},

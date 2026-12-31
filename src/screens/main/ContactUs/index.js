@@ -1,4 +1,4 @@
-import React, {useContext, useCallback} from 'react';
+import React, {useContext} from 'react';
 import {
   ScrollView,
   Text,
@@ -6,8 +6,6 @@ import {
   View,
   ImageBackground,
 } from 'react-native';
-import Clipboard from '@react-native-clipboard/clipboard';
-import Toast from 'react-native-toast-message';
 import myStyles from './ContactUsStyles';
 import {ThemeContext} from 'theme/ThemeContext';
 import WalletConnectItem from 'components/WalletConnectItem';
@@ -18,23 +16,12 @@ import {getCryptoProvidersOTC} from 'dok-wallet-blockchain-networks/redux/crypto
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {currencySymbol} from 'data/currency';
 import {openSupportEmail, openSupportTelegram} from 'utils/contactSupport';
-import {getSupportId} from 'services/logger';
 
 const ContactUs = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
   const styles = myStyles(theme);
   const shownOTC = useSelector(getCryptoProvidersOTC);
   const localCurrency = useSelector(getLocalCurrency);
-
-  const supportId = getSupportId();
-
-  const onPressSupportId = useCallback(() => {
-    Clipboard.setString(supportId);
-    Toast.show({
-      type: 'successToast',
-      text1: 'Support ID copied',
-    });
-  }, [supportId]);
 
   return (
     <DokSafeAreaView style={styles.container}>
@@ -59,13 +46,6 @@ const ContactUs = ({navigation}) => {
                 <Text style={styles.buttonTitle}>{'Contact via Telegram'}</Text>
               </TouchableOpacity>
             </>
-          )}
-          {!!supportId && (
-            <TouchableOpacity onPress={onPressSupportId}>
-              <Text style={styles.descriptions}>
-                {`Support ID: ${supportId} (tap to copy)`}
-              </Text>
-            </TouchableOpacity>
           )}
           <View style={styles.borderView} />
           <WalletConnectItem />
