@@ -22,10 +22,13 @@ export const getSecretCopiedNote = () => {
     : note;
 };
 
-// The copied keys that wait to be removed, oldest first: {secret, expiresAt,
-// timer}. More than one only while it is not clear whether the newest one was
-// copied: until then the one before can still be in the clipboard.
+// The copied keys that wait to be removed: {order, secret, expiresAt, timer}.
+// More than one only while it is not clear whether the newest one was copied:
+// until then the one before can still be in the clipboard.
 let pending = [];
+let newestOrder = 0;
+// The newest one that is known to be copied. It took the place of all before.
+let copiedOrder = 0;
 const forget = records => {
   records.forEach(({timer}) => clearTimeout(timer));
   pending = pending.filter(record => !records.includes(record));
@@ -80,8 +83,12 @@ const removeExpiredSecrets = async () => {
     // The clipboard could not be read.
   }
   if (!isDone) {
-    // Tried again when the app comes back to the front.
-    pending = [...expired, ...pending];
+    // Tried again when the app comes back to the front, unless a newer key took
+    // its place meanwhile.
+    pending = [
+      ...expired.filter(({order}) => order >= copiedOrder),
+      ...pending,
+    ];
   }
 };
 
@@ -96,13 +103,14 @@ export const copySecret = async secret => {
   }
   const written = writeClipboard(secret);
   const lifetime = SECRET_CLIPBOARD_SECONDS * 1000;
+  const order = ++newestOrder;
   const copied = {
+    order,
     secret,
     expiresAt: Date.now() + lifetime,
     timer: setTimeout(removeExpiredSecrets, lifetime),
   };
-  const older = pending;
-  pending = [...older, copied];
+  pending = [...pending, copied];
   if (!appStateSubscription) {
     appStateSubscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
@@ -112,8 +120,8 @@ export const copySecret = async secret => {
   }
   const isCopied = await written;
   if (isCopied) {
-    // It took their place in the clipboard.
-    forget(older);
+    copiedOrder = Math.max(copiedOrder, order);
+    forget(pending.filter(record => record.order < order));
   }
   return isCopied;
 };

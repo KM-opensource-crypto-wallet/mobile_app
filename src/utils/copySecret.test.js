@@ -247,6 +247,37 @@ describe('copySecret', () => {
       expect(mockState.clipboard).toBe('');
     });
 
+    // The same key is copied again while the clipboard is read for the first one.
+    it.each(['before', 'after'])(
+      'but a key copied again %s the failure keeps its own 60 seconds',
+      async order => {
+        const loaded = load();
+        const {copySecret, Clipboard} = loaded;
+        let failRead;
+        let copied;
+        await copySecret(KEY);
+        Clipboard.getString.mockImplementationOnce(
+          () => new Promise((_, reject) => (failRead = reject)),
+        );
+        await expire();
+        loaded.native.setSecretClipboard = jest.fn(
+          () => new Promise(resolve => (copied = resolve)),
+        );
+        const again = copySecret(KEY);
+        const steps = [() => copied(), () => failRead(new Error('denied'))];
+        for (const step of order === 'before' ? steps : steps.reverse()) {
+          step();
+          await flush();
+        }
+        expect(await again).toBe(true);
+        delete loaded.native.setSecretClipboard;
+        await comeBack();
+        expect(mockState.clipboard).toBe(KEY);
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(mockState.clipboard).toBe('');
+      },
+    );
+
     it('after a removal that failed late, but not over a newer copy', async () => {
       const loaded = load();
       const {copySecret} = loaded;

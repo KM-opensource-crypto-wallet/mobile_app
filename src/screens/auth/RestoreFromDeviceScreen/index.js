@@ -62,6 +62,8 @@ export const RestoreFromDeviceScreen = ({navigation}) => {
         type: 'successToast',
         title: 'Wallets restored',
         message: restoredMessage(counts),
+        // The paths are named only here: time to write them down.
+        ...(counts.missingAddresses && {autoHide: false}),
       });
       navigation.reset({
         index: 0,
