@@ -165,7 +165,7 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   }
 
   setRestoringFromVault(true);
-  const missingAddresses = [];
+  let hasMissingAddresses = false;
   let saving = false;
   try {
     // Wallets persisted without keys (a restore killed half way) are rebuilt.
@@ -182,8 +182,9 @@ export const restoreFromVault = password => async (dispatch, getState) => {
       const created = await dispatch(
         createWallet({walletName, ...item, isVaultRestore: true}),
       ).unwrap();
-      if (!item.staysHidden) {
-        missingAddresses.push(...(created?.missingAddresses ?? []));
+      // Nothing here says that a hidden wallet exists.
+      if (!item.staysHidden && created?.newStoreWallet?.missingAddresses) {
+        hasMissingAddresses = true;
       }
     }
     // Hidden wallets whose keys are sealed with their code cannot be
@@ -256,8 +257,12 @@ export const restoreFromVault = password => async (dispatch, getState) => {
     captureError(error, {tags: {area: 'storage', op: 'reinstall_marker'}}),
   );
   const wallets = plan.filter(item => !item.staysHidden).length;
-  const counts = {wallets, skipped};
+  const counts = {
+    wallets,
+    skipped,
+    ...(hasMissingAddresses && {hasMissingAddresses}),
+  };
   addBreadcrumb('auth', 'vault.restored', counts);
   logger.info('vault.restored', counts);
-  return {...counts, ...(missingAddresses.length && {missingAddresses})};
+  return counts;
 };

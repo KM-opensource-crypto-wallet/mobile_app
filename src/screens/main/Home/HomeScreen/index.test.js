@@ -57,6 +57,7 @@ jest.mock('components/DokSafeAreaView', () => ({DokSafeAreaView: 'View'}));
 jest.mock('components/ModalQR', () => ({ModalQR: 'Window'}));
 jest.mock('components/VerifyInfo', () => ({VerifyInfoModal: 'Window'}));
 jest.mock('components/ModalBatchDelegation', () => 'Window');
+jest.mock('components/MissingAddressesNotice', () => 'Notice');
 jest.mock('components/NewsBottomSheet', () => 'Window');
 jest.mock('components/SortMenu', () => 'Window');
 jest.mock('components/AddCoins', () => 'Window');

@@ -31,6 +31,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import {VerifyInfoModal} from 'components/VerifyInfo';
+import MissingAddressesNotice from 'components/MissingAddressesNotice';
 import ModalBatchDelegation from 'components/ModalBatchDelegation';
 import {
   getNewsMessage,
@@ -422,6 +423,7 @@ const HomeScreen = ({navigation, route}) => {
                     </TouchableOpacity>
                   </View>
                 )}
+                <MissingAddressesNotice />
                 <Coins />
                 <TouchableOpacity
                   style={styles.btn}
