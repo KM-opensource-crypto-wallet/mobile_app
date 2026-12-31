@@ -184,6 +184,23 @@ describe('onesignal', () => {
     expect(OneSignal.setConsentGiven.mock.calls).toEqual([[true], [false]]);
   });
 
+  // "Delete all data" on the error page: a start that crashed never got to
+  // OneSignal, but the phone still has the user of the old account.
+  it('is started for the new user when only an earlier start used it', async () => {
+    OneSignal.User.getOnesignalId
+      .mockResolvedValueOnce('old')
+      .mockResolvedValue('new');
+    const {logoutOneSignal} = load();
+    await logoutOneSignal({isInUse: true});
+    expect(OneSignal.initialize).toHaveBeenCalledWith('app-id');
+    expect(OneSignal.initialize.mock.invocationCallOrder[0]).toBeLessThan(
+      OneSignal.login.mock.invocationCallOrder[0],
+    );
+    expect(OneSignal.logout).toHaveBeenCalledTimes(1);
+    expect(OneSignal.setConsentGiven).toHaveBeenLastCalledWith(false);
+    expect(Settings.set).toHaveBeenLastCalledWith({oneSignalInUse: false});
+  });
+
   it('removing an account that never used it does not touch it', async () => {
     const {logoutOneSignal} = load();
     await logoutOneSignal();

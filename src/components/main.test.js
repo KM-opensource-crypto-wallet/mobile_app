@@ -7,6 +7,7 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import Main from 'components/main';
+import {checkNotifications} from 'react-native-permissions';
 import * as oneSignal from 'utils/onesignal';
 
 const mockState = {
@@ -67,8 +68,8 @@ jest.mock('react-native-applifecycle', () => ({
   AppLifecycle: {addEventListener: () => ({remove: () => {}})},
 }));
 jest.mock('react-native-permissions', () => ({
-  checkNotifications: async () => ({status: 'denied'}),
-  RESULTS: {},
+  checkNotifications: jest.fn(async () => ({status: 'denied'})),
+  RESULTS: {GRANTED: 'granted'},
 }));
 jest.mock('@react-navigation/native', () => ({NavigationContainer: 'Pages'}));
 jest.mock('react-native-gesture-handler', () => ({
@@ -140,4 +141,28 @@ it('OneSignal runs only while there is a transaction notification', async () => 
   await setAlerts([]);
   expect(oneSignal.removeNotificationClickListener).toHaveBeenCalledTimes(1);
   expect(oneSignal.stopOneSignal).toHaveBeenCalledTimes(2);
+});
+
+describe('OneSignal, when the phone answers late about the permission', () => {
+  let answer;
+  beforeEach(async () => {
+    checkNotifications.mockReturnValueOnce(
+      new Promise(resolve => (answer = resolve)),
+    );
+    mockState.notificationAlerts = {notificationAlerts: [{id: 'a'}]};
+    await show(null);
+  });
+  const allow = () => act(async () => answer({status: 'granted'}));
+
+  it('takes the pushes', async () => {
+    await allow();
+    expect(oneSignal.initOneSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start again after the last notification is gone', async () => {
+    mockState.notificationAlerts = {notificationAlerts: []};
+    await show(null);
+    await allow();
+    expect(oneSignal.initOneSignal).not.toHaveBeenCalled();
+  });
 });

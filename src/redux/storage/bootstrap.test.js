@@ -507,6 +507,8 @@ describe('storage bootstrap (mobile)', () => {
         accessControl: 'none',
       });
       const persistor = {purge: jest.fn(async () => {})};
+      // Every start calls it too.
+      removeOldReports.mockClear();
 
       await wipeAllLocalData({persistor});
 
@@ -521,7 +523,7 @@ describe('storage bootstrap (mobile)', () => {
           service: LEGACY_KEYCHAIN_SERVICE,
         }),
       ).toBeNull();
-      expect(removeOldReports).toHaveBeenCalled();
+      expect(removeOldReports).toHaveBeenCalledTimes(1);
       expect(isStorageReady()).toBe(false);
 
       // A later bootstrap starts from nothing with a fresh key.

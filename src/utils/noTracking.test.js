@@ -108,9 +108,25 @@ it('nothing starts them at the start of the app', () => {
   expect(android).toContain('OneSignal.consentRequired = true');
   const iphone = read('ios/AppDelegate.swift');
   expect(iphone).toContain('forKey: "oneSignalInUse"');
+  // ... but not the push that was tapped right after the update.
+  expect(iphone).toContain('LaunchOptionsKey.remoteNotification');
   // AppDelegate drops the library's own start: the one without an app id.
   const library = read(
     'node_modules/react-native-onesignal/ios/RCTOneSignal/RCTOneSignal.mm',
   );
   expect(library).toContain('[OneSignal initialize:nil withLaunchOptions:');
+});
+
+// Everybody with a cable, and some apps of the phone's maker, can read it.
+it('our own Android code writes into the log of the phone only in developer builds', () => {
+  const LOG =
+    /\bLog\.[a-z]+\(|\bSystem\.(?:out|err)\b|printStackTrace|\bprintln\(/;
+  const unguarded = files('android/app/src/main/java').flatMap(file =>
+    read(file)
+      .split('\n')
+      .filter(line => !/^\s*\/\//.test(line) && LOG.test(line))
+      .filter(line => !/^\s*if \(BuildConfig\.DEBUG\) /.test(line))
+      .map(line => `${file}: ${line.trim()}`),
+  );
+  expect(unguarded).toEqual([]);
 });

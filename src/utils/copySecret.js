@@ -22,8 +22,14 @@ export const getSecretCopiedNote = () => {
     : note;
 };
 
-// The one copied key that is waiting to be removed: {secret, expiresAt, timer}.
-let pending = null;
+// The copied keys that wait to be removed, oldest first: {secret, expiresAt,
+// timer}. More than one only while it is not clear whether the newest one was
+// copied: until then the one before can still be in the clipboard.
+let pending = [];
+const forget = records => {
+  records.forEach(({timer}) => clearTimeout(timer));
+  pending = pending.filter(record => !records.includes(record));
+};
 let appStateSubscription = null;
 let newestCopy = 0;
 // The app's own method answers at once. Later than this the user can have
@@ -57,28 +63,25 @@ const writeClipboard = async text => {
   }
 };
 
-const removeExpiredSecret = async () => {
-  const current = pending;
-  if (!current || Date.now() < current.expiresAt) {
+const removeExpiredSecrets = async () => {
+  const expired = pending.filter(({expiresAt}) => Date.now() >= expiresAt);
+  // In the background: tried again by the listener below when it is active.
+  if (!expired.length || AppState.currentState !== 'active') {
     return;
   }
-  if (AppState.currentState !== 'active') {
-    // Tried again by the listener below when the app is active.
-    return;
-  }
-  pending = null;
-  clearTimeout(current.timer);
+  forget(expired);
   let isDone = false;
   try {
     const value = await Clipboard.getString();
-    isDone = value !== current.secret || (await writeClipboard('')) !== false;
+    isDone =
+      !expired.some(({secret}) => secret === value) ||
+      (await writeClipboard('')) !== false;
   } catch (e) {
     // The clipboard could not be read.
   }
   if (!isDone) {
-    // Tried again when the app comes back to the front, unless another key was
-    // copied meanwhile.
-    pending ??= current;
+    // Tried again when the app comes back to the front.
+    pending = [...expired, ...pending];
   }
 };
 
@@ -92,21 +95,25 @@ export const copySecret = async secret => {
     return false;
   }
   const written = writeClipboard(secret);
-  if (pending) {
-    clearTimeout(pending.timer);
-  }
   const lifetime = SECRET_CLIPBOARD_SECONDS * 1000;
-  pending = {
+  const copied = {
     secret,
     expiresAt: Date.now() + lifetime,
-    timer: setTimeout(removeExpiredSecret, lifetime),
+    timer: setTimeout(removeExpiredSecrets, lifetime),
   };
+  const older = pending;
+  pending = [...older, copied];
   if (!appStateSubscription) {
     appStateSubscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        removeExpiredSecret();
+        removeExpiredSecrets();
       }
     });
   }
-  return written;
+  const isCopied = await written;
+  if (isCopied) {
+    // It took their place in the clipboard.
+    forget(older);
+  }
+  return isCopied;
 };

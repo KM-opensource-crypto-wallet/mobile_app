@@ -88,8 +88,8 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('vault', () => vault.destroy());
   await attempt('mmkv', async () => {
     resetBootstrap();
-    if (existsMMKV(STATE_MMKV_ID)) {
-      deleteMMKV(STATE_MMKV_ID);
+    if (existsMMKV(STATE_MMKV_ID) && !deleteMMKV(STATE_MMKV_ID)) {
+      throw new Error(`${STATE_MMKV_ID} was not deleted`);
     }
   });
   // Older state files that could not be read were set aside there.

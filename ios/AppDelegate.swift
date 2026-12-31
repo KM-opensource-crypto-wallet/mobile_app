@@ -17,22 +17,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   // notification needs that, because a tapped push would be lost otherwise;
   // utils/onesignal.js sets the mark. For all others that start is dropped: it
   // names no app id, while the start by our own code always names it.
-  private static func dropOneSignalsOwnStart() {
+  // Versions before this one set no mark, so the first launch after the update
+  // lets it through when the user tapped a push: only who has a transaction
+  // notification gets one.
+  private static func dropOneSignalsOwnStart(exceptForTappedPush isFirstLaunch: Bool) {
     let selector = #selector(OneSignal.initialize(_:withLaunchOptions:))
     guard let method = class_getClassMethod(OneSignal.self, selector) else { return }
     typealias Start = @convention(c) (AnyClass, Selector, NSString?, NSDictionary?) -> Void
     let start = unsafeBitCast(method_getImplementation(method), to: Start.self)
     let startIfNamed: @convention(block) (AnyClass, NSString?, NSDictionary?) -> Void = {
       type, appId, options in
-      if appId != nil { start(type, selector, appId, options) }
+      let push = options?[UIApplication.LaunchOptionsKey.remoteNotification.rawValue]
+      if appId != nil || (isFirstLaunch && push != nil) {
+        start(type, selector, appId, options)
+      }
     }
     method_setImplementation(method, imp_implementationWithBlock(startIfNamed))
   }
 
   override init() {
     super.init()
+    let inUse = UserDefaults.standard.object(forKey: "oneSignalInUse")
     if !UserDefaults.standard.bool(forKey: "oneSignalInUse") {
-      Self.dropOneSignalsOwnStart()
+      Self.dropOneSignalsOwnStart(exceptForTappedPush: inUse == nil)
     }
   }
 

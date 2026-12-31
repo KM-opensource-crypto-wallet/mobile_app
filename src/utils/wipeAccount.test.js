@@ -5,6 +5,7 @@
  *   npx jest src/utils/wipeAccount.test.js
  */
 const mockCalls = [];
+let mockStoreState = {};
 const mockStep = name =>
   jest.fn(async () => {
     mockCalls.push(name);
@@ -16,7 +17,7 @@ jest.mock('react-native-restart', () => ({
 }));
 jest.mock('redux/store', () => ({
   persistor: {},
-  store: {getState: () => ({})},
+  store: {getState: () => mockStoreState},
 }));
 jest.mock('redux/storage/wipe', () => ({
   wipeAllLocalData: jest.fn(async () => {
@@ -67,6 +68,7 @@ jest.mock('services/logger', () => ({
 }));
 
 import {wipeAccountAndRestart} from 'utils/wipeAccount';
+import {logoutOneSignal} from 'utils/onesignal';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import googleDrive from 'utils/googleDriveBackup';
@@ -97,6 +99,27 @@ describe('wipeAccountAndRestart', () => {
       'restart',
     ]);
   });
+
+  // The list is empty after the reset, so it is read before.
+  it.each([
+    [[{id: 'a'}], true],
+    [[], false],
+  ])(
+    'tells OneSignal whether the account used it (%j)',
+    async (notificationAlerts, isInUse) => {
+      mockStoreState = {notificationAlerts: {notificationAlerts}};
+      await wipeAccountAndRestart({
+        dispatch: action => {
+          if (action.type === 'wallets/resetWallet') {
+            mockStoreState = {};
+          }
+          return dispatch(action);
+        },
+        reason: 'Delete Account',
+      });
+      expect(logoutOneSignal).toHaveBeenCalledWith({isInUse});
+    },
+  );
 
   it('still wipes and restarts when the network steps fail', async () => {
     disconnectAllWalletConnectSessions.mockRejectedValueOnce(

@@ -1,10 +1,11 @@
 /**
  *   npx jest src/redux/storage/oldReports.test.js
  */
-import {createMMKV, existsMMKV} from 'react-native-mmkv';
+import * as mmkv from 'react-native-mmkv';
 import {unlink} from 'react-native-fs';
 import {OLD_ANSWER_MMKV_ID, removeOldReports} from 'redux/storage/oldReports';
 
+const {createMMKV, existsMMKV} = mmkv;
 const mockFiles = new Set();
 jest.mock('react-native-fs', () => ({
   CachesDirectoryPath: '/cache',
@@ -52,4 +53,10 @@ it('one that cannot be removed does not keep the others', async () => {
   // The next start tries again.
   await removeOldReports();
   expect([...mockFiles]).toEqual(['/files/mmkv']);
+});
+
+it('says so when the saved answer could not be deleted', async () => {
+  const deleteMMKV = jest.spyOn(mmkv, 'deleteMMKV').mockReturnValue(false);
+  await expect(removeOldReports()).rejects.toThrow(OLD_ANSWER_MMKV_ID);
+  deleteMMKV.mockRestore();
 });

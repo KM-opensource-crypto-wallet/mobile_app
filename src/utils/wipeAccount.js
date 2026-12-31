@@ -7,6 +7,7 @@ import {
   deleteAlertsForUserThunk,
   getAlertOwnerIds,
 } from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
+import {getNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import googleDrive from 'utils/googleDriveBackup';
 import {logoutOneSignal} from 'utils/onesignal';
@@ -75,6 +76,8 @@ export const wipeAccountAndRestart = args => {
 
 const wipeAndRestart = async ({dispatch, reason}) => {
   addBreadcrumb('wallet', 'reset', {reason});
+  // Read before the list is emptied.
+  const isOneSignalInUse = getNotificationAlerts(store.getState()).length > 0;
   // Needs the install id, so it runs before anything is cleared.
   await bestEffort('alerts', () => deleteAlerts(dispatch));
   await bestEffort('walletconnect', () =>
@@ -85,7 +88,9 @@ const wipeAndRestart = async ({dispatch, reason}) => {
   await bestEffort('scheduled_payments', () =>
     dispatch(syncScheduledPaymentNotifications()),
   );
-  await bestEffort('onesignal', () => logoutOneSignal());
+  await bestEffort('onesignal', () =>
+    logoutOneSignal({isInUse: isOneSignalInUse}),
+  );
   await bestEffort('google_sign_out', () => googleDrive.googleSignOut());
   // Redux keys, the MMKV file and its key, the vault, the legacy blob and
   // WalletConnect's storage. Failures are reported inside.

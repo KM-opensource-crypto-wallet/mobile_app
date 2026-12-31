@@ -30,8 +30,8 @@ export const removeOldReports = async () => {
       }
     }),
     (async () => {
-      if (existsMMKV(OLD_ANSWER_MMKV_ID)) {
-        deleteMMKV(OLD_ANSWER_MMKV_ID);
+      if (existsMMKV(OLD_ANSWER_MMKV_ID) && !deleteMMKV(OLD_ANSWER_MMKV_ID)) {
+        throw new Error(`${OLD_ANSWER_MMKV_ID} was not deleted`);
       }
     })(),
   ]);

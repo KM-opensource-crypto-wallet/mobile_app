@@ -379,13 +379,18 @@ const Main = () => {
       return;
     }
     setupOneSignal();
+    let isInUse = true;
     checkNotifications().then(({status}) => {
-      if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) {
+      if (
+        isInUse &&
+        (status === RESULTS.GRANTED || status === RESULTS.LIMITED)
+      ) {
         initOneSignal();
       }
     });
     addNotificationClickListener(onNotificationClick);
     return () => {
+      isInUse = false;
       removeNotificationClickListener(onNotificationClick);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -182,6 +182,34 @@ describe('copySecret', () => {
     });
   });
 
+  // The phone refused the second key after a while: the first one is still in
+  // the clipboard, and its time goes on.
+  it('still removes the first key when a second one could not be copied', async () => {
+    const loaded = load();
+    const {copySecret} = loaded;
+    let refuse;
+    loaded.native.setSecretClipboard = jest.fn(async text => {
+      mockState.clipboard = text;
+    });
+    await copySecret(KEY);
+    jest.advanceTimersByTime(40000);
+    loaded.native.setSecretClipboard.mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = reject)),
+    );
+    const second = copySecret('0x' + '22'.repeat(32));
+    jest.advanceTimersByTime(3000);
+    refuse(new Error('refused'));
+    expect(await second).toBe(false);
+    expect(mockState.clipboard).toBe(KEY);
+
+    jest.advanceTimersByTime(16999);
+    await flush();
+    expect(mockState.clipboard).toBe(KEY);
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(mockState.clipboard).toBe('');
+  });
+
   it('says on Android that the app must stay open until then', () => {
     const {getSecretCopiedNote} = load();
     const note = 'It is removed from the clipboard after 60 seconds.';

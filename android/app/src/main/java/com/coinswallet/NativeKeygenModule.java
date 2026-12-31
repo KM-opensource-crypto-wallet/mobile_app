@@ -100,7 +100,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
       String mnemonic = wallet.mnemonic();
       promise.resolve(mnemonic);
     } catch (Exception e) {
-      Log.e("coinswallet", "in generateMnemonic, exception" + e.toString());
+      if (BuildConfig.DEBUG) Log.e("coinswallet", "in generateMnemonic, exception" + e.toString());
       promise.reject("E_INVALID_MNEMONIC", e);
     }
   }

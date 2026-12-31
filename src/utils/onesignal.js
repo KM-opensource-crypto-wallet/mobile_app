@@ -93,14 +93,20 @@ export const initOneSignal = async () => {
 // Gives this phone a new OneSignal user, so nothing sent to the old one (the
 // transaction notifications of a removed account) arrives here. logout() alone
 // does nothing for a user without an external id, and we never give OneSignal
-// one: a random id is signed in first. Without it running, there is no old user.
-export const logoutOneSignal = async () => {
-  if (!ONESIGNAL_APP_ID || !_initialized) {
+// one: a random id is signed in first. `isInUse`: the account has transaction
+// notifications. Then there is an old user, also when this start of the app
+// crashed before it got to OneSignal.
+export const logoutOneSignal = async ({isInUse = false} = {}) => {
+  if (!ONESIGNAL_APP_ID || !(_initialized || isInUse)) {
     return;
   }
-  // The emptied list of notifications may have stopped it already.
-  OneSignal.setConsentGiven(true);
   try {
+    if (_initialized) {
+      // The emptied list of notifications may have stopped it already.
+      OneSignal.setConsentGiven(true);
+    } else {
+      setupOneSignal();
+    }
     const oldId = await OneSignal.User.getOnesignalId();
     OneSignal.login(v4());
     OneSignal.logout();
