@@ -106,7 +106,7 @@ export const copySecret = async secret => {
   if (!appStateSubscription) {
     appStateSubscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        removeExpiredSecrets();
+        removeExpiredSecrets().catch(() => {});
       }
     });
   }
