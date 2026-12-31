@@ -8,12 +8,16 @@
 import React from 'react';
 import {act, create} from 'react-test-renderer';
 import Toasts from 'components/Toasts';
-import {closeWalletToasts} from 'utils/toast';
+import Toast from 'react-native-toast-message';
+import {closeWalletToasts, showToast} from 'utils/toast';
 
 const mockToast = jest.fn(() => null);
 jest.mock('react-native-toast-message', () => ({
   __esModule: true,
-  default: Object.assign(props => mockToast(props), {hide: jest.fn()}),
+  default: Object.assign(props => mockToast(props), {
+    hide: jest.fn(),
+    show: jest.fn(),
+  }),
 }));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-native-vector-icons/Ionicons', () => 'Icon');
@@ -92,5 +96,24 @@ describe('a message of a wallet that can hide itself', () => {
     act(() => tree.unmount());
     closeWalletToasts({except: []});
     expect(hide).not.toHaveBeenCalled();
+  });
+
+  // Whoever shows it keeps what it says until the user closed it.
+  it('tells only a close by the user', () => {
+    const onDismiss = jest.fn();
+    showToast({
+      type: 'warningToast',
+      title: TITLE,
+      props: {walletClientId: 'b'},
+      onDismiss,
+    });
+    const {onHide, ...shown} = Toast.show.mock.lastCall[0];
+    expect(shown).not.toHaveProperty('onDismiss');
+    // The library calls `onHide` for every close.
+    show({walletClientId: 'b'}, onHide);
+    closeWalletToasts({except: ['a']});
+    expect(onDismiss).not.toHaveBeenCalled();
+    onHide();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
