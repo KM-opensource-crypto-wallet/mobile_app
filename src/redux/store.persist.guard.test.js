@@ -145,6 +145,16 @@ describe('store persistence guard', () => {
     rnsi.__mock.reset();
     mmkvModule.__mock.reset();
     vault.__resetForTests();
+    // The settings of an older version.
+    await require('redux/storage/bootstrap').bootstrapStorage();
+    mmkvModule.__mock.instances.get('dok.state').set(
+      'persist:settings',
+      JSON.stringify({
+        localCurrency: '"EUR"',
+        errorReporting: 'true',
+        _persist: '{"version":1,"rehydrated":true}',
+      }),
+    );
     ({store, persistor, vaultSync} = require('redux/store'));
     await waitFor(() => persistor.getState().bootstrapped);
     mmkv = mmkvModule.__mock.instances.get('dok.state');
@@ -157,6 +167,13 @@ describe('store persistence guard', () => {
         .filter(k => k.startsWith('persist:'))
         .map(k => [k, parsePersistEnvelope(mmkv.getString(k))]),
     );
+
+  it('drops the answer older versions kept about error reports', async () => {
+    await persistor.flush();
+    const saved = persistedValues()['persist:settings'];
+    expect(saved.localCurrency).toBe('EUR');
+    expect(saved).not.toHaveProperty('errorReporting');
+  });
 
   it('writes one key per persisted slice, none for transient slices', async () => {
     store.dispatch(signUpSuccess('Secret123!'));

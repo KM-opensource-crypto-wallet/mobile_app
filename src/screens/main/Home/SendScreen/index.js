@@ -74,6 +74,7 @@ import {isCustomDerivedChecked} from 'dok-wallet-blockchain-networks/redux/setti
 import UnclaimedBottomSheet from 'components/UnclaimedBottomSheet';
 import ModalDelegation from 'components/ModalDelegation';
 import {copyPrivateKey} from 'utils/copyPrivateKey';
+import {getCopyablePrivateKey} from 'dok-wallet-blockchain-networks/helper/copyablePrivateKey';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import {getStakedNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import UnreadNote from 'components/UnreadNote';
@@ -184,9 +185,9 @@ const SendScreen = ({navigation, route}) => {
     if (isCustomDerivationClicked.current) {
       navigation.navigate('CustomDerivation');
     } else {
-      copyPrivateKey(currentCoin?.privateKey);
+      copyPrivateKey(getCopyablePrivateKey(currentCoin));
     }
-  }, [currentCoin?.privateKey, navigation]);
+  }, [currentCoin, navigation]);
 
   const onChangeSelectedAddress = useCallback(
     async subItem => {

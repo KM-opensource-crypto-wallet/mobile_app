@@ -308,6 +308,17 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
           return;
         }
 
+        // Without its id the server could send nothing to this phone.
+        if (!oneSignalPlayerId) {
+          showToast({
+            type: 'errorToast',
+            title: 'No alerts created',
+            message:
+              'Notifications could not be switched on. Please check your connection and try again.',
+          });
+          return;
+        }
+
         const promises = toCreate.map(payload =>
           dispatch(createCustomAlert({payload, oneSignalPlayerId})).unwrap(),
         );

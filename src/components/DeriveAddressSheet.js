@@ -10,6 +10,7 @@ import {
   setSelectedDeriveAddress,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {delay} from 'dok-wallet-blockchain-networks/helper';
+import {isListedByWallet} from 'dok-wallet-blockchain-networks/service/bitcoinHdAddress';
 import {useDispatch, useSelector} from 'react-redux';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import Clipboard from '@react-native-clipboard/clipboard';
@@ -79,7 +80,10 @@ const DeriveAddressSheet = ({
     bottomRef.current?.close();
   }, [onItemPress]);
 
-  const isSameAddress = currentCoin.address === selectedItem?.address;
+  // The wallet would list its own Bitcoin address again.
+  const isDeletable =
+    currentCoin.address !== selectedItem?.address &&
+    !isListedByWallet(currentCoin, selectedItem);
 
   return (
     <DokBottomSheet
@@ -87,7 +91,7 @@ const DeriveAddressSheet = ({
         bottomSheetRef(ref);
         bottomRef.current = ref;
       }}
-      snapPoints={[(isSameAddress ? 340 : 420) + bottom]}
+      snapPoints={[(isDeletable ? 420 : 340) + bottom]}
       onDismiss={onDismiss}>
       <View style={myStyles.mainView}>
         <TouchableOpacity style={myStyles.itemView} onPress={onSelectAddress}>
@@ -136,7 +140,7 @@ const DeriveAddressSheet = ({
           />
           <Text style={myStyles.title}>{'Copy Private Key'}</Text>
         </TouchableOpacity>
-        {!isSameAddress && (
+        {isDeletable && (
           <TouchableOpacity style={myStyles.itemView} onPress={onPressDelete}>
             <Ionicons
               name={'trash'}

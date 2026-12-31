@@ -37,6 +37,8 @@ import {
   validateSupportedChain,
   DERIVATION_CONFIG,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCopyablePrivateKey} from 'dok-wallet-blockchain-networks/helper/copyablePrivateKey';
+import {isListedByWallet} from 'dok-wallet-blockchain-networks/service/bitcoinHdAddress';
 import {
   addCustomDeriveAddress,
   deleteDeriveAddressInCurrentCoin,
@@ -154,13 +156,18 @@ export const CustomDerivation = ({navigation}) => {
     [sortedAddresses],
   );
 
-  // Every address except the currently-active one can be deleted.
+  // Every address except the currently-active one and those the wallet would
+  // list again by itself.
   const deletableAddresses = useMemo(
     () =>
       sortedAddresses
-        .filter(item => item?.address !== currentCoin?.address)
+        .filter(
+          item =>
+            item?.address !== currentCoin?.address &&
+            !isListedByWallet(currentCoin, item),
+        )
         .map(item => item?.address),
-    [sortedAddresses, currentCoin?.address],
+    [sortedAddresses, currentCoin],
   );
 
   const hasDeletableAddresses = deletableAddresses.length > 0;
@@ -239,8 +246,7 @@ export const CustomDerivation = ({navigation}) => {
 
   const toggleSelect = useCallback(
     address => {
-      // The active address can never be selected for deletion.
-      if (!address || address === currentCoin?.address) {
+      if (!deletableAddresses.includes(address)) {
         return;
       }
       setSelectedAddresses(prev =>
@@ -249,7 +255,7 @@ export const CustomDerivation = ({navigation}) => {
           : [...prev, address],
       );
     },
-    [currentCoin?.address],
+    [deletableAddresses],
   );
 
   const toggleSelectAll = useCallback(() => {
@@ -447,6 +453,7 @@ export const CustomDerivation = ({navigation}) => {
     ({item}) => {
       const isActive = currentCoin?.address === item?.address;
       const isSelected = selectedAddresses.includes(item?.address);
+      const isDeletable = deletableAddresses.includes(item?.address);
       const content = (
         <>
           <FastImage
@@ -476,7 +483,7 @@ export const CustomDerivation = ({navigation}) => {
           {isSelectionMode ? (
             isActive ? (
               <Text style={styles.activeBadge}>{'Active'}</Text>
-            ) : (
+            ) : !isDeletable ? null : (
               <Checkbox
                 checked={isSelected}
                 onChange={() => toggleSelect(item?.address)}
@@ -497,8 +504,8 @@ export const CustomDerivation = ({navigation}) => {
         </>
       );
 
-      // In selection mode, the whole (non-active) row toggles selection.
-      if (isSelectionMode && !isActive) {
+      // In selection mode, the whole row toggles selection.
+      if (isSelectionMode && isDeletable) {
         return (
           <TouchableOpacity
             style={styles.listItemView}
@@ -517,6 +524,7 @@ export const CustomDerivation = ({navigation}) => {
       currentCoin?.chain_name,
       isSelectionMode,
       selectedAddresses,
+      deletableAddresses,
     ],
   );
 
@@ -524,9 +532,9 @@ export const CustomDerivation = ({navigation}) => {
     setShowConfirmModal(false);
     const action = confirmActionRef.current;
     if (action === 'deleteBulk') {
-      // Guard: never delete the active address, dedupe just in case.
-      const addresses = selectedAddresses.filter(
-        address => address && address !== currentCoin?.address,
+      // The active address may be another one by now.
+      const addresses = selectedAddresses.filter(address =>
+        deletableAddresses.includes(address),
       );
       if (!addresses.length) {
         return;
@@ -550,15 +558,15 @@ export const CustomDerivation = ({navigation}) => {
         deleteDeriveAddressInCurrentCoin({address: selectedItem?.address}),
       );
     } else {
-      copyPrivateKey(selectedItem?.privateKey);
+      copyPrivateKey(getCopyablePrivateKey(currentCoin, selectedItem));
     }
   }, [
-    currentCoin?.address,
+    currentCoin,
+    deletableAddresses,
     dispatch,
     exitSelectionMode,
     selectedAddresses,
-    selectedItem?.address,
-    selectedItem?.privateKey,
+    selectedItem,
   ]);
 
   const onPressDeleteSelected = useCallback(() => {

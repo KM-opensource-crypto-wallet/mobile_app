@@ -82,8 +82,29 @@ describe('onesignal', () => {
     OneSignal.User.getOnesignalId.mockResolvedValue(null);
     const {initOneSignal} = load();
     const id = initOneSignal();
-    await jest.advanceTimersByTimeAsync(10000);
+    await jest.advanceTimersByTimeAsync(15000);
     await expect(id).resolves.toBeNull();
+  });
+
+  // Android's library sends 5 s after the last call, and nothing without the
+  // consent. Then the push messages of the removed account still arrive.
+  it('waits longer for the new user than the library on Android', async () => {
+    let sentAt = Infinity;
+    OneSignal.User.getOnesignalId.mockImplementation(async () =>
+      Date.now() >= sentAt ? 'new' : 'old',
+    );
+    OneSignal.logout.mockImplementationOnce(() => {
+      sentAt = Date.now() + 5000 + 2000;
+    });
+    const {setupOneSignal, logoutOneSignal} = load();
+    setupOneSignal();
+    OneSignal.setConsentGiven.mockClear();
+    const done = logoutOneSignal();
+    await jest.advanceTimersByTimeAsync(6900);
+    expect(OneSignal.setConsentGiven.mock.calls).toEqual([[true]]);
+    await jest.advanceTimersByTimeAsync(1000);
+    await done;
+    expect(OneSignal.setConsentGiven.mock.calls).toEqual([[true], [false]]);
   });
 
   it('starts OneSignal only once', async () => {

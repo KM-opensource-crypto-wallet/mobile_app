@@ -10,7 +10,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {getPrice} from 'dok-wallet-blockchain-networks/service/coinMarketCap';
 import {updateAlertThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
-import {stopOneSignal} from 'utils/onesignal';
+import {initOneSignal, stopOneSignal} from 'utils/onesignal';
 import ConfigureAlert from './Step4ConfigureAlert';
 
 const mockEth = {
@@ -212,6 +212,19 @@ describe('OneSignal, started to save a notification', () => {
       throw new Error('offline');
     };
     await save();
+    expect(stopOneSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the server for nothing without the id of OneSignal', async () => {
+    mockSave = jest.fn();
+    initOneSignal.mockResolvedValueOnce(null);
+    await save();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(showToast.mock.lastCall[0]).toMatchObject({
+      type: 'errorToast',
+      title: 'No alerts created',
+      message: expect.stringContaining('could not be switched on'),
+    });
     expect(stopOneSignal).toHaveBeenCalledTimes(1);
   });
 

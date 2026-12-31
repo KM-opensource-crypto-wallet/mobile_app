@@ -126,7 +126,10 @@ export const rootReducer = combineReducers({
       }),
     ],
   }),
-  [settingsSlice.name]: persisted(settingsSlice),
+  // The answer older versions kept about error reports.
+  [settingsSlice.name]: persisted(settingsSlice, {
+    blacklist: ['errorReporting'],
+  }),
   [sellCryptoSlice.name]: persisted(sellCryptoSlice, {
     transforms: [sellCryptoPersistTransform],
   }),

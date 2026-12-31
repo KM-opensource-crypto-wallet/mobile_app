@@ -22,8 +22,11 @@ const IN_USE_KEY = 'oneSignalInUse';
 
 let _initialized = false;
 
-// A new OneSignal user has an id only once OneSignal's server created it.
-const ID_WAIT_TRIES = 10;
+// A new OneSignal user has an id only once OneSignal's server created it. On
+// Android the library waits 5 s after the last call before it asks its server,
+// so 12 s in all. Given up earlier, the consent is taken back before anything
+// was sent.
+const ID_WAIT_TRIES = 24;
 const ID_WAIT_MS = 500;
 
 const setInUse = isInUse => {

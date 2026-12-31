@@ -29,12 +29,20 @@ describe('copyPrivateKey', () => {
     expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining(toast));
   });
 
-  it.each([
-    ['a newer copy, which has its own message', 'key', undefined],
-    ['no key', undefined, false],
-  ])('says nothing for %s', async (_name, key, answer) => {
-    copySecret.mockResolvedValue(answer);
-    await copyPrivateKey(key);
+  it('says nothing for a newer copy, which has its own message', async () => {
+    copySecret.mockResolvedValue(undefined);
+    await copyPrivateKey('key');
     expect(Toast.show).not.toHaveBeenCalled();
+  });
+
+  it('says so when there is no key', async () => {
+    await copyPrivateKey(null);
+    expect(copySecret).not.toHaveBeenCalled();
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'errorToast',
+        text1: 'Private key not available',
+      }),
+    );
   });
 });
