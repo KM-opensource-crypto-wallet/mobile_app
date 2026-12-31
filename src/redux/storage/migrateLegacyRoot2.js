@@ -8,6 +8,9 @@
 //   2 migrated → new stores written, legacy retained
 //   3 finalized→ legacy deleted after the first successful unlock proved the
 //                new stores end to end
+// 0 with a vault that was used since the migration (a reinstall: the Keychain
+// keeps vault and blob, the MMKV file is gone) → 3 without migrating. The first
+// pages offer the vault's wallets, and the blob stays until all data is deleted.
 //
 // In the notifee headless task there is no time budget for a 600k PBKDF2, so
 // only the non-secret slices are written and the state machine stays at 0;
@@ -20,9 +23,11 @@
 // commitOrphanLegacyMigration). Writing 2 any earlier would make a kill before
 // that point skip the migration and leave the wallets without keys for good.
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
+import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {getFromService} from 'security/secureStore';
 import {
   buildPersistEnvelope,
+  isVaultNewerThanLegacy,
   parseLegacyRoot,
   parsePersistEnvelope,
   splitLegacyRoot,
@@ -182,6 +187,32 @@ const breadcrumb = (step, data) =>
   addBreadcrumb('storage', 'storage.migration', {step, ...data}, 'info');
 
 /**
+ * The vault next to the legacy blob: left by an unfinished migration, or in use
+ * since a finished one whose version was lost (a reinstall, a lost state store)
+ * while the blob was kept. The second can hold the only keys of newer wallets.
+ */
+const isVaultInUse = async (password, legacyWallets) => {
+  try {
+    const payload = await vault.unlockWithPassword(password);
+    return isVaultNewerThanLegacy(payload, legacyWallets);
+  } catch (error) {
+    switch (error?.code) {
+      // The migration uses the password of the blob: it was changed since.
+      case VAULT_ERROR_CODES.INVALID_PASSWORD:
+      case VAULT_ERROR_CODES.UNSUPPORTED_ENVELOPE:
+        return true;
+      // Nobody can open it any more; the blob still has its keys.
+      case VAULT_ERROR_CODES.CORRUPT_ENVELOPE:
+        return false;
+      default:
+        throw error;
+    }
+  } finally {
+    vault.lock();
+  }
+};
+
+/**
  * Runs the whole migration against an open MMKV instance. Throws with a
  * `code` from MIGRATION_ERROR_CODES on corrupt legacy data or a failed
  * self-check; the caller must then block the app, never continue into an
@@ -245,8 +276,16 @@ export const migrateLegacyRoot2 = async ({mmkv, context = 'foreground'}) => {
   let kdfMs = 0;
   if (password) {
     // A kill after the vault write but before schemaVersion=2 leaves a vault
-    // behind; the redo replaces it wholesale.
+    // behind; the redo replaces it wholesale. One in use since stays, and the
+    // first page offers its wallets (RestoreFromDevice). The blob stays too: it
+    // can hold keys the vault does not have.
     if (await vault.hasVault()) {
+      if (await isVaultInUse(password, legacyWallets)) {
+        mmkv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
+        breadcrumb('vault_kept', {context});
+        logger.warn('storage.migration_vault_kept', {context});
+        return {status: 'vault_kept', counts};
+      }
       await vault.destroy();
     }
     const kdfStart = Date.now();

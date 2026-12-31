@@ -24,13 +24,26 @@ const mockCoin = {
   staking: [],
   stakingInfo: [],
 };
+const mockUsdc = {
+  chain_name: 'ethereum',
+  symbol: 'USDC',
+  type: 'token',
+  address: '0xme',
+  decimal: 6,
+  currencyRate: '1',
+  staking: ['Maple', 'Aave'].map(name => ({
+    stakedAmount: '5',
+    validatorInfo: {name},
+  })),
+};
+let mockOpenCoin = mockCoin;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => () => ({unwrap: async () => {}}),
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
-  () => ({selectCurrentCoin: () => mockCoin}),
+  () => ({selectCurrentCoin: () => mockOpenCoin}),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   refreshCurrentCoin: jest.fn(),
@@ -104,4 +117,24 @@ it('never takes more than is frozen for the chosen kind', async () => {
   expect(texts(form)).toContain('20');
   type(form, '400');
   expect(texts(form)).toContain(tooMuch);
+});
+
+it.each([
+  ['Maple', true],
+  ['Aave', false],
+])('says when %s pays out an unstaking later', (name, isLater) => {
+  mockOpenCoin = mockUsdc;
+  const selectedStake = mockUsdc.staking.find(
+    ({validatorInfo}) => validatorInfo.name === name,
+  );
+  const form = render(
+    <WithdrawStaking
+      navigation={navigation}
+      route={{params: {isDeactivateStaking: true, selectedStake}}}
+    />,
+  );
+  mockOpenCoin = mockCoin;
+  expect(texts(form).some(text => text.includes('pays this out later'))).toBe(
+    isLater,
+  );
 });

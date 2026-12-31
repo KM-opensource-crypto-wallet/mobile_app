@@ -167,6 +167,55 @@ describe('startSentryIfChosen', () => {
   });
 });
 
+// The native part of Sentry adds its entries after beforeBreadcrumb.
+describe('breadcrumbs of an error report', () => {
+  const ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+  const options = async () => {
+    await loadLogger().setSentryEnabled(true);
+    return Sentry.init.mock.calls[0][0];
+  };
+
+  it('has no entry of a request, and the others are filtered', async () => {
+    const {beforeSend, enableNetworkBreadcrumbs} = await options();
+    const {breadcrumbs} = beforeSend({
+      breadcrumbs: [
+        {
+          type: 'http',
+          category: 'http',
+          level: 'info',
+          data: {url: `https://node.example/${ADDRESS}`, 'http.query': 'k=1'},
+        },
+        {category: 'console', level: 'log', message: 'noise'},
+        {category: 'app.lifecycle', message: `state ${ADDRESS}`},
+        {category: 'send', data: {tx_hash: '0xabc', chain: 'bitcoin'}},
+      ],
+    });
+    expect(breadcrumbs).toEqual([
+      {category: 'app.lifecycle', message: 'state [REDACTED_ADDRESS]'},
+      {category: 'send', data: {tx_hash: '0xabc', chain: 'bitcoin'}},
+    ]);
+    // The report of a native crash never passes beforeSend.
+    expect(enableNetworkBreadcrumbs).toBe(false);
+  });
+
+  it('a report still goes out when an entry cannot be filtered', async () => {
+    const {beforeSend} = await options();
+    const broken = {
+      category: 'x',
+      get message() {
+        throw new Error('unreadable');
+      },
+    };
+    const event = beforeSend({
+      message: 'It failed',
+      breadcrumbs: [broken, null, {category: 'y', message: 'fine'}],
+    });
+    expect(event.message).toBe('It failed');
+    expect(event.breadcrumbs).toEqual([{category: 'y', message: 'fine'}]);
+    expect(beforeSend({message: 'none'})).toEqual({message: 'none'});
+  });
+});
+
 describe('attachDokApiLogging', () => {
   const failWith = async error => {
     const handlers = {};

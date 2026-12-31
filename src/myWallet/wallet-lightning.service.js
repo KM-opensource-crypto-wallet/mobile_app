@@ -13,6 +13,7 @@ import {
   MaxFee,
   Fee,
   PaymentStatus,
+  AssetFilter,
 } from '@breeztech/breez-sdk-spark-react-native';
 
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
@@ -379,10 +380,19 @@ export const prepareLightning = async (phrase, toAddress, amount) => {
   }
 };
 
+// Bitcoin only: a Spark address also receives tokens, and their amount is not in
+// satoshis.
+const listBitcoinPayments = sdk =>
+  sdk.listPayments({
+    offset: undefined,
+    limit: 20,
+    assetFilter: new AssetFilter.Bitcoin(),
+  });
+
 // The payments the history knows. Without an answer: none.
 const listPaymentIds = async sdk => {
   try {
-    const {payments} = await sdk.listPayments({offset: undefined, limit: 20});
+    const {payments} = await listBitcoinPayments(sdk);
     return payments.map(({id}) => id);
   } catch (e) {
     console.warn('Lightning payments could not be listed', e);
@@ -535,10 +545,7 @@ export const getLightningTransactions = async phrase => {
   try {
     const sdk = await connectToSdk(phrase);
     if (!sdk) return;
-    const response = await sdk.listPayments({
-      offset: undefined,
-      limit: 20,
-    });
+    const response = await listBitcoinPayments(sdk);
     let address;
     if (response.payments.length) {
       const response2 = await sdk.receivePayment({

@@ -18,6 +18,8 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
   },
 }));
 jest.mock('react-native', () => ({
+  NativeModules: {NativeKeygen: {}},
+  Platform: {OS: 'ios'},
   AppState: {
     get currentState() {
       return mockState.appState;
@@ -35,6 +37,7 @@ const load = () => {
   return {
     ...require('utils/copySecret'),
     Clipboard: require('@react-native-clipboard/clipboard').default,
+    native: require('react-native').NativeModules.NativeKeygen,
   };
 };
 const flush = async () => {
@@ -115,6 +118,50 @@ describe('copySecret', () => {
     jest.advanceTimersByTime(20000);
     await flush();
     expect(mockState.clipboard).toBe('');
+  });
+
+  describe('with the method of the app itself', () => {
+    const loadNative = setSecretClipboard => {
+      const loaded = load();
+      loaded.native.setSecretClipboard = setSecretClipboard;
+      return loaded;
+    };
+
+    it('the key goes through it, both ways', async () => {
+      const setSecretClipboard = jest.fn(async text => {
+        mockState.clipboard = text;
+      });
+      const {copySecret, Clipboard} = loadNative(setSecretClipboard);
+      expect(copySecret(KEY)).toBe(true);
+      expect(setSecretClipboard).toHaveBeenLastCalledWith(KEY, 60);
+      jest.advanceTimersByTime(60000);
+      await flush();
+      expect(setSecretClipboard).toHaveBeenLastCalledWith('', 60);
+      expect(mockState.clipboard).toBe('');
+      expect(Clipboard.setString).not.toHaveBeenCalled();
+    });
+
+    it('a key it cannot copy is copied the usual way', async () => {
+      const {copySecret} = loadNative(async () => {
+        throw new Error('refused');
+      });
+      expect(copySecret(KEY)).toBe(true);
+      await flush();
+      expect(mockState.clipboard).toBe(KEY);
+      jest.advanceTimersByTime(60000);
+      await flush();
+      expect(mockState.clipboard).toBe('');
+    });
+  });
+
+  it('says on Android that the app must stay open until then', () => {
+    const {getSecretCopiedNote} = load();
+    const note = 'It is removed from the clipboard after 60 seconds.';
+    expect(getSecretCopiedNote()).toBe(note);
+    require('react-native').Platform.OS = 'android';
+    expect(getSecretCopiedNote()).toBe(
+      `${note} Do not close the app before then.`,
+    );
   });
 
   it('copies nothing when there is no key', () => {

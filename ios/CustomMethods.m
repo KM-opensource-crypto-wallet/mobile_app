@@ -28,6 +28,12 @@ RCT_EXTERN_METHOD(clearKeychainIntegrityTag:
                   resolver: (RCTPromiseResolveBlock) resolve
                   rejecter: (RCTPromiseRejectBlock) reject
                   )
+RCT_EXTERN_METHOD(setSecretClipboard:
+                  (NSString *) text
+                  seconds: (nonnull NSNumber *) seconds
+                  resolver: (RCTPromiseResolveBlock) resolve
+                  rejecter: (RCTPromiseRejectBlock) reject
+                  )
 
 RCT_EXTERN_METHOD(getWallet:
                   (NSString *) coinName

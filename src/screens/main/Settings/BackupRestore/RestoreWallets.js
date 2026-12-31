@@ -352,6 +352,7 @@ const RestoreWallets = ({navigation}) => {
             restored,
             failed: result?.failedWallets?.length,
             skippedCoins: result?.skippedCoins,
+            missingAddresses: result?.missingAddresses,
             fromLegacyBackup: walletsToRestore.some(w => w.fromLegacyBackup),
           }),
         );

@@ -14,8 +14,7 @@ import '@ethersproject/shims';
 import './shim';
 import {AppRegistry, Platform} from 'react-native';
 import {name as coinswallet} from './app.json';
-import * as Sentry from '@sentry/react-native';
-import {startSentryIfChosen} from 'services/logger';
+import {startSentryIfChosen, wrapApp} from 'services/logger';
 import notifee, {EventType} from '@notifee/react-native';
 // From the store-free utils module on purpose: importing the provider here
 // would evaluate redux/store (and start the storage bootstrap) before App.js
@@ -124,7 +123,7 @@ startSentryIfChosen();
 // code) would never be reported.
 const App = require('./App').default;
 
-AppRegistry.registerComponent(coinswallet, () => Sentry.wrap(App));
+AppRegistry.registerComponent(coinswallet, () => wrapApp(App));
 
 if (Platform.OS === 'web') {
   const rootTag =

@@ -49,6 +49,32 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - An address that consists of zeros only is refused as a receiver on EVM networks, Tron, Solana, Stellar, TON and Aptos ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - A swap on an EVM network is never signed with a higher gas limit than the one behind the confirmed fee; if that is too tight, nothing is sent and the page asks for the new fee ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - Restoring a backup: a token is recognised by its contract, a wallet that is in it twice comes back once, and every wallet keeps its keys ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- The confirm page of a swap pays only the order it shows; when another payment was opened meanwhile, it asks to press Next again ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- A payment a connected site asks for on an EVM network or Tezos costs at most 10 % more than the highest fee on the screen, otherwise nothing is signed ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- "Add to batch" adds a payment once, also when it is pressed twice ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- A payment of a wallet that was deleted meanwhile is not sent ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Error reports hold no text of the screen that was touched ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, Hedera: a request that can be read in two ways, or has parts the wallet does not know, is refused ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, Stellar: a pool deposit or withdrawal shows its two coins, the price range and the least that is paid out ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, Solana: a request that turns the wallet account into one for data, and a message that can be a transaction, are refused ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, EVM networks: a permit that does not name its network or its token contract needs "I understand" ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, Tron: an approval on an unknown contract says that it can be for an NFT ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, XRP: token amounts are read as decimal numbers only and shown in plain digits ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Bitcoin, Litecoin and Lightning: addresses of a SegWit version that is not in use yet are refused ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Solana: a received token that keeps a fee shows the amount that arrived ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites, TON: a request that has expired, is for another network, or is more than the wallet can pay is refused before it is signed ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Connected sites get a short sentence when something fails, without technical details ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- A token payment on EVM networks, Tron and TON that the token contract refused is shown as failed when that is certain ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Private keys for Tron and Filecoin must be complete: 64 hex characters ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- BNB Smart Chain and Ethereum: only a text with the form of a name is looked up ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Logs name only the host of a server ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Unstaking from Maple says that the coins come later ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Tron: an approval that takes longer than the wait says "Approval not confirmed", not "failed" ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Restoring wallets from the device or a backup brings back addresses with an own path; what cannot come back is named and its keys stay on the device ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Lightning: the history lists Bitcoin payments only ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Updating the old storage never replaces wallets that were made since ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- A copied private key is marked as private for the system, and iOS removes it after 60 seconds also when the app is closed ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Error reports hold no requests of the native part of the app ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - Bitcoin Cash payments work when the wallet also holds a coin with a CashToken ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - Turning off extra addresses for EVM, Solana and Tron no longer changes the chosen Bitcoin address ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 - The note about hidden wallets and Google Drive says that an earlier backup can still have the wallet ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).

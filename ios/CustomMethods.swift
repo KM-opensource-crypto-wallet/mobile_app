@@ -7,6 +7,7 @@
 
 import Foundation
 import LocalAuthentication
+import UIKit
 import WalletCore
 
 extension Data {
@@ -175,6 +176,27 @@ extension Data {
       resolve("cleared")
     } else {
       reject("E_KEYCHAIN_UPDATE", "Keychain update failed: OSStatus \(updateStatus)", nil)
+    }
+  }
+
+  // For a private key: it does not go to the other devices of the user, and iOS
+  // removes it after `seconds`, also when the app is closed. "" empties the
+  // clipboard.
+  @objc public func setSecretClipboard(
+    _ text: String,
+    seconds: NSNumber,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) -> Void {
+    DispatchQueue.main.async {
+      UIPasteboard.general.setItems(
+        text.isEmpty ? [] : [["public.utf8-plain-text": text]],
+        options: [
+          .localOnly: true,
+          .expirationDate: Date(timeIntervalSinceNow: seconds.doubleValue),
+        ]
+      )
+      resolve(nil)
     }
   }
 

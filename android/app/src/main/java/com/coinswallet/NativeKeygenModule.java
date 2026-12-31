@@ -1,7 +1,12 @@
 package com.coinswallet;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.PersistableBundle;
 import android.util.Log;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
@@ -160,6 +165,30 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
       promise.resolve(privateKeyHex);
     } catch (Exception e) {
       promise.reject("ERR_UNEXPECTED_EXCEPTION", e);
+    }
+  }
+
+  // For a private key: marked as sensitive, so that Android 13 and newer do not
+  // show it in the preview. `seconds` is for iOS only: Android has no end time.
+  // "" empties the clipboard.
+  @ReactMethod
+  public void setSecretClipboard(String text, double seconds, Promise promise) {
+    try {
+      ClipboardManager clipboard = (ClipboardManager)
+          getReactApplicationContext().getSystemService(Context.CLIPBOARD_SERVICE);
+      if (text.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        clipboard.clearPrimaryClip();
+      } else {
+        ClipData clip = ClipData.newPlainText(null, text);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        clip.getDescription().setExtras(extras);
+        clipboard.setPrimaryClip(clip);
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      // No message of the error: it could hold the text.
+      promise.reject("E_CLIPBOARD", "The clipboard could not be changed");
     }
   }
 

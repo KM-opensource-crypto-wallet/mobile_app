@@ -50,7 +50,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
-import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {copySecret, getSecretCopiedNote} from 'utils/copySecret';
 
 const generatePaths = (chain, label) => {
   const config = DERIVATION_CONFIG[chain];
@@ -555,7 +555,7 @@ export const CustomDerivation = ({navigation}) => {
       Toast.show({
         type: 'successToast',
         text1: 'Private key copied',
-        text2: `It is removed from the clipboard after ${SECRET_CLIPBOARD_SECONDS} seconds`,
+        text2: getSecretCopiedNote(),
       });
     }
   }, [

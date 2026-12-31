@@ -1,4 +1,4 @@
-import {AppState} from 'react-native';
+import {AppState, NativeModules, Platform} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 
 /*
@@ -9,13 +9,35 @@ import Clipboard from '@react-native-clipboard/clipboard';
  * It is removed only when the clipboard still holds that key: something the
  * user copied afterwards is never touched. The clipboard cannot be read while
  * the app is in the background, so a key that expired there is removed when
- * the app comes back to the front.
+ * the app comes back to the front. An iPhone also removes it by itself, and
+ * then it does not matter whether the app still runs.
  */
-export const SECRET_CLIPBOARD_SECONDS = 60;
+const SECRET_CLIPBOARD_SECONDS = 60;
+
+/** For the message after copySecret. Android has no end time for a copy. */
+export const getSecretCopiedNote = () => {
+  const note = `It is removed from the clipboard after ${SECRET_CLIPBOARD_SECONDS} seconds.`;
+  return Platform.OS === 'android'
+    ? `${note} Do not close the app before then.`
+    : note;
+};
 
 // The one copied key that is waiting to be removed: {secret, expiresAt, timer}.
 let pending = null;
 let appStateSubscription = null;
+
+// The app's own method keeps the key on this device and out of previews
+// (CustomMethods.swift, NativeKeygenModule.java). Older builds do not have it.
+const writeClipboard = text => {
+  const native = NativeModules.NativeKeygen || NativeModules.CustomMethods;
+  if (!native?.setSecretClipboard) {
+    Clipboard.setString(text);
+    return;
+  }
+  native
+    .setSecretClipboard(text, SECRET_CLIPBOARD_SECONDS)
+    .catch(() => Clipboard.setString(text));
+};
 
 const removeExpiredSecret = async () => {
   const current = pending;
@@ -31,7 +53,7 @@ const removeExpiredSecret = async () => {
   try {
     const value = await Clipboard.getString();
     if (value === current.secret) {
-      Clipboard.setString('');
+      writeClipboard('');
     }
   } catch (e) {
     // The clipboard could not be read: nothing to remove.
@@ -46,7 +68,7 @@ export const copySecret = secret => {
   if (typeof secret !== 'string' || !secret) {
     return false;
   }
-  Clipboard.setString(secret);
+  writeClipboard(secret);
   if (pending) {
     clearTimeout(pending.timer);
   }

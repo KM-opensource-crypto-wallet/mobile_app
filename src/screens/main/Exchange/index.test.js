@@ -8,6 +8,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Keyboard, Text, TouchableOpacity} from 'react-native';
 import {
   calculateExchange,
+  checkSwapOrder,
+  estimateExchangeFee,
   fetchSwapMaxAmount,
   setExchangeFields,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -59,6 +61,8 @@ jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice',
   () => ({
     calculateExchange: jest.fn(),
+    checkSwapOrder: jest.fn(() => true),
+    estimateExchangeFee: jest.fn(),
     fetchPairMinimums: jest.fn(),
     fetchExchangeQuotes: jest.fn(),
     fetchSwapMaxAmount: jest.fn(() => ({unwrap: async () => mockMaxAmount()})),
@@ -154,10 +158,11 @@ it.each([
 
 let mockSlippage;
 let screen;
+const mockNavigate = jest.fn();
 const open = () =>
   act(async () => {
     screen = TestRenderer.create(
-      <Exchange navigation={{navigate: jest.fn()}} />,
+      <Exchange navigation={{navigate: mockNavigate}} />,
     );
   });
 const isLocked = () =>
@@ -297,6 +302,21 @@ it('locks the form while the order is made', async () => {
   expect(isLocked()).toBe(true);
   await act(async () => answer(null));
   expect(isLocked()).toBe(false);
+});
+
+// Another payment can be opened while the order or its approval is made.
+it.each([
+  ['opens the confirm page of its order', true],
+  ['opens nothing once another payment took its place', false],
+])('%s', async (_, isOrderOpen) => {
+  [mockNavigate, estimateExchangeFee].forEach(mock => mock.mockClear());
+  calculateExchange.mockReturnValue({unwrap: async () => ({})});
+  checkSwapOrder.mockReturnValue(isOrderOpen);
+  mockForm = pickedForm();
+  await open();
+  await submit();
+  expect(mockNavigate).toHaveBeenCalledTimes(isOrderOpen ? 1 : 0);
+  expect(estimateExchangeFee).toHaveBeenCalledTimes(isOrderOpen ? 1 : 0);
 });
 
 // The network keeps a part of the balance in the account (XRP, Stellar).

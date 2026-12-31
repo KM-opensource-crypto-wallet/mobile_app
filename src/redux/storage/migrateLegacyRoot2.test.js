@@ -296,6 +296,152 @@ describe('migrateLegacyRoot2', () => {
     );
   });
 
+  // The old storage can stay for long (a listed wallet without keys, a failed
+  // removal), and the vault gets newer than it.
+  describe('a vault used since the migration', () => {
+    const NEW_PHRASE = 'zoo '.repeat(11) + 'wrong';
+    const usedVault = async change => {
+      await seedLegacy(legacySlices());
+      await bootstrapStorage();
+      const payload = await vault.unlockWithPassword('Secret123!');
+      await change(payload);
+      vault.lock();
+    };
+    const addWallet = payload =>
+      vault.saveSecrets({
+        ...payload,
+        wallets: {...payload.wallets, w3: {phrase: NEW_PHRASE, coins: {}}},
+      });
+    // iPhone: the Keychain stays, the state store is gone.
+    const reinstall = () => {
+      resetBootstrap();
+      mmkvModule.__mock.reset();
+      return bootstrapStorage();
+    };
+
+    it.each([
+      [
+        'a new wallet and a new password',
+        async payload => {
+          await addWallet(payload);
+          await vault.changePassword('Secret123!', 'New456!');
+        },
+        'New456!',
+        ['w1', 'w2', 'w3'],
+      ],
+      ['a new wallet', addWallet, 'Secret123!', ['w1', 'w2', 'w3']],
+      [
+        'only a new password',
+        () => vault.changePassword('Secret123!', 'New456!'),
+        'New456!',
+        ['w1', 'w2'],
+      ],
+      [
+        'a wallet hidden with a code',
+        payload =>
+          vault.saveSecrets({...payload, sealed: {w2: {wrap: {}, blob: {}}}}),
+        'Secret123!',
+        ['w1', 'w2'],
+      ],
+    ])(
+      'stays after a reinstall: %s',
+      async (_name, change, password, wallets) => {
+        await usedVault(change);
+        const mmkv = await reinstall();
+
+        expect(vault.isUnlocked()).toBe(false);
+        const payload = await vault.unlockWithPassword(password);
+        expect(Object.keys(payload.wallets)).toEqual(wallets);
+        // No account is written: the first page offers the restore.
+        expect(mmkv.contains('persist:auth')).toBe(false);
+        expect(mmkv.contains('persist:wallets')).toBe(false);
+        // It can hold the only keys of a wallet the vault does not have.
+        expect(await legacyStillThere()).toBe(true);
+        // The wallets restored now are not replaced at a later start.
+        expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+          SCHEMA_VERSION.finalized,
+        );
+      },
+    );
+
+    it('stays with the newer list when only the version was lost', async () => {
+      await usedVault(addWallet);
+      const mmkv = getStateStore();
+      mmkv.set('persist:wallets', '{"allWallets":"[]"}');
+      mmkv.remove(STORAGE_KEYS.schemaVersion);
+      resetBootstrap();
+      const again = await bootstrapStorage();
+      expect(again.getString('persist:wallets')).toBe('{"allWallets":"[]"}');
+      const payload = await vault.unlockWithPassword('Secret123!');
+      expect(payload.wallets.w3.phrase).toBe(NEW_PHRASE);
+    });
+
+    it('is not touched when it cannot be read: the next start asks again', async () => {
+      await usedVault(addWallet);
+      const real = rnsi.getItem.getMockImplementation();
+      rnsi.getItem.mockImplementation(async (key, options) => {
+        if (key === vault.VAULT_KEYS.blob) {
+          throw Object.assign(new Error('busy'), {code: 'E_SOMETHING_ELSE'});
+        }
+        return real(key, options);
+      });
+      try {
+        await expect(reinstall()).rejects.toMatchObject({
+          name: 'SecureStoreError',
+        });
+      } finally {
+        rnsi.getItem.mockImplementation(real);
+      }
+      expect(await legacyStillThere()).toBe(true);
+      await reinstall();
+      const payload = await vault.unlockWithPassword('Secret123!');
+      expect(payload.wallets.w3.phrase).toBe(NEW_PHRASE);
+    });
+
+    it('one that holds nothing new is made again, with names and settings', async () => {
+      await usedVault(async () => {});
+      const mmkv = await reinstall();
+      expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+        SCHEMA_VERSION.migrated,
+      );
+      const {allWallets} = parsePersistEnvelope(
+        mmkv.getString('persist:wallets'),
+      );
+      expect(allWallets.map(wallet => wallet.walletName)).toEqual([
+        'Main',
+        'PK',
+      ]);
+      expect(await vault.unlockWithPassword('Secret123!')).toEqual(
+        extractVaultPayload(legacySlices().wallets.allWallets),
+      );
+    });
+  });
+
+  it.each([
+    ['a vault without its wallets', () => vault.createVault('Secret123!')],
+    [
+      'a vault nobody can open',
+      async () => {
+        await vault.createVault('Secret123!');
+        const blob = JSON.parse(await secureStore.get(vault.VAULT_KEYS.blob));
+        const cut = {...blob, ct: `AAAA${blob.ct.slice(4)}`};
+        await secureStore.set(vault.VAULT_KEYS.blob, JSON.stringify(cut));
+      },
+    ],
+  ])('an unfinished migration is done again: %s', async (_name, leave) => {
+    const slices = legacySlices();
+    await seedLegacy(slices);
+    await leave();
+    vault.lock();
+    const mmkv = await bootstrapStorage();
+    expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+      SCHEMA_VERSION.migrated,
+    );
+    expect(await vault.unlockWithPassword('Secret123!')).toEqual(
+      extractVaultPayload(slices.wallets.allWallets),
+    );
+  });
+
   it('headless context writes the plain slices only and leaves the state machine at 0', async () => {
     await seedLegacy(legacySlices());
     setBootstrapContext('headless');

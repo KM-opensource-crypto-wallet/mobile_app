@@ -61,6 +61,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ScurvedIcon from 'assets/images/icons/S-curved.svg';
 import {
+  getExchange,
   selectExchangeAmountFrom,
   selectExchangeAmountTo,
   selectExchangeFromAsset,
@@ -87,7 +88,10 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
-import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {
+  getChangedOrderProblem,
+  getOrderFundsProblem,
+} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 import {getSmallestPaymentProblem} from 'dok-wallet-blockchain-networks/helper/smallestPayment';
 import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
@@ -453,6 +457,14 @@ const Transfer = ({navigation, route}) => {
   const selectedExchangeChain = useSelector(selectSelectedExchangeChain);
 
   const isExchangeScreen = fromScreen === 'Exchange';
+  // A link, "Send now" or a swap can open another payment over this page.
+  const selectChangedOrder = state =>
+    getChangedOrderProblem(
+      getTransferData(state),
+      getExchange(state),
+      isExchangeScreen,
+    );
+  const changedOrder = useSelector(selectChangedOrder);
   const isSendFundScreen = fromScreen === 'SendFunds';
   const isStakingScreen = fromScreen === 'Staking';
   const isVoteStakingScreen = fromScreen === 'VoteStaking';
@@ -850,6 +862,7 @@ const Transfer = ({navigation, route}) => {
   // A swap or a sale is paid with its amount or not at all, and a fee the user
   // sets can leave less than the network takes.
   const amountProblem =
+    changedOrder ||
     getOrderFundsProblem(transferData, transferContext.amountForSend) ||
     getSmallestPaymentProblem(transferData);
   // A wallet of the swap hid itself meanwhile: the form is empty.

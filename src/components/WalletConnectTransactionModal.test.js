@@ -267,6 +267,20 @@ describe('an EVM transaction the wallet cannot pay for', () => {
     expect(isConfirmDisabled(screen)).toBe(false);
   });
 
+  // The signer works it out again and refuses one that is higher.
+  it('gives the signer the fee on the screen', async () => {
+    walletConnect.mockClear();
+    const screen = await request('eth_signTransaction');
+    press(screen, TICK);
+    await act(async () =>
+      screen.root.findByType('ConfirmModal').props.onSuccess(),
+    );
+    expect(walletConnect.mock.calls[0][0].shownEvmFee).toEqual({
+      gasLimit: '21000',
+      maxPriceWei: '3000000000',
+    });
+  });
+
   it('is blocked when the wallet sends it', async () => {
     const screen = await request('eth_sendTransaction');
     expect(isConfirmDisabled(screen)).toBe(true);

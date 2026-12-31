@@ -68,6 +68,18 @@ const compact = attrs => {
   return out;
 };
 
+// The native part of the SDK adds its entries after beforeBreadcrumb, on iOS
+// one for every request. An entry that cannot be filtered is left out: an error
+// thrown here would lose the whole report.
+const filterBreadcrumbs = breadcrumbs =>
+  breadcrumbs.filter(breadcrumb => {
+    try {
+      return breadcrumb.type !== 'http' && beforeBreadcrumb(breadcrumb);
+    } catch (e) {
+      return false;
+    }
+  });
+
 const beforeSend = event => {
   if (event.message) {
     event.message = scrubString(event.message);
@@ -87,6 +99,9 @@ const beforeSend = event => {
   }
   if (event.user) {
     event.user = event.user.id ? {id: event.user.id} : undefined;
+  }
+  if (Array.isArray(event.breadcrumbs)) {
+    event.breadcrumbs = filterBreadcrumbs(event.breadcrumbs);
   }
   delete event.request;
   return event;
@@ -120,6 +135,11 @@ const beforeSendLog = log => {
   return log;
 };
 
+// Sentry notes what was touched before an error: names of elements only, text
+// from the screen never belongs into a report.
+export const wrapApp = App =>
+  Sentry.wrap(App, {touchEventBoundaryProps: {extractTextFromChildren: false}});
+
 let supportUserId = '';
 let isSentryRunning = false;
 let closingSentry = Promise.resolve();
@@ -152,6 +172,9 @@ const initSentry = () => {
       // provider keys; the DokApi interceptor is the one HTTP signal we want.
       Sentry.breadcrumbsIntegration({xhr: false, fetch: false}),
     ],
+    // The same for the native part on iOS: the report of a native crash never
+    // passes the filters below.
+    enableNetworkBreadcrumbs: false,
     beforeSend,
     beforeBreadcrumb,
     beforeSendLog,
