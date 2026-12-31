@@ -9,6 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text, TouchableOpacity} from 'react-native';
 import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {getOrderForm} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import Transfer from './index';
 
@@ -64,6 +65,7 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors',
   () => ({
+    getExchange: () => mockState.exchange ?? null,
     selectExchangeAmountFrom: () => null,
     selectExchangeAmountTo: () => null,
     selectExchangeFromAsset: () => mockState.fromAsset ?? null,
@@ -141,7 +143,11 @@ const open = async (state, fromScreen = 'SendFunds') => {
         amount: '2',
         transactionFee: '0.1',
         toAddress: '0xto',
+        ...(fromScreen === 'Exchange' && {
+          orderForm: getOrderForm(state.exchange),
+        }),
       },
+      exchange: null,
       success: false,
       isLoading: false,
       customError: null,
@@ -329,6 +335,23 @@ it('offers no payment when a wallet of the swap was hidden meanwhile', async () 
   await change({fromAsset: null}, 'Exchange');
   expect(texts().join('\n')).toContain(closed);
   expect(texts().join('\n')).not.toContain('undefined');
+  expect(confirm().props.disabled).toBe(true);
+});
+
+// A payment link, opened over this page and left again.
+it('offers no payment for a swap once another payment was opened over it', async () => {
+  const problem = 'The swap was changed after this order was made.';
+  await open({success: true, fromAsset: {symbol: 'ETH'}}, 'Exchange');
+  expect(texts().join('\n')).not.toContain(problem);
+  expect(confirm().props.disabled).toBe(false);
+  const {orderForm, ...payment} = mockState.transferData;
+  await change({transferData: {...payment, toAddress: '0xother'}}, 'Exchange');
+  expect(texts().join('\n')).toContain(problem);
+  expect(confirm().props.disabled).toBe(true);
+  // The page of that payment itself, until a swap takes its place.
+  await change({}, 'SendFunds');
+  expect(confirm().props.disabled).toBe(false);
+  await change({transferData: {...payment, orderForm}}, 'SendFunds');
   expect(confirm().props.disabled).toBe(true);
 });
 

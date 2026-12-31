@@ -33,6 +33,7 @@ import {
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
 import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
+import {getUnstakingNote} from 'dok-wallet-blockchain-networks/service/coinStaking';
 import StakingItem from 'components/StakingItem';
 import DokDropdown from 'components/DokDropdown';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -113,6 +114,10 @@ const WithdrawStaking = ({navigation, route}) => {
       stakingProviderList[0] ||
       null,
   );
+
+  const unstakingNote = isEVMStaking
+    ? getUnstakingNote(selectedProvider?.value)
+    : '';
 
   const [state, setState] = useState({
     resourceType:
@@ -529,6 +534,11 @@ const WithdrawStaking = ({navigation, route}) => {
                       <View style={styles.boxInput}>
                         <Text style={styles.listTitle}>Staking Provider</Text>
                         <StakingItem item={selectedStake} isWithdraw={false} />
+                        {!!unstakingNote && (
+                          <Text style={styles.unstakeMaxSubtitle}>
+                            {unstakingNote}
+                          </Text>
+                        )}
                       </View>
                     )}
                     {isValidatorSupport && !isEVMStaking && (

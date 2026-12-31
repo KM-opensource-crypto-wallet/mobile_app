@@ -15,7 +15,6 @@ jest.mock('utils/apiIntegrity', () => ({
 }));
 jest.mock('dok-wallet-blockchain-networks/config/dokApi', () => ({DokApi: {}}));
 jest.mock('services/logger', () => ({
-  attachDokApiLogging: jest.fn(),
   captureError: jest.fn(),
 }));
 jest.mock('redux/store', () => ({

@@ -8,6 +8,7 @@ import React from 'react';
 import {act} from 'react-test-renderer';
 import {useSelector} from 'react-redux';
 import WalletConnectTransactionModal from 'components/WalletConnectTransactionModal';
+import {RequestHeader} from 'components/WalletConnectRequest';
 import {
   findText,
   press,
@@ -16,6 +17,7 @@ import {
 } from 'components/WalletConnectRequest/testUtils';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {checkWalletConnectApprovalToken} from 'dok-wallet-blockchain-networks/service/walletConnectApprovalToken';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
@@ -55,6 +57,21 @@ jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/service/walletConnectSimulation',
   () => ({fetchWalletConnectSimulation: jest.fn(() => new Promise(() => {}))}),
+);
+// Asks a node about a token the wallet does not hold.
+jest.mock(
+  'dok-wallet-blockchain-networks/service/walletConnectApprovalToken',
+  () => {
+    const actual = jest.requireActual(
+      'dok-wallet-blockchain-networks/service/walletConnectApprovalToken',
+    );
+    return {
+      ...actual,
+      checkWalletConnectApprovalToken: jest.fn(
+        actual.checkWalletConnectApprovalToken,
+      ),
+    };
+  },
 );
 jest.mock('dok-wallet-blockchain-networks/service/walletConnectDecode', () => ({
   fetchWalletConnectDecodedRequest: jest.fn(() => new Promise(() => {})),
@@ -115,6 +132,7 @@ const open = async ({
   coins = [walletData === bitcoin ? bitcoinCoin : walletData],
   customRpc,
   currentWalletClientId = 'c1',
+  siteUrl = 'https://swap.example',
 }) => {
   fetchWalletConnectNetworkFee.mockResolvedValue({requestId: 7, ...networkFee});
   const state = {
@@ -126,7 +144,7 @@ const open = async ({
         chainId: walletData.key,
         method,
         params,
-        peerMeta: {name: 'Swap', url: 'https://swap.example', icons: []},
+        peerMeta: {name: 'Swap', url: siteUrl, icons: []},
       },
     },
     settings: {localCurrency: 'USD'},
@@ -234,6 +252,44 @@ describe('Bitcoin', () => {
   });
 });
 
+// The signer works the fee out again and refuses one that is higher.
+it.each([
+  ['the fee on the screen', {state: 'ready', fee: {feeUnits: '1420'}}, '1420'],
+  ['no fee when none is known', {state: 'failed', fee: null}, undefined],
+])('gives the signer of Tezos %s', async (_name, networkFee, expected) => {
+  walletConnect.mockClear();
+  const account = 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb';
+  const screen = await open({
+    method: 'tezos_send',
+    params: {
+      account,
+      operations: [
+        {
+          kind: 'transaction',
+          amount: '1000000',
+          destination: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
+        },
+      ],
+    },
+    walletData: {
+      ...bitcoin,
+      key: 'tezos:mainnet',
+      chain_name: 'tezos',
+      chain_display_name: 'Tezos',
+      symbol: 'XTZ',
+      name: 'Tezos',
+      decimal: 6,
+      address: account,
+      privateKey: 'key-0',
+    },
+    networkFee,
+  });
+  await act(async () =>
+    screen.root.findByType('ConfirmModal').props.onSuccess(),
+  );
+  expect(walletConnect.mock.calls[0][0].shownFeeUnits).toBe(expected);
+});
+
 describe('an EVM transaction the wallet cannot pay for', () => {
   const TICK = 'I understand the risk and want to continue';
   const request = method =>
@@ -265,6 +321,22 @@ describe('an EVM transaction the wallet cannot pay for', () => {
     expect(isConfirmDisabled(screen)).toBe(true);
     press(screen, TICK);
     expect(isConfirmDisabled(screen)).toBe(false);
+  });
+
+  // The signer works it out again and refuses one that is higher.
+  it('gives the signer the fee on the screen', async () => {
+    walletConnect.mockClear();
+    const screen = await request('eth_signTransaction');
+    press(screen, TICK);
+    await act(async () =>
+      screen.root.findByType('ConfirmModal').props.onSuccess(),
+    );
+    expect(walletConnect.mock.calls[0][0].shownEvmFee).toEqual({
+      gasLimit: '21000',
+      maxPriceWei: '3000000000',
+      tipWei: null,
+      l1FeeWei: null,
+    });
   });
 
   it('is blocked when the wallet sends it', async () => {
@@ -580,6 +652,65 @@ it('shows a long signed value in full, on as many lines as it needs', async () =
   );
   expect(shown.length).toBeGreaterThan(0);
   shown.forEach(node => expect(node.props.numberOfLines).toBeUndefined());
+});
+
+// A site decides what is in a request, so a field can be anything.
+const permitFor = (owner, type, verifyingContract) =>
+  JSON.stringify({
+    types: {
+      EIP712Domain: [
+        {name: 'chainId', type: 'uint256'},
+        {name: 'verifyingContract', type},
+      ],
+      Any: [{name: 'x', type: 'uint256'}],
+      Permit: [
+        {name: 'owner', type: 'address'},
+        {name: 'spender', type: 'address'},
+        {name: 'value', type: 'uint256'},
+        {name: 'nonce', type: 'uint256'},
+        {name: 'deadline', type: 'uint256'},
+      ],
+    },
+    primaryType: 'Permit',
+    domain: {chainId: 1, verifyingContract},
+    message: {
+      owner,
+      spender: owner,
+      value: '1000',
+      nonce: 0,
+      deadline: 1798761600,
+    },
+  });
+
+describe('a request the wallet cannot read', () => {
+  const openTyped = (data, siteUrl) =>
+    open({
+      method: 'eth_signTypedData_v4',
+      params: [OWNER, data],
+      walletData: ethereum,
+      networkFee: {state: 'none', fee: null},
+      siteUrl,
+    });
+
+  it('asks for the tick when the token is not an address', async () => {
+    const screen = await openTyped(permitFor(OWNER, 'Any', {x: 1}));
+    expect(texts(screen).join(' ')).toContain('I understand');
+    expect(isConfirmDisabled(screen)).toBe(true);
+  });
+
+  it('can only be rejected when it cannot be shown', async () => {
+    checkWalletConnectApprovalToken.mockReturnValueOnce(new Promise(() => {}));
+    const screen = await openTyped(
+      permitFor(OWNER, 'address', OWNER),
+      // Has no form as a text.
+      {toString: 1, valueOf: 1},
+    );
+    const shown = texts(screen).join(' ');
+    expect(shown).toContain('This request could not be read');
+    expect(isConfirmDisabled(screen)).toBe(true);
+    act(() => screen.root.findByType(RequestHeader).props.onClose());
+    expect(rejectSessionRequest).toHaveBeenCalled();
+  });
 });
 
 // The wallet signs the text as the site wrote it, so that is what is shown.

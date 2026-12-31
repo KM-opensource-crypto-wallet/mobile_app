@@ -56,6 +56,7 @@ import {
   approveExchangePermit2,
   approveSwapAllowance,
   calculateExchange,
+  checkSwapOrder,
   estimateExchangeFee,
   fetchExchangeAllowance,
   fetchExchangePermitAllowance,
@@ -561,6 +562,9 @@ const Exchange = ({navigation}) => {
   // mounts on its spinner and resolves to the form (or the error view, e.g.
   // when the quote expired while the user idled) when the estimate lands.
   const finishToTransfer = useCallback(() => {
+    if (!dispatch(checkSwapOrder())) {
+      return;
+    }
     dispatch(estimateExchangeFee());
     navigation.navigate('Transfer', {fromScreen: 'Exchange'});
   }, [dispatch, navigation]);

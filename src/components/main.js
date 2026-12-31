@@ -22,10 +22,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {AppLifecycle} from 'react-native-applifecycle';
 import {safelyJsonParse} from 'dok-wallet-blockchain-networks/helper';
-import {
-  getErrorReporting,
-  getLockTime,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getLockTime} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
   createClientIdIfNotExist,
   createIfNotExistsMasterClientId,
@@ -37,6 +34,7 @@ import {persistor, store, vaultSync} from 'redux/store';
 import {
   setupOneSignal,
   initOneSignal,
+  stopOneSignal,
   addNotificationClickListener,
   removeNotificationClickListener,
 } from 'utils/onesignal';
@@ -67,21 +65,14 @@ import DisableComponent from 'components/DisableComponent';
 import UpdateRequired from 'components/UpdateRequired';
 import {WALLET_CONNECT_DATA} from 'utils/wlData';
 import {ThemeContext} from 'theme/ThemeContext';
-import ModalErrorReporting from 'components/ModalErrorReporting';
-import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CoinSyncWidget from 'components/CoinSyncWidget';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
 import {useAppBlock} from 'hooks/useAppBlock';
 import {useIsOnline} from 'hooks/useIsOnline';
 import {useLaunchTasks} from 'hooks/useLaunchTasks';
-import {getMasterClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {
-  addBreadcrumb,
-  captureError,
-  setSentryEnabled,
-  setUserContext,
-} from 'services/logger';
+import {getNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector';
+import {addBreadcrumb, captureError} from 'services/logger';
 
 Text.defaultProps = Text.defaultProps || {};
 Text.defaultProps.allowFontScaling = false;
@@ -124,15 +115,8 @@ const Main = () => {
     consumePendingLoginRedirect,
     syncHiddenWalletsScheduledPayments,
   } = useLocalNotification();
-  const masterClientId = useSelector(getMasterClientId);
-  const errorReporting = useSelector(getErrorReporting);
+  const hasAlerts = useSelector(getNotificationAlerts).length > 0;
   const lastRouteNameRef = useRef(null);
-
-  // Attribute every event/log to this install. The id is created after
-  // rehydrate (createIfNotExistsMasterClientId) and cleared on wallet reset.
-  useEffect(() => {
-    setUserContext(masterClientId);
-  }, [masterClientId]);
 
   // After a block the app starts at its sign-in page: no second one over it.
   useEffect(() => {
@@ -140,10 +124,6 @@ const Main = () => {
       setLoginModalVisible(false);
     }
   }, [isBlocked]);
-
-  useEffect(() => {
-    setSentryEnabled(errorReporting === true);
-  }, [errorReporting]);
 
   const recordRouteChange = useCallback(() => {
     const routeName = navigationRef.current?.getCurrentRoute?.()?.name;
@@ -392,19 +372,29 @@ const Main = () => {
     }
   }, [pendingScheduledPaymentData]);
 
+  // OneSignal runs only for who has a transaction notification.
   useEffect(() => {
+    if (!hasAlerts) {
+      stopOneSignal();
+      return;
+    }
     setupOneSignal();
+    let isInUse = true;
     checkNotifications().then(({status}) => {
-      if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) {
+      if (
+        isInUse &&
+        (status === RESULTS.GRANTED || status === RESULTS.LIMITED)
+      ) {
         initOneSignal();
       }
     });
     addNotificationClickListener(onNotificationClick);
     return () => {
+      isInUse = false;
       removeNotificationClickListener(onNotificationClick);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasAlerts]);
 
   const {theme} = useContext(ThemeContext);
   const handleClose = useCallback(() => {
@@ -434,10 +424,6 @@ const Main = () => {
           onStateChange={recordRouteChange}>
           <MenuProvider SafeAreaComponent={SafeAreaView}>
             <BottomSheetModalProvider>{routing}</BottomSheetModalProvider>
-            <ModalErrorReporting
-              visible={errorReporting === null}
-              onChoose={enabled => dispatch(setErrorReporting(enabled))}
-            />
           </MenuProvider>
           <LoginModal visible={loginModalVisible} onClose={handleClose} />
         </NavigationContainer>

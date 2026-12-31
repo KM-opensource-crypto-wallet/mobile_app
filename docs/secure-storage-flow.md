@@ -221,7 +221,7 @@ sequenceDiagram
   UF->>RS: vaultUnlocked()
   UF->>UF: finalizeLegacyMigration (2 → 3, if pending)
   UF->>UF: ensureBiometricEnrolled (setting on + sensor enrolled + no copy yet)
-  UF->>UF: needsKdfUpgrade still true? → Sentry warning
+  UF->>UF: needsKdfUpgrade still true? → warning (developer builds)
   UF-->>UI: resolved → logInSuccess, navigate home
 ```
 
@@ -418,7 +418,7 @@ sequenceDiagram
 
 **For developers**
 
-- `vault.changePassword` in `security/vault.js`; UI in `src/screens/auth/ChangePassword/index.js` (wrong current password → `setWrong`, other errors → toast + Sentry).
+- `vault.changePassword` in `security/vault.js`; UI in `src/screens/auth/ChangePassword/index.js` (wrong current password → `setWrong`, other errors → toast).
 - Because the biometric item holds the raw DEK, it keeps working after a password change with no re-enrolment.
 
 ---
@@ -464,7 +464,7 @@ Special cases handled on the way:
 - Mobile driver: `src/redux/storage/migrateLegacyRoot2.js` (`readLegacyRoot` via `secureStore.getFromService`, `migrateLegacyRoot2`, `finalizeLegacyMigration`, `consumeOrphanVaultPayload`, `MIGRATION_ERROR_CODES`).
 - Pure helpers shared with web: `dok-wallet-blockchain-networks/redux/storage/legacyRootMigration.js` (`parseLegacyRoot`, `ensureWalletClientIds`, `fixCurrentWalletIndex`, sanitizers, `splitLegacyRoot`, `buildPersistEnvelope`, `parsePersistEnvelope`, `verifyMigration`).
 - State machine constants: `SCHEMA_VERSION` in `bootstrap.js`; `setBootstrapContext('headless')` is set in `index.js` before the store is required.
-- The legacy reader, the Android SharedPreferences step and `crypto-js` on web stay until Sentry shows `storage.migration` finalized for close to all active installs.
+- The legacy reader, the Android SharedPreferences step and `crypto-js` on web stay until we decide otherwise by the version numbers in the stores: nothing reports how many users still need them.
 
 ---
 
@@ -483,12 +483,12 @@ Special cases handled on the way:
 | App killed mid-upgrade | Nothing; next launch redoes it | `schemaVersion=2` is the last write; leftover vault is destroyed and recreated | Old blob |
 | iOS reinstall with Keychain leftovers | Normal fresh install | MMKV file missing but a vault exists → vault and `storage.mmkvKey` destroyed | Nothing to lose; leftovers were from the removed install |
 | Face/fingerprint enrolment changed | Asked for password once, then biometrics re-enabled | `BIOMETRIC_INVALIDATED`: item deleted, `not_enrolled` state, re-enrol after password login | Everything |
-| Wrong finger, several times | Prompt stays open and retries; after the OS limit, "Biometric unlock is not available right now. Enter your password." | A failed match is not terminal (upstream 6.x behaviour). RNSI 6 has no lockout code, so the OS lockout arrives as an unclassified error: item kept, Sentry warning from Login's default branch | Everything |
+| Wrong finger, several times | Prompt stays open and retries; after the OS limit, "Biometric unlock is not available right now. Enter your password." | A failed match is not terminal (upstream 6.x behaviour). RNSI 6 has no lockout code, so the OS lockout arrives as an unclassified error: item kept, nothing deleted (Login's default branch) | Everything |
 | Android asks for the device PIN inside the prompt to recover a locked-out sensor | Same notice; no new prompt until the user taps "Use fingerprint / face unlock" or types the password | The failed-attempt counter is per sensor, so it can trip after fewer misses than expected. A prompt completed by the PIN fails the biometric-only cipher and lands in the same generic branch; the prompt gate stops the foreground handler from re-prompting during the recovery round trip | Everything |
-| Vault write fails after creating a wallet | Nothing; Sentry warning | Snapshot stays dirty, retried with backoff and on background flush | Keys in memory until written; MMKV has the stripped wallet |
+| Vault write fails after creating a wallet | Nothing | Snapshot stays dirty, retried with backoff and on background flush | Keys in memory until written; MMKV has the stripped wallet |
 | Legacy wallet without `clientId` | Nothing | Id assigned during split, same id in slice and vault | Its secrets |
 | Wallet on disk with no key in vault | "N wallets have no keys, restore from seed phrase" | `MISSING_SECRETS`; unlock refused; not counted as an attempt | Public data; keys must be re-imported |
-| KDF upgrade write fails during login | Nothing; Sentry warning | Login proceeds under the old wrap; `needsKdfUpgrade` reported | Everything |
+| KDF upgrade write fails during login | Nothing | Login proceeds under the old wrap; `needsKdfUpgrade` reported | Everything |
 | Notification wakes a killed app | Nothing | Headless context: non-secret slices only, no KDF, no biometric prompt | Everything |
 
 ---
@@ -504,7 +504,7 @@ Special cases handled on the way:
 | Secure-store items plus a weak password | Everything, after the guesses | — | This is the residual risk of any password-based design; the KDF cost is the mitigation and is upgradeable in place |
 | The unlocked phone in hand | Whatever the UI shows; seed reveal and sends re-ask the password | — | Lock modal after `lockTime`; screenshot guard on Login and Custom Derivation; `verifyPassword` before seed reveal and transaction confirm |
 | Process memory while unlocked or behind the lock modal | DEK and wallet secrets | — | Known limitation on mobile (see below) |
-| A crash report | Redacted logs | Mnemonics, hex or WIF keys, xprv, sensitive JSON keys, request bodies | Sentry `scrub.js` in `beforeSend` / `beforeBreadcrumb` / `beforeSendLog`; only `tx_hash` allow-listed |
+| The log of the phone | Nothing in released versions | Everything | `shims/silentConsole.js`; the app has no error reporting |
 
 Not covered yet, stated plainly:
 
@@ -515,7 +515,6 @@ Not covered yet, stated plainly:
 - Mobile keeps the DEK and secrets in memory behind the lock modal and in the
   background (see §8). Zeroise-on-lock exists as a reducer (`clearWalletSecrets`)
   but has no mobile caller until background signing is queued.
-- No JavaScript source maps are uploaded, so Sentry stack frames are minified.
 - Biometric-protected Keychain items are not enforced by the iOS simulator; that
   path is device-QA only.
 

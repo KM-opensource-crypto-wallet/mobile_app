@@ -16,14 +16,13 @@ import {
   setupDokApiIntegrity,
 } from 'utils/apiIntegrity';
 import {LocalNotificationProvider} from 'providers/LocalNotificationProvider';
-import {attachDokApiLogging, captureError} from 'services/logger';
+import {captureError} from 'services/logger';
 
 // Register interceptors at module load time so they are guaranteed to be
 // present before any component renders or dispatches an API call.
 // (React fires children's useEffect before parents', so doing this inside
 // a useEffect would leave a window where Main's effects fire unprotected.)
 setupDokApiIntegrity(DokApi);
-attachDokApiLogging(DokApi);
 
 // A phone without internet cannot register: the wallet opens all the same, and
 // every request still waits for the registration (setupDokApiIntegrity).
@@ -32,11 +31,8 @@ const INTEGRITY_WAIT_MS = 5 * 1000;
 export default function MainApp() {
   const [integrityReady, setIntegrityReady] = useState(false);
 
-  // Render errors that reach the root boundary take the whole app down, so
-  // report them as fatal with the component stack for grouping.
   const onError = useCallback((error, stackTrace) => {
     captureError(error, {
-      level: 'fatal',
       tags: {boundary: 'app'},
       extra: {componentStack: stackTrace},
     });

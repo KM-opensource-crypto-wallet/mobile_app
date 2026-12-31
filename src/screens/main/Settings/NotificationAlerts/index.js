@@ -23,7 +23,10 @@ import myStyles from './NotificationAlertsStyles';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import KeyboardHeightView from 'components/KeyboardHeightView';
 import {useDispatch, useSelector} from 'react-redux';
-import {getVisibleNotificationAlerts} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector';
+import {
+  getNotificationAlerts,
+  getVisibleNotificationAlerts,
+} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector';
 import {Searchbar} from 'react-native-paper';
 import NotificationAlertItem from 'components/NotificationAlertItem';
 import ModalConfirm from 'components/ModalConfirm';
@@ -51,6 +54,7 @@ const NotificationAlerts = ({navigation}) => {
   const {bottom} = useSafeAreaInsets();
   const styles = myStyles(theme, bottom);
   const notificationAlerts = useSelector(getVisibleNotificationAlerts);
+  const hasAlerts = useSelector(getNotificationAlerts).length > 0;
   const [searchText, setSearchText] = useState('');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -164,6 +168,12 @@ const NotificationAlerts = ({navigation}) => {
     openAppNotificationSettings();
   }, []);
 
+  // Saving the first alert turns it on; until then OneSignal does not run.
+  const turnPushOn = useCallback(
+    async () => (hasAlerts ? initOneSignal() : null),
+    [hasAlerts],
+  );
+
   const checkPermissionAndNavigate = useCallback(async () => {
     const {status: currentStatus} = await checkNotifications();
     if (
@@ -187,7 +197,7 @@ const NotificationAlerts = ({navigation}) => {
     const {status} = await requestNotifications(['alert', 'sound', 'badge']);
     if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) {
       setHasNotificationPermission(true);
-      await initOneSignal();
+      await turnPushOn();
       navigation.navigate('AddNotificationAlert');
     } else {
       Alert.alert(
@@ -199,7 +209,7 @@ const NotificationAlerts = ({navigation}) => {
         ],
       );
     }
-  }, [navigation, openSettings]);
+  }, [navigation, openSettings, turnPushOn]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -269,7 +279,7 @@ const NotificationAlerts = ({navigation}) => {
       currentStatus === RESULTS.LIMITED
     ) {
       setHasNotificationPermission(true);
-      await initOneSignal();
+      await turnPushOn();
       return;
     }
     if (currentStatus === RESULTS.BLOCKED) {
@@ -286,7 +296,7 @@ const NotificationAlerts = ({navigation}) => {
     const {status} = await requestNotifications(['alert', 'sound', 'badge']);
     if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) {
       setHasNotificationPermission(true);
-      await initOneSignal();
+      await turnPushOn();
     } else {
       Alert.alert(
         'Enable Notifications',
@@ -297,7 +307,7 @@ const NotificationAlerts = ({navigation}) => {
         ],
       );
     }
-  }, [openSettings]);
+  }, [openSettings, turnPushOn]);
 
   const renderPermissionMessage = useCallback(
     () => (

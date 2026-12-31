@@ -15,7 +15,6 @@ import ModalFingerprint from 'components/ModalFingerprint';
 import ModalFingerprintVerification from 'components/ModalFingerprintVerification';
 import {useDispatch, useSelector} from 'react-redux';
 import {
-  getErrorReporting,
   getLocalCurrency,
   getLockTimeDisplay,
   isFingerprint,
@@ -27,7 +26,6 @@ import {
   updateFingerprint,
   updateSearchInHomeScreen,
   setResetWallet,
-  setErrorReporting,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import FingerprintScanner from 'react-native-fingerprint-scanner';
 import {fingerprintAuthOut} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
@@ -49,14 +47,9 @@ import {
   consumeExpectedBackground,
   markExpectedBackground,
 } from 'utils/expectedBackground';
-import {addBreadcrumb, captureError, logger} from 'services/logger';
+import {captureError} from 'services/logger';
 import {getPersistTimingStats} from 'redux/storage/persistTiming';
 import {showToast} from 'utils/toast';
-
-// Debug-only row for verifying the Sentry pipeline end to end (event, log,
-// breadcrumb, scrubbing). Hidden in release unless SENTRY_DEV_TOOLS is set.
-const SHOW_SENTRY_DEV_TOOLS =
-  __DEV__ || process.env.SENTRY_DEV_TOOLS === 'true';
 
 const STORE_PAGE_URL = IS_IOS
   ? IOS_APPSTORE_URL
@@ -102,50 +95,15 @@ const Settings = ({navigation}) => {
     dispatch(setResetWallet(value));
   };
 
-  const errorReports = useSelector(getErrorReporting) === true;
-
-  const onChangeErrorReports = value => {
-    dispatch(setErrorReporting(value));
-  };
-
   // Debug only: R9 evidence. Per-slice serialize timings and sizes since
-  // launch (p50/p95/max ms, last/max bytes) go to the console and Sentry logs.
+  // launch (p50/p95/max ms, last/max bytes) go to the console.
   const onPressPersistTiming = useCallback(() => {
     const stats = getPersistTimingStats();
     console.log('persist.timing', JSON.stringify(stats, null, 2));
-    logger.info('persist.timing', stats);
     showToast({
       type: 'successToast',
       title: 'Persist timing logged',
-      message: `${
-        Object.keys(stats).length
-      } slice(s) recorded; see console / Sentry logs`,
-    });
-  }, []);
-
-  const onPressSentryTest = useCallback(() => {
-    // Everything below must show up redacted in Sentry: the breadcrumb
-    // mnemonic, the privateKey attribute, and the phrase/body extras.
-    addBreadcrumb(
-      'test',
-      'abandon ability able about above absent absorb abstract absurd abuse access accident',
-    );
-    logger.info('sentry.test_log', {
-      tx_hash: 'a'.repeat(64),
-      privateKey: 'b'.repeat(64),
-    });
-    captureError(new Error('Sentry test event'), {
-      tags: {test: 'true'},
-      extra: {
-        phrase: 'zoo '.repeat(11) + 'wrong',
-        body: {secret: 'should-not-appear'},
-        note: 'sent from Settings > Send Sentry test event',
-      },
-    });
-    showToast({
-      type: 'successToast',
-      title: 'Sentry test sent',
-      message: 'Check the dashboard for the event and log',
+      message: `${Object.keys(stats).length} slice(s) recorded; see console`,
     });
   }, []);
 
@@ -344,28 +302,7 @@ const Settings = ({navigation}) => {
               <Text style={styles.btnText}>Rate & Review us</Text>
             </View>
           </TouchableOpacity>
-          {SHOW_SENTRY_DEV_TOOLS && (
-            <TouchableOpacity
-              onPress={onPressSentryTest}
-              style={{
-                ...styles.btn,
-                borderBottomWidth: 0.5,
-                borderBottomColor: theme.gray,
-              }}>
-              <MaterialCommunityIcons
-                name={'bug-outline'}
-                size={25}
-                color={theme.font}
-              />
-              <View style={styles.box}>
-                <Text style={styles.btnTitle}>Send Sentry test event</Text>
-                <Text style={styles.btnText}>
-                  Debug only: verifies error, log and redaction
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
-          {SHOW_SENTRY_DEV_TOOLS && (
+          {__DEV__ && (
             <TouchableOpacity
               onPress={onPressPersistTiming}
               style={{
@@ -606,42 +543,6 @@ const Settings = ({navigation}) => {
               onValueChange={onChangeApplyRateLimit}
               trackColor={{false: 'gray', true: '#E8E8E8'}}
               thumbColor={rateLimitCheck ? theme.background : 'white'}
-              ios_backgroundColor="#E8E8E8"
-            />
-          </View>
-          <View
-            style={{
-              ...styles.btn,
-              justifyContent: 'space-between',
-              marginTop: 12,
-              borderBottomWidth: 0.5,
-              borderBottomColor: theme.gray,
-            }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                flex: 1,
-              }}>
-              <MaterialCommunityIcons
-                name={'bug-outline'}
-                color={theme.font}
-                size={25}
-              />
-              <View style={styles.box}>
-                <Text style={styles.btnTitle}>{'Error Reports'}</Text>
-                <Text style={styles.btnText}>
-                  {
-                    'Send crash and error reports to Sentry so we can find and fix problems.'
-                  }
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={errorReports}
-              onValueChange={onChangeErrorReports}
-              trackColor={{false: 'gray', true: '#E8E8E8'}}
-              thumbColor={errorReports ? theme.background : 'white'}
               ios_backgroundColor="#E8E8E8"
             />
           </View>

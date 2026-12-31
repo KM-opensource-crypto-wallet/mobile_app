@@ -46,7 +46,7 @@ import {
   IMMEDIATE_VAULT_WRITE_ACTIONS,
   createVaultSync,
 } from 'dok-wallet-blockchain-networks/security/vaultSync';
-import {addBreadcrumb, captureError, logger} from 'services/logger';
+import {captureError, logger} from 'services/logger';
 import {isRestoringFromVault} from 'security/restoreState';
 import {createCloseLightningOnHide} from 'myWallet/lightningSessions';
 import {blockWrites, mmkvStorage} from './storage/mmkvStorage';
@@ -126,7 +126,10 @@ export const rootReducer = combineReducers({
       }),
     ],
   }),
-  [settingsSlice.name]: persisted(settingsSlice),
+  // The answer older versions kept about error reports.
+  [settingsSlice.name]: persisted(settingsSlice, {
+    blacklist: ['errorReporting'],
+  }),
   [sellCryptoSlice.name]: persisted(sellCryptoSlice, {
     transforms: [sellCryptoPersistTransform],
   }),
@@ -147,25 +150,6 @@ export const rootReducer = combineReducers({
     TRANSIENT_SLICES.map(slice => [slice.name, slice.reducer]),
   ),
 });
-
-// Every failed thunk (~40 of them: exchange quotes, staking, currency, batch)
-// becomes a breadcrumb on the next error report. Only the error message and a
-// string payload are recorded; object payloads can carry wallet data.
-const rejectedActionBreadcrumb = () => next => action => {
-  if (typeof action?.type === 'string' && action.type.endsWith('/rejected')) {
-    addBreadcrumb(
-      'redux',
-      action.type,
-      {
-        error: action.error?.message,
-        payload:
-          typeof action.payload === 'string' ? action.payload : undefined,
-      },
-      'warning',
-    );
-  }
-  return next(action);
-};
 
 // A slice whose stored copy could not be read back is rehydrated from its
 // initial state, and redux-persist would then write that empty state over the
@@ -223,14 +207,12 @@ const store = configureStore({
     getDefaultMiddleware({
       serializableCheck: false,
       immutableCheck: false,
-    })
-      .prepend(
-        guardFailedRehydrate,
-        vaultSync.middleware,
-        persistFlush.middleware,
-        closeLightningOnHide.middleware,
-      )
-      .concat(rejectedActionBreadcrumb),
+    }).prepend(
+      guardFailedRehydrate,
+      vaultSync.middleware,
+      persistFlush.middleware,
+      closeLightningOnHide.middleware,
+    ),
 });
 
 let persistor = persistStore(store, null, () => {

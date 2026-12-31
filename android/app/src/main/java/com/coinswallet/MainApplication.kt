@@ -6,6 +6,7 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import com.onesignal.OneSignal
 
 class MainApplication : Application(), ReactApplication {
 
@@ -25,6 +26,9 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // OneSignal can start without us (a push that arrives before the app was
+    // opened once). It sends nothing until utils/onesignal.js gives the consent.
+    OneSignal.consentRequired = true
     // react-native-sensitive-info 5.6.2 → 6.x store layout, before any JS can read it.
     SensitiveInfoV6Migration.runIfNeeded(this)
     loadReactNative(this)

@@ -270,7 +270,7 @@ export const LocalNotificationProvider = ({children}) => {
 
   // handleScheduledPaymentNotificationData is async and every caller fires it
   // and forgets it, so without this a throw inside it becomes a bare unhandled
-  // rejection - no navigation, no toast, nothing in Sentry. Both
+  // rejection - no navigation, no toast, no log line. Both
   // setCurrentWalletClientId and setCurrentCoin throw on an id the current
   // wallet doesn't hold, so that is a reachable shape, not a theoretical one.
   const runScheduledPaymentHandler = useCallback(

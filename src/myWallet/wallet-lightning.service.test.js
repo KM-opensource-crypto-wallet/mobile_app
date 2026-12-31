@@ -14,6 +14,11 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
       }
     },
   },
+  AssetFilter: {
+    Bitcoin: class {
+      tag = 'Bitcoin';
+    },
+  },
   ReceivePaymentMethod: {SparkAddress: class {}},
   SendPaymentMethod: {
     Bolt11Invoice: class {
@@ -905,5 +910,71 @@ describe('Lightning history', () => {
     expect(data.isStatusOnly).toBe(true);
     expect(row[expected ? 'to' : 'from']).toBe('spark1own');
     expect(row[expected ? 'from' : 'to']).toBeNull();
+  });
+});
+
+// A Spark address also receives tokens. Their amount is in another unit, so they
+// are no Bitcoin payments.
+describe('Lightning history with token payments', () => {
+  const TOKEN = 2;
+  const SPARK = 1;
+  const payment = (id, method, extra) => ({
+    id,
+    amount: 500n,
+    timestamp: 1700000000n,
+    status: 0,
+    paymentType: 1,
+    method,
+    details: {},
+    ...extra,
+  });
+  const tokens = Array.from({length: 25}, (_, i) =>
+    payment(`token-${i}`, TOKEN, {amount: 500000000n, timestamp: 1800000000n}),
+  );
+  const open = (payments, extra) => {
+    const loaded = load();
+    loaded.connect.mockImplementation(async () => ({
+      // As the library does: newest first, and the filter before the limit.
+      listPayments: async ({limit, assetFilter}) => ({
+        payments: payments
+          .filter(
+            ({method}) => assetFilter?.tag !== 'Bitcoin' || method !== TOKEN,
+          )
+          .slice(0, limit),
+      }),
+      getPayment: async ({paymentId}) => ({
+        payment: payments.find(({id}) => id === paymentId),
+      }),
+      receivePayment: async () => ({paymentRequest: 'spark1own'}),
+      ...extra,
+    }));
+    return loaded;
+  };
+
+  it('lists the Bitcoin payments, however many tokens came later', async () => {
+    const service = open([
+      ...tokens,
+      payment('newer', SPARK),
+      payment('without details', SPARK, {details: undefined, status: 1}),
+    ]);
+    const rows = await service.getLightningTransactions('wallet-a');
+    expect(rows.map(({link}) => link)).toEqual(['newer', 'without details']);
+  });
+
+  it('lists nothing when only tokens came', async () => {
+    const service = open(tokens);
+    await expect(service.getLightningTransactions('wallet-a')).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('gives no amount on the page of a token payment', async () => {
+    const service = open(tokens);
+    const {data} = await service.getLightningTransaction('wallet-a', 'token-1');
+    expect(data).toEqual({
+      isStatusOnly: true,
+      link: 'token-1',
+      status: 'SUCCESS',
+    });
   });
 });

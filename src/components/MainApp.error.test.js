@@ -1,6 +1,6 @@
 /**
- * A page that crashes: the user must see the error page with the support ID,
- * never a white page or the splash.
+ * A page that crashes: the user must see the error page, never a
+ * white page or the splash.
  *
  *   npx jest src/components/MainApp.error.test.js
  */
@@ -25,9 +25,7 @@ jest.mock('utils/apiIntegrity', () => ({
 }));
 jest.mock('dok-wallet-blockchain-networks/config/dokApi', () => ({DokApi: {}}));
 jest.mock('services/logger', () => ({
-  attachDokApiLogging: jest.fn(),
   captureError: jest.fn(),
-  getSupportId: () => 'support-id-1',
 }));
 jest.mock('redux/store', () => ({
   store: {getState: () => ({}), subscribe: () => () => {}, dispatch: jest.fn()},
@@ -72,18 +70,10 @@ afterEach(() => {
   console.error.mockRestore();
 });
 
-it('shows the error page with the support ID', () => {
-  expect(texts(app)).toEqual(
-    expect.arrayContaining([
-      'Something went wrong',
-      'Support ID: support-id-1',
-    ]),
-  );
+it('shows the error page', () => {
+  expect(texts(app)).toContain('Something went wrong');
   expect(captureError).toHaveBeenCalledTimes(1);
-  expect(captureError).toHaveBeenCalledWith(
-    mockCrash,
-    expect.objectContaining({level: 'fatal'}),
-  );
+  expect(captureError.mock.calls[0][0]).toBe(mockCrash);
 });
 
 // Only the screen that crashed would have hidden it.
@@ -92,7 +82,7 @@ it('does not leave the splash over it', () => {
 });
 
 it('can still delete all data from there', async () => {
-  const text = texts(app).find(value => /already submitted/.test(value));
+  const text = texts(app).find(value => /close and reopen/.test(value));
   for (let i = 0; i < 5; i += 1) {
     press(app, text);
   }

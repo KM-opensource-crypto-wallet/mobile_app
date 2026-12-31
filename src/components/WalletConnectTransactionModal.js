@@ -86,6 +86,7 @@ import {
 } from 'components/WalletConnectRequest';
 import {
   buildWalletConnectRequestView,
+  getShownEvmFee,
   getWalletConnectNetworkFeeGate,
   getWalletConnectWarningKey,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
@@ -761,14 +762,15 @@ const WalletConnectTransactionModal = props => {
     // The request is a snapshot: only a new request re-reads it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const networkFeeGate = getWalletConnectNetworkFeeGate({
+  const feeInput = {
     requestId: id,
     method,
     networkFee,
     evmReview: shownEvmReview,
     batchReview,
     customFee: advanced.saved,
-  });
+  };
+  const networkFeeGate = getWalletConnectNetworkFeeGate(feeInput);
 
   const onPressReject = useCallback(() => {
     navigation.pop();
@@ -822,10 +824,13 @@ const WalletConnectTransactionModal = props => {
           // Only an approval amount the user saved; the thunk applies it to
           // the store's copy of the request after its own checks.
           approvalAmount: approval.approvalAmount,
-          // Bitcoin payment: the fee on the screen; the signer works it out
-          // again and refuses a higher one.
+          // The fee on the screen: the signer works it out again and refuses
+          // a higher one (Bitcoin, EVM, Tezos).
           shownFeeSats:
             networkFee?.requestId === id ? networkFee.fee?.feeSats : undefined,
+          shownEvmFee: getShownEvmFee(feeInput),
+          shownFeeUnits:
+            networkFee?.requestId === id ? networkFee.fee?.feeUnits : undefined,
           chain_name: walletData?.chain_name?.toLowerCase(),
           // CAIP-2 id of the request; picks the executor for chains that
           // serve more than one namespace (Hedera native vs eip155).
@@ -873,15 +878,6 @@ const WalletConnectTransactionModal = props => {
     networkFeeGate,
   });
   const acknowledged = acknowledgedWarning === warningKey;
-  const approveDisabled =
-    !!evmReview?.error ||
-    feeCheckPending ||
-    !!batchReview?.error ||
-    isSignBlocked ||
-    !!requestReview?.blocked ||
-    networkFeeGate.pending ||
-    networkFeeGate.blocked ||
-    (needsAcknowledgement && !acknowledged);
 
   const fiatSymbol = currencySymbol[localCurrency] || '';
   // What the screen shows, built from the reviews above and the preview.
@@ -942,9 +938,24 @@ const WalletConnectTransactionModal = props => {
     ],
   );
 
+  // A request that cannot be shown can only be rejected.
+  const approveDisabled =
+    !!view.isUnreadable ||
+    !!evmReview?.error ||
+    feeCheckPending ||
+    !!batchReview?.error ||
+    isSignBlocked ||
+    !!requestReview?.blocked ||
+    networkFeeGate.pending ||
+    networkFeeGate.blocked ||
+    (needsAcknowledgement && !acknowledged);
+
   // Transactions show the request in the raw view; signatures show it here.
   const showMessage =
-    !evmReview && !batchReview && view.assets.state === 'none';
+    !evmReview &&
+    !batchReview &&
+    !view.isUnreadable &&
+    view.assets.state === 'none';
   // Network fee card (view.networkFee): the fee in the chain's coin and fiat.
   const feeView = view.networkFee;
   const feeFiatBN = BigNumber(feeView?.native || '0').multipliedBy(

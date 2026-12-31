@@ -91,7 +91,7 @@ jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => () => null);
 jest.mock('react-native-vector-icons/Ionicons', () => () => null);
 jest.mock('react-native-vector-icons/Entypo', () => () => null);
 jest.mock('utils/hapticFeedback', () => ({}));
-jest.mock('utils/copySecret', () => ({}));
+jest.mock('utils/copyPrivateKey', () => ({}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));

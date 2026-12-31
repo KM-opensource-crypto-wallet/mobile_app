@@ -23,6 +23,7 @@ import {
   consumeOrphanVaultPayload,
   finalizeLegacyMigration,
   migrateLegacyRoot2,
+  readLegacyKeys,
 } from 'redux/storage/migrateLegacyRoot2';
 import {
   LEGACY_KEYCHAIN_SERVICE,
@@ -296,6 +297,152 @@ describe('migrateLegacyRoot2', () => {
     );
   });
 
+  // The old storage can stay for long (a listed wallet without keys, a failed
+  // removal), and the vault gets newer than it.
+  describe('a vault used since the migration', () => {
+    const NEW_PHRASE = 'zoo '.repeat(11) + 'wrong';
+    const usedVault = async change => {
+      await seedLegacy(legacySlices());
+      await bootstrapStorage();
+      const payload = await vault.unlockWithPassword('Secret123!');
+      await change(payload);
+      vault.lock();
+    };
+    const addWallet = payload =>
+      vault.saveSecrets({
+        ...payload,
+        wallets: {...payload.wallets, w3: {phrase: NEW_PHRASE, coins: {}}},
+      });
+    // iPhone: the Keychain stays, the state store is gone.
+    const reinstall = () => {
+      resetBootstrap();
+      mmkvModule.__mock.reset();
+      return bootstrapStorage();
+    };
+
+    it.each([
+      [
+        'a new wallet and a new password',
+        async payload => {
+          await addWallet(payload);
+          await vault.changePassword('Secret123!', 'New456!');
+        },
+        'New456!',
+        ['w1', 'w2', 'w3'],
+      ],
+      ['a new wallet', addWallet, 'Secret123!', ['w1', 'w2', 'w3']],
+      [
+        'only a new password',
+        () => vault.changePassword('Secret123!', 'New456!'),
+        'New456!',
+        ['w1', 'w2'],
+      ],
+      [
+        'a wallet hidden with a code',
+        payload =>
+          vault.saveSecrets({...payload, sealed: {w2: {wrap: {}, blob: {}}}}),
+        'Secret123!',
+        ['w1', 'w2'],
+      ],
+    ])(
+      'stays after a reinstall: %s',
+      async (_name, change, password, wallets) => {
+        await usedVault(change);
+        const mmkv = await reinstall();
+
+        expect(vault.isUnlocked()).toBe(false);
+        const payload = await vault.unlockWithPassword(password);
+        expect(Object.keys(payload.wallets)).toEqual(wallets);
+        // No account is written: the first page offers the restore.
+        expect(mmkv.contains('persist:auth')).toBe(false);
+        expect(mmkv.contains('persist:wallets')).toBe(false);
+        // It can hold the only keys of a wallet the vault does not have.
+        expect(await legacyStillThere()).toBe(true);
+        // The wallets restored now are not replaced at a later start.
+        expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+          SCHEMA_VERSION.finalized,
+        );
+      },
+    );
+
+    it('stays with the newer list when only the version was lost', async () => {
+      await usedVault(addWallet);
+      const mmkv = getStateStore();
+      mmkv.set('persist:wallets', '{"allWallets":"[]"}');
+      mmkv.remove(STORAGE_KEYS.schemaVersion);
+      resetBootstrap();
+      const again = await bootstrapStorage();
+      expect(again.getString('persist:wallets')).toBe('{"allWallets":"[]"}');
+      const payload = await vault.unlockWithPassword('Secret123!');
+      expect(payload.wallets.w3.phrase).toBe(NEW_PHRASE);
+    });
+
+    it('is not touched when it cannot be read: the next start asks again', async () => {
+      await usedVault(addWallet);
+      const real = rnsi.getItem.getMockImplementation();
+      rnsi.getItem.mockImplementation(async (key, options) => {
+        if (key === vault.VAULT_KEYS.blob) {
+          throw Object.assign(new Error('busy'), {code: 'E_SOMETHING_ELSE'});
+        }
+        return real(key, options);
+      });
+      try {
+        await expect(reinstall()).rejects.toMatchObject({
+          name: 'SecureStoreError',
+        });
+      } finally {
+        rnsi.getItem.mockImplementation(real);
+      }
+      expect(await legacyStillThere()).toBe(true);
+      await reinstall();
+      const payload = await vault.unlockWithPassword('Secret123!');
+      expect(payload.wallets.w3.phrase).toBe(NEW_PHRASE);
+    });
+
+    it('one that holds nothing new is made again, with names and settings', async () => {
+      await usedVault(async () => {});
+      const mmkv = await reinstall();
+      expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+        SCHEMA_VERSION.migrated,
+      );
+      const {allWallets} = parsePersistEnvelope(
+        mmkv.getString('persist:wallets'),
+      );
+      expect(allWallets.map(wallet => wallet.walletName)).toEqual([
+        'Main',
+        'PK',
+      ]);
+      expect(await vault.unlockWithPassword('Secret123!')).toEqual(
+        extractVaultPayload(legacySlices().wallets.allWallets),
+      );
+    });
+  });
+
+  it.each([
+    ['a vault without its wallets', () => vault.createVault('Secret123!')],
+    [
+      'a vault nobody can open',
+      async () => {
+        await vault.createVault('Secret123!');
+        const blob = JSON.parse(await secureStore.get(vault.VAULT_KEYS.blob));
+        const cut = {...blob, ct: `AAAA${blob.ct.slice(4)}`};
+        await secureStore.set(vault.VAULT_KEYS.blob, JSON.stringify(cut));
+      },
+    ],
+  ])('an unfinished migration is done again: %s', async (_name, leave) => {
+    const slices = legacySlices();
+    await seedLegacy(slices);
+    await leave();
+    vault.lock();
+    const mmkv = await bootstrapStorage();
+    expect(mmkv.getNumber(STORAGE_KEYS.schemaVersion)).toBe(
+      SCHEMA_VERSION.migrated,
+    );
+    expect(await vault.unlockWithPassword('Secret123!')).toEqual(
+      extractVaultPayload(slices.wallets.allWallets),
+    );
+  });
+
   it('headless context writes the plain slices only and leaves the state machine at 0', async () => {
     await seedLegacy(legacySlices());
     setBootstrapContext('headless');
@@ -386,7 +533,7 @@ describe('migrateLegacyRoot2', () => {
     expect(() => getStateStore()).toThrow();
   });
 
-  it('a failed self-check reports structural diagnostics that survive the Sentry scrubber', async () => {
+  it('a failed self-check gives the place, never a value', async () => {
     const slices = legacySlices();
     // A secret under a field no stripper knows: the migrator must refuse to
     // commit, and the report must say exactly where, without the value.
@@ -413,11 +560,6 @@ describe('migrateLegacyRoot2', () => {
     expect(extra.walletFieldInventory).toEqual(
       expect.arrayContaining(['unknownField', 'coins[*].deriveAddresses']),
     );
-    // What Sentry receives after beforeSend's scrubObject.
-    const {scrubObject} = require('services/logger/scrub');
-    const scrubbed = scrubObject(extra);
-    expect(scrubbed.leakedPathPatterns).toEqual(extra.leakedPathPatterns);
-    expect(scrubbed.walletFieldInventory).toEqual(extra.walletFieldInventory);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(4));
     expect(text).not.toContain(HEX(1));
@@ -428,7 +570,7 @@ describe('migrateLegacyRoot2', () => {
     expect(() => getStateStore()).toThrow();
   });
 
-  it('a secret in a non-wallet slice is reported with diagnostics that survive the Sentry scrubber', async () => {
+  it('a secret in a non-wallet slice is taken out; the note holds no value', async () => {
     const slices = legacySlices();
     // A shape no sanitizer knows: stripped and reported, never a failure.
     slices.settings = {
@@ -452,10 +594,6 @@ describe('migrateLegacyRoot2', () => {
         pathPatterns: ['paymentUrlCoin.PK x1'],
       },
     });
-    // What Sentry receives after beforeSend's scrubObject: the key must not
-    // match the scrubber's /secret/i rule or the whole report disappears.
-    const {scrubObject} = require('services/logger/scrub');
-    expect(scrubObject(extra)).toEqual(extra);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(5));
     expect(text).not.toContain(MNEMONIC);
@@ -746,6 +884,32 @@ describe('migrateLegacyRoot2', () => {
       );
       expect(await legacyStillThere()).toBe(true);
     });
+  });
+
+  it('the keys of the old storage can be read until it is given up', async () => {
+    const slices = legacySlices();
+    await seedLegacy(slices);
+    const mmkv = await bootstrapStorage();
+    const {wallets} = await readLegacyKeys(mmkv);
+    expect(wallets.w1.phrase).toBe(MNEMONIC);
+    expect(wallets.w2.privateKey).toBe(HEX(9));
+
+    // The storage came back after a reinstall: a deleted wallet can be in it.
+    mmkv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
+    expect(await readLegacyKeys(mmkv)).toBeNull();
+  });
+
+  it('finds the keys of a wallet from before wallets had an id', async () => {
+    const slices = legacySlices();
+    delete slices.wallets.allWallets[0].clientId;
+    await seedLegacy(slices);
+    const mmkv = await bootstrapStorage();
+    const {allWallets} = parsePersistEnvelope(
+      mmkv.getString('persist:wallets'),
+    );
+    const {wallets} = await readLegacyKeys(mmkv, allWallets);
+    expect(allWallets[0].clientId).toBeTruthy();
+    expect(wallets[allWallets[0].clientId].phrase).toBe(MNEMONIC);
   });
 
   it('migrateLegacyRoot2 returns "none" when there is no legacy blob', async () => {

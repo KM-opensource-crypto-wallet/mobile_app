@@ -29,7 +29,7 @@ import {
   SECURE_STORE_ERROR_CODES,
   SecureStoreError,
 } from 'dok-wallet-blockchain-networks/security/errors';
-import {SENTRY_SENSITIVE_VALUE_RE} from 'dok-wallet-blockchain-networks/redux/storage/legacyRootMigration';
+import {SENSITIVE_WORD_RE} from 'dok-wallet-blockchain-networks/redux/storage/legacyRootMigration';
 import {clearKeychainIntegrityTag} from 'myWallet/wallet.service';
 import {addBreadcrumb, logger} from 'services/logger';
 
@@ -144,12 +144,11 @@ const buildGetOptions = options => withPrompt(serviceOnly, options);
 
 const valueOf = item => (item?.value == null ? null : item.value);
 
-// Sentry's server-side scrubber blanks any string value containing one of
-// these words ("vault.dek.password" would arrive as [Filtered]).
+// The words of a secret stay out of the log lines ("vault.dek.<sens>").
 const logSafeKey = key =>
   key
     .split('.')
-    .map(part => (SENTRY_SENSITIVE_VALUE_RE.test(part) ? '<sens>' : part))
+    .map(part => (SENSITIVE_WORD_RE.test(part) ? '<sens>' : part))
     .join('.');
 
 const REPAIRED = ['cleared', 'untagged'];

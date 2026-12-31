@@ -21,7 +21,7 @@ import java.util.Locale
  * layout. Idempotent: a marker file records completion and a target key that already exists is
  * never overwritten. Only unprotected entries (`accessControl == "none"`) are migrated; a
  * biometric-bound entry is left behind and re-enrolled by the app after the next password
- * unlock. The source file is retained for now (removal pending Sentry confirmation, like the
+ * unlock. The source file is retained for now (it goes together with the
  * other legacy readers); once 6.x deletes an item its Keystore alias goes with it, so the
  * retained ciphertext is not recoverable data.
  */
@@ -122,14 +122,14 @@ object SensitiveInfoV6Migration {
     try {
       run(appContext)
     } catch (error: Throwable) {
-      Log.e(TAG, "migration failed", error)
+      if (BuildConfig.DEBUG) Log.e(TAG, "migration failed", error)
       try {
         appContext.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
           .edit()
           .putString(MARKER_ERROR, "${error.javaClass.simpleName}: ${error.message}")
           .commit()
       } catch (markerError: Throwable) {
-        Log.e(TAG, "could not record migration failure", markerError)
+        if (BuildConfig.DEBUG) Log.e(TAG, "could not record migration failure", markerError)
       }
     }
   }
@@ -185,6 +185,6 @@ object SensitiveInfoV6Migration {
       // re-runs and skips every key that already exists.
       throw IllegalStateException("migration marker commit failed")
     }
-    Log.i(TAG, "migrated=$migrated skipped=$skipped")
+    if (BuildConfig.DEBUG) Log.i(TAG, "migrated=$migrated skipped=$skipped")
   }
 }

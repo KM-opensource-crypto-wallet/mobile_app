@@ -147,9 +147,9 @@ public class AttestationModule extends ReactContextBaseJavaModule {
                 kpg.generateKeyPair();
                 return; // StrongBox succeeded
             } catch (android.security.keystore.StrongBoxUnavailableException e) {
-                android.util.Log.i("AttestationModule", "StrongBox unavailable, falling back to TEE", e);
+                if (BuildConfig.DEBUG) android.util.Log.i("AttestationModule", "StrongBox unavailable, falling back to TEE", e);
             } catch (Exception e) {
-                android.util.Log.w("AttestationModule", "StrongBox key generation failed with non-StrongBox error, falling back to TEE", e);
+                if (BuildConfig.DEBUG) android.util.Log.w("AttestationModule", "StrongBox key generation failed with non-StrongBox error, falling back to TEE", e);
             }
         }
 

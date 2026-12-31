@@ -159,12 +159,13 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   }
   await clearRestoreAttempts();
   vault.lock();
-  const {plan, hidden, skipped} = buildRestorePlan(payload);
+  const {plan, hidden, kept, skipped} = buildRestorePlan(payload);
   if (!plan.length && !hidden.length) {
     throw new NothingToRestoreError();
   }
 
   setRestoringFromVault(true);
+  let hasMissingAddresses = false;
   let saving = false;
   try {
     // Wallets persisted without keys (a restore killed half way) are rebuilt.
@@ -178,9 +179,13 @@ export const restoreFromVault = password => async (dispatch, getState) => {
       const walletName = item.staysHidden
         ? 'Restored wallet'
         : `Restored wallet ${++shown}`;
-      await dispatch(
+      const created = await dispatch(
         createWallet({walletName, ...item, isVaultRestore: true}),
       ).unwrap();
+      // Nothing here says that a hidden wallet exists.
+      if (!item.staysHidden && created?.newStoreWallet?.missingAddresses) {
+        hasMissingAddresses = true;
+      }
     }
     // Hidden wallets whose keys are sealed with their code cannot be
     // rebuilt without it: they come back hidden, with their code's check
@@ -189,6 +194,7 @@ export const restoreFromVault = password => async (dispatch, getState) => {
       dispatch(addHiddenWalletPlaceholders({wallets: hidden}));
     }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
+    Object.assign(rebuilt.wallets, kept);
     if (payload.sealed) {
       rebuilt.sealed = {...payload.sealed};
     }
@@ -202,7 +208,7 @@ export const restoreFromVault = password => async (dispatch, getState) => {
     saving = true;
     await vault.saveSecrets(rebuilt);
     loadSealedWallets(rebuilt);
-    vaultSync.markSynced(rebuilt);
+    vaultSync.markSynced(rebuilt, {carryForward: kept});
   } catch (error) {
     if (saving && vault.isUnlocked()) {
       // The rewrite failed part way: put the keys that were read back, so the
@@ -251,7 +257,11 @@ export const restoreFromVault = password => async (dispatch, getState) => {
     captureError(error, {tags: {area: 'storage', op: 'reinstall_marker'}}),
   );
   const wallets = plan.filter(item => !item.staysHidden).length;
-  const counts = {wallets, skipped};
+  const counts = {
+    wallets,
+    skipped,
+    ...(hasMissingAddresses && {hasMissingAddresses}),
+  };
   addBreadcrumb('auth', 'vault.restored', counts);
   logger.info('vault.restored', counts);
   return counts;

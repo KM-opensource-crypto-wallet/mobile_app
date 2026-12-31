@@ -38,10 +38,12 @@ jest.mock('redux/storage/bootstrap', () => ({
   UNREADABLE_STATE_DIR: '/docs/mmkv-unreadable',
   resetBootstrap: jest.fn(),
 }));
+jest.mock('redux/storage/oldReports', () => ({
+  removeOldReports: jest.fn(async () => {}),
+}));
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
-  clearErrorReportingChoice: jest.fn(),
 }));
 
 import {

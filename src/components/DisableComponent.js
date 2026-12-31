@@ -4,11 +4,9 @@ import {useSelector} from 'react-redux';
 import {getDisableMessage} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {openSupportEmail, openSupportTelegram} from 'utils/contactSupport';
-import {getSupportId} from 'services/logger';
 
 const DisableComponent = () => {
   const disableMessage = useSelector(getDisableMessage);
-  const supportId = getSupportId();
 
   return (
     <>
@@ -30,11 +28,6 @@ const DisableComponent = () => {
               </Text>{' '}
               for additional support.
             </Text>
-            {!!supportId && (
-              <Text style={styles.supportId} selectable>
-                {`Support ID: ${supportId}`}
-              </Text>
-            )}
           </View>
         </View>
       </SafeAreaView>
@@ -73,11 +66,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: 'blue',
     textDecorationLine: 'underline',
-  },
-  supportId: {
-    fontSize: 14,
-    color: 'black',
-    marginTop: 12,
   },
   deleteButton: {
     width: '100%',

@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE"/>
@@ -77,5 +78,27 @@
       <meta-data
         android:name="com.onesignal.suppressLaunchURLs"
         android:value="true" />
+      <!-- Firebase only carries the pushes of OneSignal: the phone registers
+           when OneSignal is started (utils/onesignal), not at every start. -->
+      <meta-data
+        android:name="firebase_messaging_auto_init_enabled"
+        android:value="false" />
+      <!-- The QR scanner (ML Kit) would send usage data to Google with this.
+           Reading codes works without it. -->
+      <service
+        android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+        tools:node="remove" />
+      <!-- These start OneSignal after an update, after a restart of the phone
+           and in the background. They are off until utils/onesignal switches
+           them on for a user with a transaction notification. -->
+      <receiver
+        android:name="com.onesignal.notifications.receivers.BootUpReceiver"
+        android:enabled="false" />
+      <receiver
+        android:name="com.onesignal.notifications.receivers.UpgradeReceiver"
+        android:enabled="false" />
+      <service
+        android:name="com.onesignal.core.services.SyncJobService"
+        android:enabled="false" />
     </application>
 </manifest>

@@ -10,6 +10,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {getPrice} from 'dok-wallet-blockchain-networks/service/coinMarketCap';
 import {updateAlertThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
+import {initOneSignal, stopOneSignal} from 'utils/onesignal';
 import ConfigureAlert from './Step4ConfigureAlert';
 
 const mockEth = {
@@ -25,6 +26,7 @@ const mockEth = {
 let mockWallets;
 let mockCurrency;
 let mockSave;
+let mockAlerts;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => () => ({unwrap: () => mockSave()}),
@@ -38,7 +40,7 @@ jest.mock(
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSelector',
-  () => ({getNotificationAlerts: () => []}),
+  () => ({getNotificationAlerts: () => mockAlerts}),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice',
@@ -62,7 +64,10 @@ jest.mock('dok-wallet-blockchain-networks/service/bitcoinHdAddress', () => ({
   getVisibleDeriveAddresses: () => [],
 }));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
-jest.mock('utils/onesignal', () => ({initOneSignal: async () => 'player'}));
+jest.mock('utils/onesignal', () => ({
+  initOneSignal: jest.fn(async () => 'player'),
+  stopOneSignal: jest.fn(),
+}));
 jest.mock('components/NotificationConfigStep', () => 'Form');
 jest.mock('components/NotificationCoinPickerModal', () => 'Picker');
 jest.mock('components/NotificationAmountWarningModal', () => 'Warning');
@@ -94,6 +99,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockWallets = wallets();
   mockCurrency = 'INR';
+  mockAlerts = [];
   mockSave = async () => {};
   getPrice.mockResolvedValue({ETH: 2500});
 });
@@ -187,4 +193,47 @@ it('reads "1,5" as 1.5', async () => {
   await open(NEW);
   act(() => form().onMinAmountChange('1,5'));
   expect(form().currentMinAmount).toBe('1.5');
+});
+
+describe('OneSignal, started to save a notification', () => {
+  const save = async () => {
+    await open(NEW);
+    await act(async () => form().onSubmit());
+  };
+
+  it('stays for the first one that was saved', async () => {
+    await save();
+    expect(showToast.mock.lastCall[0].title).toBe('1 alert created');
+    expect(stopOneSignal).not.toHaveBeenCalled();
+  });
+
+  it('stops again when the first one was not saved', async () => {
+    mockSave = async () => {
+      throw new Error('offline');
+    };
+    await save();
+    expect(stopOneSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the server for nothing without the id of OneSignal', async () => {
+    mockSave = jest.fn();
+    initOneSignal.mockResolvedValueOnce(null);
+    await save();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(showToast.mock.lastCall[0]).toMatchObject({
+      type: 'errorToast',
+      title: 'No alerts created',
+      message: expect.stringContaining('could not be switched on'),
+    });
+    expect(stopOneSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays when there are others', async () => {
+    mockAlerts = [ALERT];
+    mockSave = async () => {
+      throw new Error('offline');
+    };
+    await save();
+    expect(stopOneSignal).not.toHaveBeenCalled();
+  });
 });

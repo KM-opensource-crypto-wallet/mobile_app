@@ -26,7 +26,7 @@ import {
 import {validateNumberInInput} from 'dok-wallet-blockchain-networks/helper';
 import {v4} from 'uuid';
 import {showToast} from 'utils/toast';
-import {initOneSignal} from 'utils/onesignal';
+import {initOneSignal, stopOneSignal} from 'utils/onesignal';
 import {
   coinKey,
   getDefaultMinAmount,
@@ -226,6 +226,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
 
   const doSave = useCallback(async () => {
     setIsSaving(true);
+    let hasAlert = notificationAlerts.length > 0;
 
     const basePayload = (entry, wallet) => {
       const hideSettings = allWallets.find(
@@ -307,6 +308,17 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
           return;
         }
 
+        // Without its id the server could send nothing to this phone.
+        if (!oneSignalPlayerId) {
+          showToast({
+            type: 'errorToast',
+            title: 'No alerts created',
+            message:
+              'Notifications could not be switched on. Please check your connection and try again.',
+          });
+          return;
+        }
+
         const promises = toCreate.map(payload =>
           dispatch(createCustomAlert({payload, oneSignalPlayerId})).unwrap(),
         );
@@ -325,6 +337,7 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
           });
           return;
         }
+        hasAlert = true;
         showToast(
           failed.length > 0
             ? {
@@ -367,9 +380,14 @@ const AddNotificationAlertConfig = ({navigation, route}) => {
           'Please check your connection and try again.',
       });
     } finally {
+      // Started for the id above, and there is still nothing to notify about.
+      if (!hasAlert) {
+        stopOneSignal();
+      }
       setIsSaving(false);
     }
   }, [
+    notificationAlerts,
     getMinAmount,
     notifyOnReceive,
     notifyOnSend,

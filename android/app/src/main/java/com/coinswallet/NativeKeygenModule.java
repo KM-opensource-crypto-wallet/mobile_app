@@ -1,12 +1,23 @@
 package com.coinswallet;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.PersistableBundle;
 import android.util.Log;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.Promise;
+import com.onesignal.core.services.SyncJobService;
+import com.onesignal.notifications.receivers.BootUpReceiver;
+import com.onesignal.notifications.receivers.FCMBroadcastReceiver;
+import com.onesignal.notifications.receivers.UpgradeReceiver;
 import java.nio.charset.StandardCharsets;
 import java.util.Formatter;
 
@@ -89,7 +100,7 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
       String mnemonic = wallet.mnemonic();
       promise.resolve(mnemonic);
     } catch (Exception e) {
-      Log.e("coinswallet", "in generateMnemonic, exception" + e.toString());
+      if (BuildConfig.DEBUG) Log.e("coinswallet", "in generateMnemonic, exception" + e.toString());
       promise.reject("E_INVALID_MNEMONIC", e);
     }
   }
@@ -160,6 +171,51 @@ public class NativeKeygenModule extends ReactContextBaseJavaModule {
       promise.resolve(privateKeyHex);
     } catch (Exception e) {
       promise.reject("ERR_UNEXPECTED_EXCEPTION", e);
+    }
+  }
+
+  // The parts that start OneSignal without the app: a push, a restart of the
+  // phone, an update, its background job. Android keeps this over updates.
+  @ReactMethod
+  public void setOneSignalReceivers(boolean enabled, Promise promise) {
+    try {
+      Context context = getReactApplicationContext();
+      for (Class<?> part : new Class<?>[] {
+          FCMBroadcastReceiver.class, BootUpReceiver.class,
+          UpgradeReceiver.class, SyncJobService.class}) {
+        context.getPackageManager().setComponentEnabledSetting(
+            new ComponentName(context, part),
+            enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP);
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      promise.reject("E_ONESIGNAL_RECEIVERS", e);
+    }
+  }
+
+  // For a private key: marked as sensitive, so that Android 13 and newer do not
+  // show it in the preview. `seconds` is for iOS only: Android has no end time.
+  // "" empties the clipboard.
+  @ReactMethod
+  public void setSecretClipboard(String text, double seconds, Promise promise) {
+    try {
+      ClipboardManager clipboard = (ClipboardManager)
+          getReactApplicationContext().getSystemService(Context.CLIPBOARD_SERVICE);
+      if (text.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        clipboard.clearPrimaryClip();
+      } else {
+        ClipData clip = ClipData.newPlainText(null, text);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        clip.getDescription().setExtras(extras);
+        clipboard.setPrimaryClip(clip);
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      // No message of the error: it could hold the text.
+      promise.reject("E_CLIPBOARD", "The clipboard could not be changed");
     }
   }
 

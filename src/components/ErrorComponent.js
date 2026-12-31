@@ -10,7 +10,6 @@ import {
 import ModalDeleteData from 'components/ModalDeteletData';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {openSupportEmail, openSupportTelegram} from 'utils/contactSupport';
-import {getSupportId} from 'services/logger';
 
 const ErrorComponent = () => {
   const [count, setCount] = useState(0);
@@ -18,8 +17,6 @@ const ErrorComponent = () => {
   const onPressCount = useCallback(() => {
     setCount(prevState => prevState + 1);
   }, []);
-
-  const supportId = getSupportId();
 
   return (
     <SafeAreaView style={styles.safeAreaView}>
@@ -29,8 +26,7 @@ const ErrorComponent = () => {
       <View style={styles.bottomView}>
         <TouchableWithoutFeedback onPress={onPressCount}>
           <Text style={styles.description}>
-            This crash report is already submitted. Try to close and reopen the
-            app. Please contact us on via{' '}
+            Try to close and reopen the app. Please contact us via{' '}
             <Text style={styles.link} onPress={openSupportEmail}>
               {'Email'}
             </Text>{' '}
@@ -41,11 +37,6 @@ const ErrorComponent = () => {
             for additional support.
           </Text>
         </TouchableWithoutFeedback>
-        {!!supportId && (
-          <Text style={styles.supportId} selectable>
-            {`Support ID: ${supportId}`}
-          </Text>
-        )}
         {count >= 5 && (
           <TouchableOpacity
             style={styles.deleteButton}
@@ -94,11 +85,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: 'blue',
     textDecorationLine: 'underline',
-  },
-  supportId: {
-    fontSize: 14,
-    color: 'black',
-    marginTop: 12,
   },
   deleteButton: {
     width: '100%',

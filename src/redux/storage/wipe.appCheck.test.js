@@ -43,10 +43,12 @@ jest.mock('redux/storage/bootstrap', () => ({
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
-  clearErrorReportingChoice: jest.fn(),
+}));
+jest.mock('redux/storage/oldReports', () => ({
+  removeOldReports: jest.fn(async () => {}),
 }));
 
-import {clearErrorReportingChoice} from 'services/logger';
+import {removeOldReports} from 'redux/storage/oldReports';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {RESTORE_ATTEMPT_KEYS} from 'security/restoreAttempts';
 
@@ -63,7 +65,7 @@ describe('wipeAllLocalData and the app check', () => {
     mockRefuse = null;
     mockItems.clear();
     IDS.forEach(key => mockItems.set(key, 'of the old account'));
-    clearErrorReportingChoice.mockClear();
+    removeOldReports.mockClear();
   });
 
   it('removes every id of the app check', async () => {
@@ -80,7 +82,7 @@ describe('wipeAllLocalData and the app check', () => {
     mockRefuse = 'integrity_ios_key_id';
     await expect(wipeAllLocalData()).rejects.toThrow('keystore busy');
     expect(left()).not.toContain('integrity_android_key_id');
-    expect(clearErrorReportingChoice).toHaveBeenCalled();
+    expect(removeOldReports).toHaveBeenCalled();
   });
 
   // Otherwise the next account would start with the waiting time of this one.
