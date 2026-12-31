@@ -44,7 +44,7 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
 
 ### Removed
-- Error reports (Sentry) and the usage statistics of WalletConnect and of Google's QR code reader. The app has no tracking service any more; reports an earlier version had saved on the phone are deleted when the app starts ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
+- Error reports (Sentry) and the usage statistics of WalletConnect and of Google's QR code reader. WalletConnect's server also no longer gets readable details of a request beside the encrypted message. The app has no tracking service any more; reports an earlier version had saved on the phone are deleted when the app starts ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - The Support ID on the contact and error pages: it only served to find error reports ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - The chat (XMTP messages), with its settings and packages. Messages it had saved on the phone are deleted when the app starts ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
 
