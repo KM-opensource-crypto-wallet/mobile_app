@@ -32,19 +32,29 @@ const FALLBACK_LIMIT_MS = 1000;
 
 // The app's own method keeps the key on this device and out of previews
 // (CustomMethods.swift, NativeKeygenModule.java). Older builds do not have it.
-const writeClipboard = text => {
+// Resolves true, or false when nothing was written, or undefined when that no
+// longer matters, because something newer was written meanwhile.
+const writeClipboard = async text => {
   const native = NativeModules.NativeKeygen || NativeModules.CustomMethods;
   if (!native?.setSecretClipboard) {
     Clipboard.setString(text);
-    return;
+    return true;
   }
   const copy = ++newestCopy;
   const startedAt = Date.now();
-  native.setSecretClipboard(text, SECRET_CLIPBOARD_SECONDS).catch(() => {
-    if (copy === newestCopy && Date.now() - startedAt < FALLBACK_LIMIT_MS) {
-      Clipboard.setString(text);
+  try {
+    await native.setSecretClipboard(text, SECRET_CLIPBOARD_SECONDS);
+    return true;
+  } catch (e) {
+    if (copy !== newestCopy) {
+      return undefined;
     }
-  });
+    if (Date.now() - startedAt >= FALLBACK_LIMIT_MS) {
+      return false;
+    }
+    Clipboard.setString(text);
+    return true;
+  }
 };
 
 const removeExpiredSecret = async () => {
@@ -58,25 +68,30 @@ const removeExpiredSecret = async () => {
   }
   pending = null;
   clearTimeout(current.timer);
+  let isDone = false;
   try {
     const value = await Clipboard.getString();
-    if (value === current.secret) {
-      writeClipboard('');
-    }
+    isDone = value !== current.secret || (await writeClipboard('')) !== false;
   } catch (e) {
-    // The clipboard could not be read: nothing to remove.
+    // The clipboard could not be read.
+  }
+  if (!isDone) {
+    // Tried again when the app comes back to the front, unless another key was
+    // copied meanwhile.
+    pending ??= current;
   }
 };
 
 /**
- * Copies a secret and schedules its removal. Returns false (and copies
- * nothing) when there is no secret to copy.
+ * Copies a secret and schedules its removal. Resolves true when it was copied,
+ * false when there is none or it could not be copied, and undefined when a
+ * newer copy took its place, which has its own answer.
  */
-export const copySecret = secret => {
+export const copySecret = async secret => {
   if (typeof secret !== 'string' || !secret) {
     return false;
   }
-  writeClipboard(secret);
+  const written = writeClipboard(secret);
   if (pending) {
     clearTimeout(pending.timer);
   }
@@ -93,5 +108,5 @@ export const copySecret = secret => {
       }
     });
   }
-  return true;
+  return written;
 };

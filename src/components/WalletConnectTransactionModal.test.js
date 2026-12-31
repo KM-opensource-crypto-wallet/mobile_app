@@ -317,7 +317,7 @@ describe('an EVM transaction the wallet cannot pay for', () => {
       gasLimit: '21000',
       maxPriceWei: '3000000000',
       tipWei: null,
-      l1FeeWei: '0',
+      l1FeeWei: null,
     });
   });
 

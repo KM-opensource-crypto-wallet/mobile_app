@@ -59,8 +59,9 @@ describe('copySecret', () => {
 
   it('copies the key and removes it after 60 seconds', async () => {
     const {copySecret} = load();
-    expect(copySecret(KEY)).toBe(true);
+    const isCopied = copySecret(KEY);
     expect(mockState.clipboard).toBe(KEY);
+    expect(await isCopied).toBe(true);
 
     jest.advanceTimersByTime(59000);
     await flush();
@@ -132,7 +133,7 @@ describe('copySecret', () => {
         mockState.clipboard = text;
       });
       const {copySecret, Clipboard} = loadNative(setSecretClipboard);
-      expect(copySecret(KEY)).toBe(true);
+      expect(await copySecret(KEY)).toBe(true);
       expect(setSecretClipboard).toHaveBeenLastCalledWith(KEY, 60);
       jest.advanceTimersByTime(60000);
       await flush();
@@ -145,7 +146,7 @@ describe('copySecret', () => {
       const {copySecret} = loadNative(async () => {
         throw new Error('refused');
       });
-      expect(copySecret(KEY)).toBe(true);
+      expect(await copySecret(KEY)).toBe(true);
       await flush();
       expect(mockState.clipboard).toBe(KEY);
       jest.advanceTimersByTime(60000);
@@ -162,21 +163,21 @@ describe('copySecret', () => {
             refusals.push(() => reject(new Error('refused')));
           }),
       );
-      // A second key was copied meanwhile.
-      copySecret(KEY);
-      copySecret(second);
+      // A second key was copied meanwhile, and that one is reported.
+      const first = copySecret(KEY);
+      const next = copySecret(second);
       refusals[1]();
-      await flush();
+      expect(await next).toBe(true);
       expect(mockState.clipboard).toBe(second);
       refusals[0]();
-      await flush();
+      expect(await first).toBeUndefined();
       expect(mockState.clipboard).toBe(second);
       // An address was copied meanwhile.
-      copySecret(KEY);
+      const late = copySecret(KEY);
       jest.advanceTimersByTime(3000);
       mockState.clipboard = 'an address copied later';
       refusals[2]();
-      await flush();
+      expect(await late).toBe(false);
       expect(mockState.clipboard).toBe('an address copied later');
     });
   });
@@ -191,19 +192,62 @@ describe('copySecret', () => {
     );
   });
 
-  it('copies nothing when there is no key', () => {
+  it('copies nothing when there is no key', async () => {
     const {copySecret, Clipboard} = load();
-    expect(copySecret(undefined)).toBe(false);
-    expect(copySecret('')).toBe(false);
+    expect(await copySecret(undefined)).toBe(false);
+    expect(await copySecret('')).toBe(false);
     expect(Clipboard.setString).not.toHaveBeenCalled();
   });
 
-  it('survives a clipboard that cannot be read', async () => {
-    const {copySecret, Clipboard} = load();
-    copySecret(KEY);
-    Clipboard.getString.mockRejectedValueOnce(new Error('denied'));
-    jest.advanceTimersByTime(60000);
-    await flush();
-    expect(mockState.clipboard).toBe(KEY);
+  describe('tries again when the app comes back to the front', () => {
+    const expire = async () => {
+      jest.advanceTimersByTime(60000);
+      await flush();
+      expect(mockState.clipboard).toBe(KEY);
+    };
+    const comeBack = async () => {
+      mockState.listener('active');
+      await flush();
+    };
+
+    it('after a clipboard that could not be read', async () => {
+      const {copySecret, Clipboard} = load();
+      copySecret(KEY);
+      Clipboard.getString.mockRejectedValueOnce(new Error('denied'));
+      await expire();
+      await comeBack();
+      expect(mockState.clipboard).toBe('');
+    });
+
+    it('after a removal that failed late, but not over a newer copy', async () => {
+      const loaded = load();
+      const {copySecret} = loaded;
+      let refuse;
+      loaded.native.setSecretClipboard = jest.fn(async text => {
+        mockState.clipboard = text;
+      });
+      const failOnce = () =>
+        loaded.native.setSecretClipboard.mockImplementationOnce(
+          () => new Promise((_, reject) => (refuse = reject)),
+        );
+      const failLate = async () => {
+        jest.advanceTimersByTime(3000);
+        refuse(new Error('refused'));
+        await flush();
+      };
+      await copySecret(KEY);
+      failOnce();
+      await expire();
+      await failLate();
+      expect(mockState.clipboard).toBe(KEY);
+      failOnce();
+      await comeBack();
+      // Copied while the removal is on its way.
+      const second = '0x' + '22'.repeat(32);
+      await copySecret(second);
+      await failLate();
+      await comeBack();
+      expect(mockState.clipboard).toBe(second);
+    });
   });
 });

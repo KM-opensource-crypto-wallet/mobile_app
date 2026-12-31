@@ -47,10 +47,9 @@ import AddressTypeBadge from 'components/AddressTypeBadge';
 import DeriveAddressSheet from 'components/DeriveAddressSheet';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {triggerHapticFeedbackLight} from 'utils/hapticFeedback';
 import Toast from 'react-native-toast-message';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
-import {copySecret, getSecretCopiedNote} from 'utils/copySecret';
+import {copyPrivateKey} from 'utils/copyPrivateKey';
 
 const generatePaths = (chain, label) => {
   const config = DERIVATION_CONFIG[chain];
@@ -550,13 +549,8 @@ export const CustomDerivation = ({navigation}) => {
       dispatch(
         deleteDeriveAddressInCurrentCoin({address: selectedItem?.address}),
       );
-    } else if (copySecret(selectedItem?.privateKey)) {
-      triggerHapticFeedbackLight();
-      Toast.show({
-        type: 'successToast',
-        text1: 'Private key copied',
-        text2: getSecretCopiedNote(),
-      });
+    } else {
+      copyPrivateKey(selectedItem?.privateKey);
     }
   }, [
     currentCoin?.address,

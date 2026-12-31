@@ -908,6 +908,19 @@ describe('migrateLegacyRoot2', () => {
     expect(await readLegacyKeys(mmkv)).toBeNull();
   });
 
+  it('finds the keys of a wallet from before wallets had an id', async () => {
+    const slices = legacySlices();
+    delete slices.wallets.allWallets[0].clientId;
+    await seedLegacy(slices);
+    const mmkv = await bootstrapStorage();
+    const {allWallets} = parsePersistEnvelope(
+      mmkv.getString('persist:wallets'),
+    );
+    const {wallets} = await readLegacyKeys(mmkv, allWallets);
+    expect(allWallets[0].clientId).toBeTruthy();
+    expect(wallets[allWallets[0].clientId].phrase).toBe(MNEMONIC);
+  });
+
   it('migrateLegacyRoot2 returns "none" when there is no legacy blob', async () => {
     const mmkv = await bootstrapStorage();
     expect(await migrateLegacyRoot2({mmkv})).toEqual({status: 'none'});

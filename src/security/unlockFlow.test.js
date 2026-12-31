@@ -379,6 +379,10 @@ describe('unlockWithPassword (keyless wallets)', () => {
         ),
       ).toEqual(['m', 'n']);
       const saved = {v: 1, wallets: {w1: {phrase: 'm'}, w2: {phrase: 'n'}}};
+      expect(readLegacyKeys.mock.lastCall[1]).toMatchObject([
+        {clientId: 'w1'},
+        {clientId: 'w2'},
+      ]);
       expect(vault.saveSecrets).toHaveBeenCalledWith(saved);
       expect(vaultSync.markSynced.mock.lastCall[0]).toEqual(saved);
       expect(finalizeLegacyMigration).toHaveBeenCalled();
