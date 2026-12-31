@@ -24,6 +24,7 @@ jest.mock('redux/storage/migrateLegacyRoot2', () => ({
   consumeOrphanVaultPayload: jest.fn(() => null),
   commitOrphanLegacyMigration: jest.fn(() => true),
   finalizeLegacyMigration: jest.fn(async () => true),
+  readLegacyKeys: jest.fn(async () => null),
 }));
 jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({
   hasVault: jest.fn(async () => false),
@@ -34,6 +35,8 @@ jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({
   hasBiometric: jest.fn(async () => false),
   unlockWithPassword: jest.fn(async () => ({v: 1, wallets: {}})),
   needsKdfUpgrade: jest.fn(async () => false),
+  readSecrets: jest.fn(async () => ({v: 1, wallets: {}})),
+  saveSecrets: jest.fn(async () => {}),
 }));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
@@ -89,6 +92,7 @@ import {
   commitOrphanLegacyMigration,
   consumeOrphanVaultPayload,
   peekOrphanVaultPayload,
+  readLegacyKeys,
 } from 'redux/storage/migrateLegacyRoot2';
 import {
   UNLOCK_ERROR_CODES,
@@ -331,6 +335,86 @@ describe('unlockWithPassword (keyless wallets)', () => {
     expect(isMessagePrivate).toBe(true);
     // The old storage stays: it can hold the only copy of its keys.
     expect(finalizeLegacyMigration).not.toHaveBeenCalled();
+  });
+
+  describe('whose keys the old storage still has', () => {
+    const signIn = async (saved, legacy) => {
+      vault.unlockWithPassword.mockResolvedValue({v: 1, wallets: saved});
+      vault.readSecrets.mockResolvedValue({v: 1, wallets: saved});
+      readLegacyKeys.mockResolvedValue({v: 1, wallets: legacy});
+      const state = {
+        auth: {hasAccount: true},
+        wallets: {
+          currentWalletClientId: 'w1',
+          allWallets: [
+            {clientId: 'w1', walletName: 'Main', coins: []},
+            {clientId: 'w2', walletName: 'Savings', coins: []},
+          ],
+        },
+        settings: {},
+      };
+      const dispatched = [];
+      const dispatch = action => {
+        if (typeof action === 'function') {
+          return action(dispatch, () => state);
+        }
+        if (action.type === 'wallets/hydrateWalletSecrets') {
+          state.wallets.allWallets = state.wallets.allWallets.map(wallet => ({
+            ...wallet,
+            ...action.payload.wallets[wallet.clientId],
+          }));
+        }
+        return dispatched.push(action);
+      };
+      await unlockWithPassword('pw')(dispatch, () => state);
+      return state.wallets.allWallets.map(wallet => wallet.phrase);
+    };
+
+    it('saves them in the vault, opens the wallet, and lets the old storage go', async () => {
+      expect(
+        await signIn(
+          {w1: {phrase: 'm'}},
+          // w3 was deleted since: it never comes back.
+          {w1: {phrase: 'old'}, w2: {phrase: 'n'}, w3: {phrase: 'o'}},
+        ),
+      ).toEqual(['m', 'n']);
+      const saved = {v: 1, wallets: {w1: {phrase: 'm'}, w2: {phrase: 'n'}}};
+      expect(vault.saveSecrets).toHaveBeenCalledWith(saved);
+      expect(vaultSync.markSynced.mock.lastCall[0]).toEqual(saved);
+      expect(finalizeLegacyMigration).toHaveBeenCalled();
+      expect(
+        finalizeLegacyMigration.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(vault.saveSecrets.mock.invocationCallOrder[0]);
+      expect(showToast).not.toHaveBeenCalled();
+      expect(captureError).not.toHaveBeenCalled();
+    });
+
+    it('signs in when the vault has the keys of no wallet', async () => {
+      const legacy = {w1: {phrase: 'm'}, w2: {phrase: 'n'}};
+      expect(await signIn({}, legacy)).toEqual(['m', 'n']);
+    });
+
+    it('keeps the old storage when the vault could not be written', async () => {
+      vault.saveSecrets.mockRejectedValueOnce(new Error('disk full'));
+      expect(await signIn({w1: {phrase: 'm'}}, {w2: {phrase: 'n'}})).toEqual([
+        'm',
+        undefined,
+      ]);
+      expect(finalizeLegacyMigration).not.toHaveBeenCalled();
+      expect(showToast.mock.calls[0][0].message).toContain('"Savings"');
+    });
+
+    it('opens the others when the old storage cannot be read', async () => {
+      readLegacyKeys.mockRejectedValueOnce(new Error('unavailable'));
+      expect(await signIn({w1: {phrase: 'm'}}, {})).toEqual(['m', undefined]);
+      expect(finalizeLegacyMigration).not.toHaveBeenCalled();
+    });
+
+    it('is not asked when every wallet has its keys', async () => {
+      await signIn({w1: {phrase: 'm'}, w2: {phrase: 'n'}}, {});
+      expect(readLegacyKeys).not.toHaveBeenCalled();
+      expect(vault.saveSecrets).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses when the vault has the keys and they could not be put back', async () => {

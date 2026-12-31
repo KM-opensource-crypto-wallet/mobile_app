@@ -13,13 +13,14 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 import {ThemeContext} from 'theme/ThemeContext';
 import {DokSafeAreaView} from 'components/DokSafeAreaView';
 
 import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {getRestoreToast} from 'dok-wallet-blockchain-networks/helper/restoreResult';
+import {readBackupWallets} from 'dok-wallet-blockchain-networks/helper/restoreRebuild';
 import {currencySymbol} from 'data/currency';
 import {createWalletsBatch} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
@@ -47,6 +48,7 @@ const RestoreWallets = ({navigation}) => {
   const {bottom} = useSafeAreaInsets();
   const styles = myStyles(theme, bottom);
   const dispatch = useDispatch();
+  const store = useStore();
   const [userInfo, setUserInfo] = useState(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
 
@@ -71,22 +73,26 @@ const RestoreWallets = ({navigation}) => {
   // `fromLegacyBackup`: the backup has no backup password. Its wallets keep
   // only their phrase or key; addresses and keys are worked out again from
   // that secret when they are restored.
-  const processBackupData = useCallback((data, {fromLegacyBackup} = {}) => {
-    if (data && data.wallets && Array.isArray(data.wallets)) {
-      const wallets = data.wallets
-        .filter(w => w.phrase || w.privateKey)
-        .map(w => (fromLegacyBackup ? {...w, fromLegacyBackup: true} : w));
-      setRestorableWallets(wallets);
-      setSelectedWalletIds(wallets.map(w => w.clientId));
-    } else {
-      setRestorableWallets([]);
-      showToast({
-        type: 'warningToast',
-        title: 'No Data',
-        message: 'No valid wallet backup found.',
-      });
-    }
-  }, []);
+  const processBackupData = useCallback(
+    (data, {fromLegacyBackup} = {}) => {
+      if (data && data.wallets && Array.isArray(data.wallets)) {
+        const wallets = readBackupWallets(
+          data.wallets.filter(w => w?.phrase || w?.privateKey),
+          selectAllWallets(store.getState()),
+        ).map(w => (fromLegacyBackup ? {...w, fromLegacyBackup: true} : w));
+        setRestorableWallets(wallets);
+        setSelectedWalletIds(wallets.map(w => w.clientId));
+      } else {
+        setRestorableWallets([]);
+        showToast({
+          type: 'warningToast',
+          title: 'No Data',
+          message: 'No valid wallet backup found.',
+        });
+      }
+    },
+    [store],
+  );
 
   const fetchBackup = useCallback(async () => {
     setLoading(true);

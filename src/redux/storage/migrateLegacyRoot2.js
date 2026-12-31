@@ -353,6 +353,20 @@ export const migrateLegacyRoot2 = async ({mmkv, context = 'foreground'}) => {
   return {status: 'migrated', counts, kdfMs, totalMs};
 };
 
+/**
+ * The keys in the old storage (as a vault payload) while it is kept because a
+ * wallet has none in the vault (2); null when there is nothing to read.
+ */
+export const readLegacyKeys = async mmkv => {
+  if (mmkv.getNumber(STORAGE_KEYS.schemaVersion) !== SCHEMA_VERSION.migrated) {
+    return null;
+  }
+  const raw = await readLegacyRoot();
+  return raw == null
+    ? null
+    : splitLegacyRoot(parseLegacyRoot(raw).slices).vaultPayload;
+};
+
 const markMigrated = mmkv => {
   const now = Date.now();
   mmkv.set(STORAGE_KEYS.migratedAt, now);

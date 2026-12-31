@@ -23,6 +23,7 @@ import {
   consumeOrphanVaultPayload,
   finalizeLegacyMigration,
   migrateLegacyRoot2,
+  readLegacyKeys,
 } from 'redux/storage/migrateLegacyRoot2';
 import {
   LEGACY_KEYCHAIN_SERVICE,
@@ -892,6 +893,19 @@ describe('migrateLegacyRoot2', () => {
       );
       expect(await legacyStillThere()).toBe(true);
     });
+  });
+
+  it('the keys of the old storage can be read until it is given up', async () => {
+    const slices = legacySlices();
+    await seedLegacy(slices);
+    const mmkv = await bootstrapStorage();
+    const {wallets} = await readLegacyKeys(mmkv);
+    expect(wallets.w1.phrase).toBe(MNEMONIC);
+    expect(wallets.w2.privateKey).toBe(HEX(9));
+
+    // The storage came back after a reinstall: a deleted wallet can be in it.
+    mmkv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
+    expect(await readLegacyKeys(mmkv)).toBeNull();
   });
 
   it('migrateLegacyRoot2 returns "none" when there is no legacy blob', async () => {
