@@ -9,6 +9,10 @@ import TestRenderer, {act} from 'react-test-renderer';
 import Main from 'components/main';
 import {checkNotifications} from 'react-native-permissions';
 import * as oneSignal from 'utils/onesignal';
+import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {setWcUri} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {clearWalletConnectStorage} from 'security/walletConnectStorage';
+import {showConnectError} from 'utils/connectToSite';
 
 const mockState = {
   // The spinner is on.
@@ -16,15 +20,19 @@ const mockState = {
   settings: {},
   walletConnect: {isReduxStoreLoaded: false},
   notificationAlerts: {notificationAlerts: []},
+  extraData: {wcUri: ''},
 };
 let mockBlock = null;
+let mockHasSites = false;
+const mockDispatch = jest.fn();
 const mockNotification = {
   // A tapped reminder: the lock window opens for it.
   pendingScheduledPaymentData: {},
   consumePendingLoginRedirect: () => {},
+  syncHiddenWalletsScheduledPayments: () => {},
 };
 jest.mock('react-redux', () => ({
-  useDispatch: () => () => {},
+  useDispatch: () => mockDispatch,
   useSelector: selector => selector(mockState),
 }));
 jest.mock('hooks/useAppBlock', () => ({useAppBlock: () => mockBlock}));
@@ -34,18 +42,29 @@ jest.mock('providers/hooks/useLocalNotification', () => ({
   useLocalNotification: () => mockNotification,
 }));
 jest.mock('routers/router', () => ({useRoute: () => null}));
-jest.mock('redux/store', () => ({}));
+jest.mock('redux/store', () => ({store: {getState: () => mockState}}));
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   resetNfts: jest.fn(),
+  createClientIdIfNotExist: jest.fn(),
+  createIfNotExistsMasterClientId: jest.fn(),
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
-    hasWalletConnectSessions: () => false,
+    hasWalletConnectSessions: () => mockHasSites,
   }),
 );
-jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({}));
-jest.mock('security/walletConnectStorage', () => ({}));
+jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
+  initWalletConnect: jest.fn(),
+}));
+jest.mock('security/walletConnectStorage', () => ({
+  clearWalletConnectStorage: jest.fn(async () => {}),
+}));
+jest.mock('services/logger', () => ({
+  addBreadcrumb: jest.fn(),
+  captureError: jest.fn(),
+}));
+jest.mock('utils/connectToSite', () => ({showConnectError: jest.fn()}));
 jest.mock('utils/wlData', () => ({}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
@@ -62,7 +81,7 @@ jest.mock('utils/onesignal', () => ({
 }));
 jest.mock('utils/inAppBrowser', () => ({}));
 jest.mock('utils/pushLink', () => ({}));
-jest.mock('react-native-bootsplash', () => ({}));
+jest.mock('react-native-bootsplash', () => ({hide: async () => {}}));
 jest.mock('rn-android-keyboard-adjust', () => ({}));
 jest.mock('react-native-applifecycle', () => ({
   AppLifecycle: {addEventListener: () => ({remove: () => {}})},
@@ -164,5 +183,71 @@ describe('OneSignal, when the phone answers late about the permission', () => {
     await show(null);
     await allow();
     expect(oneSignal.initOneSignal).not.toHaveBeenCalled();
+  });
+});
+
+describe('the start of WalletConnect', () => {
+  const error = new Error('no storage');
+  const unlock = () => {
+    mockState.auth = {...mockState.auth, isVaultUnlocked: true};
+    return show(null);
+  };
+  const openLink = uri => {
+    mockState.extraData = {wcUri: uri};
+    return show(null);
+  };
+  beforeEach(() => {
+    initWalletConnect.mockResolvedValue(undefined);
+    mockDispatch.mockImplementation(action => {
+      if (action?.type === setWcUri.type) {
+        mockState.extraData = {wcUri: action.payload};
+      }
+    });
+    mockState.walletConnect = {isReduxStoreLoaded: true};
+  });
+  afterEach(() => {
+    mockDispatch.mockReset();
+    mockHasSites = false;
+    mockState.auth = {...mockState.auth, isVaultUnlocked: false};
+    mockState.walletConnect = {isReduxStoreLoaded: false};
+    mockState.extraData = {wcUri: ''};
+  });
+
+  it('waits for the unlock when a site is connected', async () => {
+    mockHasSites = true;
+    await show(null);
+    expect(initWalletConnect).not.toHaveBeenCalled();
+    await unlock();
+    expect(initWalletConnect).toHaveBeenCalledTimes(1);
+    expect(clearWalletConnectStorage).not.toHaveBeenCalled();
+  });
+
+  it('only removes leftovers without a site, until the first link', async () => {
+    await unlock();
+    expect(clearWalletConnectStorage).toHaveBeenCalledTimes(1);
+    expect(initWalletConnect).not.toHaveBeenCalled();
+    await openLink('wc:abc@2');
+    await openLink('wc:def@2');
+    expect(initWalletConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when it fails for a link, and the next link tries again', async () => {
+    initWalletConnect.mockRejectedValue(error);
+    await unlock();
+    await openLink('wc:abc@2');
+    expect(showConnectError).toHaveBeenCalledWith(error);
+    expect(mockState.extraData.wcUri).toBe('');
+    await show(null);
+    expect(initWalletConnect).toHaveBeenCalledTimes(1);
+    await openLink('wc:def@2');
+    expect(initWalletConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing when it fails and no link waits', async () => {
+    mockHasSites = true;
+    initWalletConnect.mockRejectedValue(error);
+    await unlock();
+    expect(initWalletConnect).toHaveBeenCalledTimes(1);
+    expect(showConnectError).not.toHaveBeenCalled();
   });
 });

@@ -17,7 +17,6 @@ import {
 } from '@breeztech/breez-sdk-spark-react-native';
 
 import {IS_SANDBOX} from 'dok-wallet-blockchain-networks/config/config';
-import {mkdir} from 'react-native-fs';
 import {sha256, toUtf8Bytes} from 'ethers';
 import {
   convertToSmallAmount,
@@ -34,6 +33,7 @@ import {
 } from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {captureError} from 'services/logger';
 import {
+  createLightningStorage,
   lightningStorageDir,
   registerLightningSessions,
 } from 'myWallet/lightningSessions';
@@ -123,7 +123,7 @@ const commonConnectSdk = async mnemonic => {
     config.apiKey = process.env.BREEZ_API_KEY;
     // Disable automatic claiming
     config.maxDepositClaimFee = undefined;
-    await mkdir(workingDir);
+    await createLightningStorage();
     if (startedIn !== session) {
       throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
     }

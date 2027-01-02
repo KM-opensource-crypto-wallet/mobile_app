@@ -32,7 +32,7 @@ import {selectScheduledPaymentsByClientId} from 'dok-wallet-blockchain-networks/
 import {deleteScheduledPaymentsForWallet} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
 import {
   clearWalletHideSettings,
-  isSecretCodeInUseByOtherWallet,
+  findSecretCodeProblem,
   RELOCK_OPTIONS,
   setWalletHideSettings,
   hideWalletWithCode,
@@ -43,6 +43,7 @@ import {
   fetchSubscriptionsThunk,
 } from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import {store} from 'redux/store';
 import {
   generateSecretCodeSalt,
@@ -194,13 +195,8 @@ const HideWallet = ({navigation, route}) => {
   const checkDuplicateSecretCode = useCallback(
     code => {
       duplicateCheckTimeoutRef.current = setTimeout(async () => {
-        const inUse = await isSecretCodeInUseByOtherWallet(
-          store.getState(),
-          code,
-          walletClientId,
-        );
         setSecretCodeError(
-          inUse ? 'This code is already used by another hidden wallet' : null,
+          await findSecretCodeProblem(store.getState(), code, walletClientId),
         );
       }, 300);
     },
@@ -420,6 +416,10 @@ const HideWallet = ({navigation, route}) => {
         });
       }
     }
+    // The server can answer after a logout: the sign-in page stays.
+    if (MainNavigation.isSignedOut()) {
+      return;
+    }
     if (isHideEnabled) {
       // The wallet is now hidden (setWalletHideSettings always re-locks it),
       // so screens below on the stack - the wallet list, or Home if this was
@@ -477,9 +477,9 @@ const HideWallet = ({navigation, route}) => {
           return;
         }
         setIsSaving(true);
-        let codeInUse;
+        let problem;
         try {
-          codeInUse = await isSecretCodeInUseByOtherWallet(
+          problem = await findSecretCodeProblem(
             store.getState(),
             secretCode,
             walletClientId,
@@ -487,10 +487,8 @@ const HideWallet = ({navigation, route}) => {
         } finally {
           setIsSaving(false);
         }
-        if (codeInUse) {
-          setSecretCodeError(
-            'This code is already used by another hidden wallet',
-          );
+        if (problem) {
+          setSecretCodeError(problem);
           return;
         }
       }

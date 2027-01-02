@@ -21,6 +21,7 @@ import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/se
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
 import {getOtcCoin} from 'dok-wallet-blockchain-networks/helper/otcCoin';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {MainNavigation} from 'utils/navigation';
 import {inAppBrowserOptions} from 'utils/common';
 import {openInAppBrowser} from 'utils/inAppBrowser';
 
@@ -106,9 +107,12 @@ export const OTC2Screen = ({navigation, route}) => {
         setIsSubmitting(false);
         if (resp?.status === 200) {
           Alert.alert('Your OTC request was submitted.');
-          navigation.popTo('Sidebar', {
-            screen: 'Home',
-          });
+          // The server can answer after a logout: the sign-in page stays.
+          if (!MainNavigation.isSignedOut()) {
+            navigation.popTo('Sidebar', {
+              screen: 'Home',
+            });
+          }
         } else {
           Alert.alert('Request not sent', resp?.error);
         }

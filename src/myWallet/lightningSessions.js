@@ -17,6 +17,17 @@ const fs = () => require('react-native-fs');
 export const lightningStorageDir = () =>
   `${fs().DocumentDirectoryPath.replace('file://', '')}/breezSdkSpark`;
 
+/** Makes the SDK's data folder, left out of the backups of an iPhone. */
+export const createLightningStorage = () =>
+  fs().mkdir(lightningStorageDir(), {NSURLIsExcludedFromBackupKey: true});
+
+/** At every start: older versions made the folder without leaving it out. */
+export const excludeLightningFromBackups = async () => {
+  if (await fs().exists(lightningStorageDir())) {
+    await createLightningStorage();
+  }
+};
+
 let closeAll = null;
 
 /** For wallet-lightning.service only. */

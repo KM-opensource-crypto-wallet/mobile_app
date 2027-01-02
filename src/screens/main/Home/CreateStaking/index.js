@@ -59,6 +59,7 @@ import Loading from 'components/Loading';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import AllowanceInfoSheet from 'components/AllowanceInfoSheet';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 
 const CreateStaking = ({navigation}) => {
   const {theme} = useContext(ThemeContext);
@@ -147,6 +148,10 @@ const CreateStaking = ({navigation}) => {
 
   const navigateToTransfer = useCallback(
     (values, allowanceType) => {
+      // The answer can arrive after a logout: the sign-in page stays.
+      if (MainNavigation.isSignedOut()) {
+        return;
+      }
       dispatch(
         updateCurrentTransferData({
           validatorPubKey: values?.validatorPubKey?.value,

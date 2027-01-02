@@ -316,6 +316,16 @@ describe('disconnectAllLightning', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('keeps its files out of the backups of an iPhone', async () => {
+    const {getBalance, connect} = load();
+    await getBalance('wallet-a');
+    const {storageDir} = connect.mock.calls[0][0];
+    expect(storageDir).toBe('/tmp/docs/breezSdkSpark');
+    expect(require('react-native-fs').mkdir).toHaveBeenCalledWith(storageDir, {
+      NSURLIsExcludedFromBackupKey: true,
+    });
+  });
+
   it('is what the sign-out, hiding and wipe paths reach through lightningSessions', async () => {
     const {getBalance, sdks} = load();
     const {disconnectAllLightning} = require('myWallet/lightningSessions');
@@ -326,6 +336,21 @@ describe('disconnectAllLightning', () => {
 });
 
 describe('lightningSessions before the Lightning service is loaded', () => {
+  it('keeps a folder of an older version out of the backups, and makes none', async () => {
+    jest.resetModules();
+    const fs = require('react-native-fs');
+    const {excludeLightningFromBackups} = require('myWallet/lightningSessions');
+    fs.exists.mockResolvedValueOnce(false);
+    await excludeLightningFromBackups();
+    expect(fs.mkdir).not.toHaveBeenCalled();
+    await excludeLightningFromBackups();
+    expect(fs.mkdir.mock.calls).toEqual([
+      ['/tmp/docs/breezSdkSpark', {NSURLIsExcludedFromBackupKey: true}],
+    ]);
+    const breez = require('@breeztech/breez-sdk-spark-react-native');
+    expect(breez.connect).not.toHaveBeenCalled();
+  });
+
   it('has nothing to close and does not load the SDK', async () => {
     jest.resetModules();
     const {disconnectAllLightning} = require('myWallet/lightningSessions');

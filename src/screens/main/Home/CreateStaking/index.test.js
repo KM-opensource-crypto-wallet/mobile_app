@@ -8,6 +8,7 @@ import {act} from 'react-test-renderer';
 import {Formik} from 'formik';
 import {render} from 'components/WalletConnectRequest/testUtils';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import CreateStaking from 'screens/main/Home/CreateStaking';
 
 const mockCoin = {
@@ -48,11 +49,14 @@ jest.mock(
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice',
-  () => ({}),
+  () => ({
+    calculateEstimateFee: jest.fn(),
+    updateCurrentTransferData: jest.fn(),
+  }),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice',
-  () => ({}),
+  () => ({setExchangeSuccess: jest.fn()}),
 );
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('utils/validationSchema', () => ({
@@ -79,4 +83,20 @@ it('does not stay silent when the approval could not be checked', async () => {
     expect.objectContaining({title: 'Could not check the approval'}),
   );
   expect(navigation.navigate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Login', 0],
+  ['CreateStaking', 1],
+])('opens the payment from its page only: %s', async (route, opened) => {
+  mockAllowance = async () => {
+    MainNavigation.setNavigationObject({
+      getCurrentRoute: () => ({name: route}),
+    });
+    return {isApproved: true};
+  };
+  const navigation = {navigate: jest.fn()};
+  const {root} = render(<CreateStaking navigation={navigation} />);
+  await act(() => root.findByType(Formik).props.onSubmit({amount: '1'}));
+  expect(navigation.navigate).toHaveBeenCalledTimes(opened);
 });

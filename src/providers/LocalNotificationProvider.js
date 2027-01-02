@@ -192,6 +192,7 @@ export const LocalNotificationProvider = ({children}) => {
       return;
     }
     store.dispatch(setCurrentCoin(coin._id));
+    const wasSignedOut = MainNavigation.isSignedOut();
     try {
       // Balance/fee validation below is only meaningful against a fresh
       // balance — the notification may fire hours or days after the coin
@@ -209,6 +210,12 @@ export const LocalNotificationProvider = ({children}) => {
         'Failed to refresh coin before scheduled payment transfer',
         e,
       );
+    }
+
+    // The user logged out meanwhile. At a start from a reminder the sign-in
+    // page is the one this leaves.
+    if (MainNavigation.isSignedOut() && !wasSignedOut) {
+      return;
     }
 
     // The refresh can take seconds. Meanwhile the user can open another coin

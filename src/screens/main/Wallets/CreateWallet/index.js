@@ -38,6 +38,7 @@ import {
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import {syncScheduledPaymentNotifications} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSlice';
 import {
   createWallet,
@@ -245,10 +246,13 @@ const CreateWallet = ({navigation, route}) => {
       );
     }
 
-    navigation.reset({
-      index: 0,
-      routes: [{name: 'Sidebar'}],
-    });
+    // The server can answer after a logout: the sign-in page stays.
+    if (!MainNavigation.isSignedOut()) {
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'Sidebar'}],
+      });
+    }
 
     setTimeout(() => {
       if (walletClientId) {
