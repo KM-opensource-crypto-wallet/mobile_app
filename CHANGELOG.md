@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12
 
+Builds of 31 December 2026, with every change listed below:
+
+| App | Version | Build | Tag |
+| --- | --- | --- | --- |
+| Dok Wallet Android | 3.48 | 10338 | `dokwallet-android-v3.48-build10338` |
+| Dok Wallet iOS | 2.65 | 1 | `dokwallet-ios-v2.65-build1` |
+| KIML Wallet Android | 0.0.65 | 117 | `kimlwallet-android-v0.0.65-build117` |
+| KIML Wallet iOS | 0.0.47 | 1 | `kimlwallet-ios-v0.0.47-build1` |
+
 Builds of 29 December 2026, with every change listed below except those of [#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171):
 
 | App | Version | Build | Tag |
@@ -30,6 +39,12 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - Security policy (`SECURITY.md`) describing how the app protects keys and funds and how to report a vulnerability privately ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 - Bug bounty in the README: scope, rules, rewards (at least $100 for a critical issue that can lose user funds), disclosure and safe harbor ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
 - Issue templates for bug reports, feature requests and general issues, with a guide to reporting issues in the README ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- New screen for requests of connected sites: what the request sends or is expected to change, its details, the network fee and the raw transaction. The fee, nonce and gas limit of a single EVM transaction can be changed under Advanced, and the amount of an approval can be changed ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- A request of a connected site for several calls at once shows the network fee, and cannot be confirmed when the wallet cannot pay it ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- A transfer of a token that takes a fee shows the token fee and what the receiver gets ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- A Lightning deposit that is smaller than its fee says "Too small to claim now" ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- A notice about inscriptions and runes on the Taproot receive page and the Bitcoin send form ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- A swap warns when an own payout address is chosen on a network that uses memos ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
 
 ### Changed
 - OneSignal and Firebase, which deliver transaction notifications, run only for users who have such a notification ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
@@ -42,11 +57,14 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - iOS no longer declares location or photo library read access: OneSignal's unused location module is left out of both platforms (react-native-onesignal 5.6.1), and the photo library code in react-native-share, react-native-fs and react-native-video that the app never calls is patched out. iOS asks only to save QR code images to Photos ([#153](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/153)). This replaces the photo library read access briefly declared in [#151](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/151).
 - iOS asks for permission only to save QR codes to Photos, and no longer asks for microphone access ([#149](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/149)).
 - BugfenderSDK, which is no longer bundled, removed from the third-party exception in the license ([#148](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/148)).
+- Polkadot: the send form asks to leave at least 0.01 DOT, not 1.1 DOT ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- Logout goes straight to the sign-in screen ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
 
 ### Removed
 - Error reports (Sentry) and the usage statistics of WalletConnect and of Google's QR code reader. WalletConnect's server also no longer gets readable details of a request beside the encrypted message. The app has no tracking service any more; what earlier versions had saved on the phone for such services is deleted when the app starts ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - The Support ID on the contact and error pages: it only served to find error reports ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
 - The chat (XMTP messages), with its settings and packages. Messages it had saved on the phone are deleted when the app starts ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
+- The NFT tab with its screens, and the Moralis packages ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
 
 ### Fixed
 - The OTC page names kimelexchange.com as the provider and links to its terms and risk disclosure ([#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171)).
@@ -101,6 +119,16 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - Transaction notifications: the smallest amount is worked out in dollars, and a change the server did not accept is no longer shown as done ([#169](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/169)).
 - Google Drive backup keeps every wallet: backing up from a second device or the web wallet no longer replaces a different wallet that has the same name, such as "Main Wallet". Entries now match on the wallet's client ID ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- Speed up and Cancel show the fee of the replacement that is signed ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- Scheduled payments: "Send now" pays the payment the card shows and counts it as paid once it is sent. One that is overdue by up to 30 days shows its due date ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- Amounts from links and QR codes are cut to the decimals of the coin, and Max with hand-picked Bitcoin coins is exact ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- A scanned code for another coin does not fill in its amount, and takes the old amount out of the form ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161), [#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- A swap finds a token by its contract, and shows a short contract when two coins have the same symbol ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- Picking another currency no longer shows the old rates ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- Add Token: the details of the previous address are cleared, and tokens with 0 decimals work ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- Opening the app on a wallet without connected sites no longer disconnects the sites of the other wallets ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- Manual Backup on the edit screen shows the wallet that is edited, also when another one is open ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- iOS: links with the app's own scheme open the app again ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
 
 ### Security
 - A swap stops when the minimum it would pay out is far below the amount shown ([#165](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/165)).
@@ -117,6 +145,21 @@ Builds of 29 December 2026, with every change listed below except those of [#171
 - Bitcoin private keys are no longer included in the UTXO and transaction-details requests the app sends to our backend when the Electrum servers can't be reached ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
 - WalletConnect reviews show more of what a request does: permit amounts come only from the signed fields; Solana requests show SOL that funds new accounts, closed token accounts and burns, and flag other System instructions for the wallet; Bitcoin PSBTs show the network fee and flag a missing or unverifiable input amount or a fee above both 10% of the inputs and 10,000 sats; EVM transactions show the gas limit, say when the network fee is set by the wallet at signing, and warn about an unusually high gas limit ([#157](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/157)).
 - EVM addresses are redacted from error reports and logs, including addresses inside URLs and URL-encoded text ([#154](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/154)).
+- XRP payments check whether the receiver asks for a destination tag, and the check for look-alike addresses covers swaps too ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- The payment that is sent must match the amount and fee on the confirm screen, otherwise it stops ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- Swap and staking approvals show the address that gets access ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- The request of a connected site must come from the connection of the wallet that signs, and a new warning needs a new "I understand" ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159), [#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- Connections to sites are stored encrypted ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- The Tron private key is no longer written to the Android log ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- A copied private key is removed from the clipboard after 60 seconds, and the protection against screenshots covers every screen and window that shows a secret ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- Signing up never replaces wallets that are already in the app ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- "Delete all data", "Delete Account" and "Forgot password" remove the same data, all of it, also the Lightning data and the transaction notifications ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158), [#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159), [#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- Google Drive backup: the app password is asked first, and old backups without a password are never merged and are rebuilt when they are restored ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- Hidden wallets: their keys are locked with the secret code, and they are hidden again after a logout or when the app locks after opening a link ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158), [#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159), [#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
+- Lightning connections close on logout and when a hidden wallet is hidden again ([#159](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/159)).
+- Buy links must be https and pay out to this wallet, and the sell page loads only https pages ([#158](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/158)).
+- Sell Crypto: a return link of MoonPay must match what MoonPay confirmed to our server ([#161](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/161)).
+- A payment link or code that gives a field two different values is not used ([#163](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/163)).
 
 ## 2026-11
 

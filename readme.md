@@ -57,6 +57,14 @@ If you cloned without submodules:
 git submodule update --init --recursive
 ```
 
+### Shared code
+
+The code for the networks is in the submodule `dok-wallet-blockchain-networks`, which the web wallet uses too. Every commit of this repository names the commit of the shared code it belongs to; the command above takes exactly that one. Run it again after a pull or a change of branch.
+
+`yarn git:update` takes the newest shared code instead, which can be newer than this repository expects. The release builds use it too, so move the link here to the commit of a build before the build is tagged.
+
+The link must name a commit on `main` of [blockchains](https://github.com/KM-opensource-crypto-wallet/blockchains): a commit that is only on a branch can no longer be fetched once that branch is deleted. After a pull request there is merged by squash, move the link here to the commit on `main`.
+
 ### iOS
 
 ```bash
