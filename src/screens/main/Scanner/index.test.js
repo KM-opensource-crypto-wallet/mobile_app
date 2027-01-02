@@ -9,12 +9,13 @@ import {Linking, Text, TouchableOpacity} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import Scanner from 'screens/main/Scanner';
 import {setCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {connectToSite} from 'utils/connectToSite';
+import {setWcUri} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {consumeExpectedBackground} from 'utils/expectedBackground';
 import {showToast} from 'utils/toast';
 
 let mockOnCodeScanned;
 let mockPermission = {hasPermission: true};
+const mockDispatch = jest.fn();
 jest.mock('react-native-vision-camera', () => ({
   Camera: () => null,
   useCameraDevice: () => ({}),
@@ -27,7 +28,7 @@ jest.mock('react-native-vision-camera', () => ({
 let mockCoins = [];
 jest.mock('react-redux', () => ({
   useSelector: () => mockCoins,
-  useDispatch: () => jest.fn(),
+  useDispatch: () => mockDispatch,
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
@@ -39,7 +40,6 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
   createWalletConnection: jest.fn(),
 }));
-jest.mock('utils/connectToSite', () => ({connectToSite: jest.fn()}));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('react-native-device-info', () => ({
   isEmulator: async () => false,
@@ -116,6 +116,24 @@ it.each([
   });
   act(() => tree.unmount());
   jest.useRealTimers();
+});
+
+// Home connects, or the start of WalletConnect says why it cannot.
+it('hands the link of a site over to Home', async () => {
+  const navigation = {popTo: jest.fn()};
+  let tree;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <Scanner
+        navigation={navigation}
+        route={{params: {page: 'Home', walletConnect: true}}}
+      />,
+    );
+  });
+  await act(() => mockOnCodeScanned([{value: 'wc:abc@2'}]));
+  expect(mockDispatch).toHaveBeenCalledWith(setWcUri('wc:abc@2'));
+  expect(navigation.popTo).toHaveBeenCalledWith('Sidebar', {screen: 'Home'});
+  act(() => tree.unmount());
 });
 
 // An exchange tells its customers apart by it.

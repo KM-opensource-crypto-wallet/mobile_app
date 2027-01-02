@@ -41,7 +41,10 @@ import {
   sortWallets,
   revealHiddenWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {listWalletsForSearch} from 'dok-wallet-blockchain-networks/helper/walletSearch';
+import {
+  listWalletsForSearch,
+  SEARCH_LIMITED,
+} from 'dok-wallet-blockchain-networks/helper/walletSearch';
 import DraggableFlatList, {
   ScaleDecorator,
 } from 'react-native-draggable-flatlist';
@@ -69,6 +72,8 @@ import {
 import {store} from 'redux/store';
 import {useLocalNotification} from 'providers/hooks/useLocalNotification';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
+import {IS_ANDROID} from 'utils/dimensions';
 
 const WALLET_SORT_OPTIONS = {
   DEFAULT: 'default',
@@ -103,7 +108,8 @@ const Wallets = ({navigation}) => {
         await dispatch(
           revealHiddenWallet({clientId, code: matchedReveal?.code}),
         ).unwrap();
-        return true;
+        // After a logout meanwhile the sign-in page stays.
+        return !MainNavigation.isSignedOut();
       } catch (e) {
         showToast({
           type: 'errorToast',
@@ -220,6 +226,9 @@ const Wallets = ({navigation}) => {
     () =>
       debounce(async code => {
         const result = await findHiddenWalletByCode(store.getState(), code);
+        if (result.isLimited) {
+          showToast({type: 'warningToast', ...SEARCH_LIMITED});
+        }
         setMatchedReveal(
           result?.matched
             ? {code: normalizeSecretCode(code), clientId: result.clientId}
@@ -285,6 +294,8 @@ const Wallets = ({navigation}) => {
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
+            // The code of a hidden wallet is typed here too.
+            {...(IS_ANDROID ? {keyboardType: 'visible-password'} : {})}
             inputStyle={{minHeight: 0}}
           />
           <RefreshWalletsButton style={styles.refreshButton} />

@@ -13,6 +13,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {hideWalletWithCode} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import HideWallet from '.';
 
 let mockWallets;
@@ -57,7 +58,7 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
     MANUAL: 'manual',
   },
   clearWalletHideSettings: jest.fn(),
-  isSecretCodeInUseByOtherWallet: async () => false,
+  findSecretCodeProblem: async () => null,
   setWalletHideSettings: jest.fn(),
   hideWalletWithCode: jest.fn(),
 }));
@@ -102,6 +103,9 @@ jest.mock('hooks/useKeyboardOffset', () => ({useKeyboardOffset: () => 113}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({theme: {}}),
 }));
+
+const onRoute = name =>
+  MainNavigation.setNavigationObject({getCurrentRoute: () => ({name})});
 
 let screen;
 const navigation = {
@@ -219,4 +223,17 @@ it('leaves when the wallet hid itself with its old code meanwhile', async () => 
   await hide();
   expect(showToast.mock.lastCall[0].title).toBe('This wallet is hidden again');
   expect(navigation.goBack).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the sign-in page alone after a logout meanwhile', async () => {
+  mockAlerts = [{id: 'a', walletClientId: 'w'}];
+  fetchSubscriptionsThunk.mockReturnValue({type: 'fulfilled'});
+  deleteAlertsForWalletThunk.mockImplementation(async () => {
+    onRoute('Login');
+    return {payload: {deletedCount: 1}};
+  });
+  await hide();
+  expect(hideWalletWithCode).toHaveBeenCalledTimes(1);
+  expect(navigation.reset).not.toHaveBeenCalled();
+  onRoute('HideWallet');
 });

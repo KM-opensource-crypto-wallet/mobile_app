@@ -38,7 +38,7 @@ KIML Wallet is non-custodial: only the user holds the keys, and nobody else, inc
 
 ### Data outside the encrypted database
 
-- **Lightning:** the library we use for Lightning (Breez SDK) keeps its own database, with your Lightning payments, invoices and deposits. It has no setting to encrypt it. It is protected like any other private file of an app, not by your password, and it stays when a single wallet is hidden or deleted: with access to these files, the Lightning payments of a hidden wallet can be read without its code. "Delete Account" in the menu removes it. On iPhone it can be part of a device backup.
+- **Lightning:** the library we use for Lightning (Breez SDK) keeps its own database, with your Lightning payments, invoices and deposits. It has no setting to encrypt it. It is protected like any other private file of an app, not by your password, and it stays when a single wallet is hidden or deleted: with access to these files, the Lightning payments of a hidden wallet can be read without its code. "Delete Account" in the menu removes it. It is left out of device backups.
 - **Reminders of scheduled payments:** the reminder is handed to the system as readable text (amount, coin and a shortened address), because the system shows it while the app is closed. It can appear on the lock screen; the notification settings of your phone decide that.
 
 ### Unlock and biometrics

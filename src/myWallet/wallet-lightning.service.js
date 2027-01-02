@@ -123,7 +123,7 @@ const commonConnectSdk = async mnemonic => {
     config.apiKey = process.env.BREEZ_API_KEY;
     // Disable automatic claiming
     config.maxDepositClaimFee = undefined;
-    await mkdir(workingDir);
+    await mkdir(workingDir, {NSURLIsExcludedFromBackupKey: true});
     if (startedIn !== session) {
       throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
     }

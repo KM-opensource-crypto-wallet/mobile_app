@@ -95,7 +95,9 @@ jest.mock('@notifee/react-native', () => ({
   },
   EventType: {PRESS: 1},
 }));
-jest.mock('utils/navigation', () => ({MainNavigation: {reset: jest.fn()}}));
+jest.mock('utils/navigation', () => ({
+  MainNavigation: {reset: jest.fn(), isSignedOut: jest.fn()},
+}));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('utils/scheduleRecurrence', () => ({getOccurrenceToOpen: () => 1}));
 jest.mock('utils/asyncStorage', () => ({
@@ -186,4 +188,15 @@ it.each([
   await sendNow();
   expect(updateCurrentTransferData).not.toHaveBeenCalled();
   expect(openedPage().name).toBe('Sidebar');
+});
+
+it.each([
+  ['a logout meanwhile', false, 0],
+  ['a start from the reminder', true, 1],
+])('the sign-in page after %s', async (_, wasSignedOut, resets) => {
+  MainNavigation.isSignedOut.mockReturnValue(wasSignedOut);
+  mockDuringRefresh = () => MainNavigation.isSignedOut.mockReturnValue(true);
+  await sendNow();
+  expect(MainNavigation.reset).toHaveBeenCalledTimes(resets);
+  MainNavigation.isSignedOut.mockReturnValue(false);
 });

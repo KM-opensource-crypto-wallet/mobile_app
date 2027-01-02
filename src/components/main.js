@@ -50,6 +50,7 @@ import {
   shouldLockOnReturn,
   shouldShowHomeAfterRehide,
 } from 'utils/appLock';
+import {showConnectError} from 'utils/connectToSite';
 import {isInAppBrowserSessionActive} from 'utils/inAppBrowser';
 import {openPushLink} from 'utils/pushLink';
 import {MenuProvider} from 'react-native-popup-menu';
@@ -59,6 +60,7 @@ import {
   setPaymentData,
   setWcUri,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {getWCUri} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {checkNotifications, RESULTS} from 'react-native-permissions';
 import {setAdjustPan} from 'rn-android-keyboard-adjust';
 import DisableComponent from 'components/DisableComponent';
@@ -98,6 +100,7 @@ const Main = () => {
   const isReduxStoreLoad = useSelector(isReduxStoreLoaded);
   // Of every wallet: leftovers are cleared only when no wallet has one.
   const hasConnectedSites = useSelector(hasWalletConnectSessions);
+  const wcUri = useSelector(getWCUri);
   // const phrase = useSelector(getWalletPhrase);
   const routing = useRoute(hasAccount);
   const appState = useRef(AppLifecycle.currentState);
@@ -137,11 +140,21 @@ const Main = () => {
     try {
       if (!hasConnectedSites) {
         await clearWalletConnectStorage();
+        // Nothing to connect yet: the first link starts it.
+        if (!getWCUri(store.getState())) {
+          walletConnectStarted.current = false;
+          return;
+        }
       }
       await initWalletConnect(WALLET_CONNECT_DATA);
       dispatch(setIsWalletConnectInitialized(true));
     } catch (e) {
       captureError(e, {tags: {area: 'walletconnect', op: 'init'}});
+      walletConnectStarted.current = false;
+      if (getWCUri(store.getState())) {
+        dispatch(setWcUri(''));
+        showConnectError(e);
+      }
     }
   }, [dispatch, hasConnectedSites]);
 
@@ -232,7 +245,7 @@ const Main = () => {
       initializeWalletConnect();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReduxStoreLoad, isVaultUnlocked]);
+  }, [isReduxStoreLoad, isVaultUnlocked, wcUri]);
 
   useEffect(() => {
     // The NFT screens are gone; this only clears what older versions saved.

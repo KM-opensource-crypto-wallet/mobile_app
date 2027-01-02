@@ -316,6 +316,15 @@ describe('disconnectAllLightning', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('keeps its files out of the backups of an iPhone', async () => {
+    const {getBalance} = load();
+    await getBalance('wallet-a');
+    expect(require('react-native-fs').mkdir).toHaveBeenCalledWith(
+      expect.stringContaining('/tmp/docs'),
+      {NSURLIsExcludedFromBackupKey: true},
+    );
+  });
+
   it('is what the sign-out, hiding and wipe paths reach through lightningSessions', async () => {
     const {getBalance, sdks} = load();
     const {disconnectAllLightning} = require('myWallet/lightningSessions');

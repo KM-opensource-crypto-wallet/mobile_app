@@ -33,6 +33,7 @@ import {submitScheduledPayment} from 'dok-wallet-blockchain-networks/redux/sched
 import {selectIsSubmittingSchedulePayment} from 'dok-wallet-blockchain-networks/redux/schedulePayment/schedulePaymentSelectors';
 import {IS_ANDROID} from 'utils/dimensions';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import {openAppNotificationSettings} from 'utils/openNotificationSettings';
 import {validationSchemaSchedulePayment} from 'utils/validationSchema';
 import {findCoinForScheduledPayment} from 'utils/scheduledPaymentCoin';
@@ -196,7 +197,9 @@ const SchedulePayment = ({navigation, route}) => {
       // Edit), otherwise replace this form with it (opened from Send) — in
       // React Navigation 7 `navigate` always pushes, so it would stack a
       // second list on top.
-      navigation.popTo('ViewSchedulePayment');
+      if (!MainNavigation.isSignedOut()) {
+        navigation.popTo('ViewSchedulePayment');
+      }
     } catch (rejection) {
       if (rejection?.type === 'invalidAddress') {
         helpers.setFieldTouched('toAddress', true, false);

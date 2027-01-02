@@ -14,6 +14,7 @@ import {
   setExchangeFields,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import {getSlippageProblem} from 'dok-wallet-blockchain-networks/helper/slippage';
+import {MainNavigation} from 'utils/navigation';
 import Exchange from 'screens/main/Exchange';
 
 const mockCoin = symbol => ({
@@ -302,6 +303,25 @@ it('locks the form while the order is made', async () => {
   expect(isLocked()).toBe(true);
   await act(async () => answer(null));
   expect(isLocked()).toBe(false);
+});
+
+it.each([
+  ['Login', 0],
+  ['Exchange', 1],
+])('opens the payment from its page only: %s', async (route, opened) => {
+  mockNavigate.mockClear();
+  calculateExchange.mockReturnValue({
+    unwrap: async () => {
+      MainNavigation.setNavigationObject({
+        getCurrentRoute: () => ({name: route}),
+      });
+      return {allowanceData: {isApproved: true}};
+    },
+  });
+  mockForm = pickedForm();
+  await open();
+  await submit();
+  expect(mockNavigate).toHaveBeenCalledTimes(opened);
 });
 
 // Another payment can be opened while the order or its approval is made.

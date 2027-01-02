@@ -9,6 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Alert, Text, TouchableOpacity} from 'react-native';
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
 import {openInAppBrowser} from 'utils/inAppBrowser';
+import {MainNavigation} from 'utils/navigation';
 import {OTC2Screen} from './index';
 
 jest.mock('react-redux', () => ({useSelector: selector => selector()}));
@@ -40,6 +41,8 @@ jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({theme: {}}),
 }));
 
+const onRoute = name =>
+  MainNavigation.setNavigationObject({getCurrentRoute: () => ({name})});
 const popTo = jest.fn();
 let screen;
 const submitButton = () => screen.root.findAllByType(TouchableOpacity).at(-1);
@@ -86,6 +89,17 @@ it('says why the request was not taken, and stays', async () => {
     'email is not valid',
   );
   expect(popTo).not.toHaveBeenCalled();
+});
+
+it('leaves the sign-in page alone after a logout meanwhile', async () => {
+  addOTC.mockImplementation(async () => {
+    onRoute('Login');
+    return {status: 200};
+  });
+  await press();
+  expect(addOTC).toHaveBeenCalled();
+  expect(popTo).not.toHaveBeenCalled();
+  onRoute('OTC2Screen');
 });
 
 it('takes one request at a time', async () => {

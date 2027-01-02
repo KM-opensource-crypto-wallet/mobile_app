@@ -1,3 +1,5 @@
+import {isPreAuthRoute} from 'utils/appLock';
+
 export const MainNavigation = {
   navigationRef: null,
   setNavigationObject: tempNav => {
@@ -5,8 +7,11 @@ export const MainNavigation = {
       MainNavigation.navigationRef = tempNav;
     }
   },
+  // A message with a button can still be there after the logout.
   navigate: navigateData => {
-    MainNavigation.navigationRef?.navigate(navigateData);
+    if (!MainNavigation.isSignedOut()) {
+      MainNavigation.navigationRef?.navigate(navigateData);
+    }
   },
   reset: navigateData => {
     MainNavigation.navigationRef?.reset(navigateData);
@@ -14,4 +19,5 @@ export const MainNavigation = {
   getCurrentRouteName: () => {
     return MainNavigation.navigationRef?.getCurrentRoute?.()?.name;
   },
+  isSignedOut: () => isPreAuthRoute(MainNavigation.getCurrentRouteName()),
 };

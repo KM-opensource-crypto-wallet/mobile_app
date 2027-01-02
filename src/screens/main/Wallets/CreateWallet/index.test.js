@@ -9,6 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {KeyboardAvoidingView, Text, TouchableOpacity} from 'react-native';
 import {deleteAlertsForWalletThunk} from 'dok-wallet-blockchain-networks/redux/notificationAlerts/notificationAlertsSlice';
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import {Formik} from 'formik';
 import CreateWallet from '.';
 
@@ -70,6 +71,9 @@ jest.mock('hooks/useKeyboardOffset', () => ({useKeyboardOffset: () => 113}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({theme: {}}),
 }));
+
+const onRoute = name =>
+  MainNavigation.setNavigationObject({getCurrentRoute: () => ({name})});
 
 let screen;
 afterEach(() => act(() => screen.unmount()));
@@ -187,3 +191,26 @@ it('tells the keyboard where the page starts, so "Next" stays above it', async (
   const view = screen.root.findByType(KeyboardAvoidingView);
   expect(view.props.keyboardVerticalOffset).toBe(113);
 });
+
+it.each([
+  ['Login', 0],
+  ['CreateWallet', 1],
+])(
+  'a deleted wallet opens Home from its page only: %s',
+  async (route, resets) => {
+    mockIsLastPublic = false;
+    mockWallets = [mockOpen, {clientId: 'w', walletName: 'New'}];
+    const navigation = {reset: jest.fn(), setOptions: jest.fn()};
+    await act(async () => {
+      screen = TestRenderer.create(
+        <CreateWallet
+          navigation={navigation}
+          route={{params: {walletClientId: 'w', walletName: 'New'}}}
+        />,
+      );
+    });
+    onRoute(route);
+    await act(() => screen.root.findByType('ModalDelete').props.onPressYes());
+    expect(navigation.reset).toHaveBeenCalledTimes(resets);
+  },
+);

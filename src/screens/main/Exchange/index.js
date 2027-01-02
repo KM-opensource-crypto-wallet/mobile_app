@@ -21,6 +21,7 @@ import {useIsFocused} from '@react-navigation/native';
 import BigNumber from 'bignumber.js';
 
 import {showToast} from 'utils/toast';
+import {MainNavigation} from 'utils/navigation';
 import {ThemeContext} from 'theme/ThemeContext';
 import myStyles from './ExchangeStyles';
 
@@ -562,7 +563,8 @@ const Exchange = ({navigation}) => {
   // mounts on its spinner and resolves to the form (or the error view, e.g.
   // when the quote expired while the user idled) when the estimate lands.
   const finishToTransfer = useCallback(() => {
-    if (!dispatch(checkSwapOrder())) {
+    // The quote can arrive after a logout: the sign-in page stays.
+    if (MainNavigation.isSignedOut() || !dispatch(checkSwapOrder())) {
       return;
     }
     dispatch(estimateExchangeFee());
