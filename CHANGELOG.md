@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12
 
+Builds of 31 December 2026, with every change listed below:
+
+| App | Version | Build | Tag |
+| --- | --- | --- | --- |
+| Dok Wallet Android | 3.48 | 10338 | `dokwallet-android-v3.48-build10338` |
+| Dok Wallet iOS | 2.65 | 1 | `dokwallet-ios-v2.65-build1` |
+| KIML Wallet Android | 0.0.65 | 117 | `kimlwallet-android-v0.0.65-build117` |
+| KIML Wallet iOS | 0.0.47 | 1 | `kimlwallet-ios-v0.0.47-build1` |
+
 Builds of 29 December 2026, with every change listed below except those of [#171](https://github.com/KM-opensource-crypto-wallet/mobile_app/pull/171):
 
 | App | Version | Build | Tag |
