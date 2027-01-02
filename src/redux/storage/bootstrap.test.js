@@ -35,6 +35,7 @@ import {
 } from 'dok-wallet-blockchain-networks/security/errors';
 import {captureError, logger} from 'services/logger';
 import {removeOldReports} from 'redux/storage/oldReports';
+import {excludeLightningFromBackups} from 'myWallet/lightningSessions';
 import {moveFile} from 'react-native-fs';
 
 jest.mock('services/logger', () => ({
@@ -66,6 +67,10 @@ jest.mock('myWallet/wallet.service', () => ({
 // is registered, and moving it aside unregisters it.
 jest.mock('redux/storage/oldReports', () => ({
   removeOldReports: jest.fn(async () => {}),
+}));
+jest.mock('myWallet/lightningSessions', () => ({
+  ...jest.requireActual('myWallet/lightningSessions'),
+  excludeLightningFromBackups: jest.fn(async () => {}),
 }));
 jest.mock('react-native-fs', () => {
   const mmkv = jest.requireMock('react-native-mmkv');
@@ -127,6 +132,17 @@ describe('storage bootstrap (mobile)', () => {
     expect(getStateStore()).toBe(store);
     // No legacy blob: nothing to migrate, marker goes straight to finalized.
     expect(await getSchemaVersion()).toBe(SCHEMA_VERSION.finalized);
+  });
+
+  it('keeps the Lightning data out of the backups, and starts also when that fails', async () => {
+    const error = new Error('no access');
+    excludeLightningFromBackups.mockRejectedValueOnce(error);
+    await bootstrapStorage();
+    expect(excludeLightningFromBackups).toHaveBeenCalledTimes(1);
+    expect(isStorageReady()).toBe(true);
+    expect(captureError).toHaveBeenCalledWith(error, {
+      tags: {area: 'storage', op: 'exclude_lightning'},
+    });
   });
 
   it('is memoised and reuses the stored key on a later runtime', async () => {

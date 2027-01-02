@@ -13,7 +13,8 @@
 //   5. delete the messages the chat of older versions saved
 //   6. note a vault with no account (the store came back empty): an error
 //      only when no reinstall explains it
-// Beside it, the files of the error reports of older versions are deleted.
+// Beside it, the files of the error reports of older versions are deleted, and
+// the Lightning data is left out of the backups of an iPhone.
 //
 // Data-loss rule: nothing here ever deletes the vault or an encrypted state
 // file. Every unusual outcome is logged (`storage.*`).
@@ -32,6 +33,7 @@ import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {base64Encode} from 'dok-wallet-blockchain-networks/security/bytes';
 import {SECURE_STORE_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
+import {excludeLightningFromBackups} from 'myWallet/lightningSessions';
 import {removeOldReports} from './oldReports';
 
 export const STATE_MMKV_ID = 'dok.state';
@@ -261,6 +263,9 @@ const run = async () => {
   // The start does not wait for it; what is left is tried again next time.
   removeOldReports().catch(error =>
     captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}}),
+  );
+  excludeLightningFromBackups().catch(error =>
+    captureError(error, {tags: {area: 'storage', op: 'exclude_lightning'}}),
   );
   const reinstalled = await detectReinstall();
   const key = await getOrCreateMmkvKey();
